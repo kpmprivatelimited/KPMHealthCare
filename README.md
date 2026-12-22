@@ -1,0 +1,76 @@
+# KPM Health Care — Phase 2 backend foundation
+
+Existing public `index.html` is a fictional demo and remains unchanged. This branch adds a development-only Supabase foundation; it does not connect the demo screens to live data. Never enter real patient information during testing.
+
+## Architecture
+
+GitHub Pages hosts the static prototype. Supabase Auth authenticates invited users, PostgreSQL enforces RLS, and a private Storage bucket holds authorized PDF reports. Hospital IDs are composite foreign-key components for patient-related records. No browser role selector is trusted. All amounts are integer minor units (paise for INR).
+
+| Module | Tables |
+|---|---|
+| Tenants & users | hospitals, platform_admins, memberships, departments |
+| Patients & access | patients, patient_accounts, care_assignments |
+| Care | appointments, encounters, prescriptions, followups |
+| Reports | reports, private kpm-medical-reports bucket |
+| Finance | invoices, invoice_items, payments |
+| Notifications | notifications |
+| Write auditing | audit_events |
+
+## Authorization
+- Platform admins read hospital metadata only, not medical or payment records.
+- Hospital admins read their hospital directory, memberships, assignments, registration and appointments; no clinical notes or payments by default.
+- Reception staff read/register local patients and read appointments.
+- Doctors, nurses, pharmacists and lab staff see assigned patients only, with module-specific read permissions. Doctors can append encounters and draft prescriptions; assigned doctors/nurses can create follow-ups; assigned doctors/lab staff can add draft PDF report metadata and upload.
+- Accountants read local patient registration and finance records. Patients read their own registration, appointments, follow-ups, issued invoices/payment records and released reports/prescriptions only.
+- No public signup, anonymous table access, self-enrollment, unrestricted edits/deletes or client-controlled payment confirmation. Trusted provisioning and mutations remain operator-only until service-side workflows are implemented.
+- Audit events track write metadata, not payloads. Read auditing, MFA, server-side validation and tamper-resistant external audit storage remain production requirements.
+
+## Hosted development deployment
+The KPM Health Care - Dev project has been provisioned. Both migrations were applied through Supabase and the Git filenames are aligned with the hosted migration history. Do not re-run these SQL files manually against that project. Two fictional hospitals (DEMO-A and DEMO-B) are already seeded. The auth starter has a development publishable key; hosted signup settings and invited accounts must still be configured before testing. The existing Pages prototype is unchanged.
+
+## 1. Create an isolated development project
+1. Sign in at https://supabase.com/dashboard and create a new project named `KPM Health Care - Dev`. Choose a suitable region after assessing organizational privacy and residency requirements. Keep its database password private.
+2. In Authentication settings disable public signup; enable email/password for invited accounts. Set site URL and an allow-listed redirect URL to your **development** host. Require MFA for privileged users before production. The local CLI configuration does not automatically configure hosted Auth.
+3. Run local tests first (Docker-compatible runtime and Supabase CLI required):
+   ```sh
+   supabase start
+   supabase test db
+   ```
+4. Only after passing tests, link the new development project and apply the migration:
+   ```sh
+   supabase login
+   supabase link --project-ref YOUR_DEV_PROJECT_REF
+   supabase db push
+   ```
+   Alternatively run the single migration file in the SQL Editor of a fresh dev project (once). Do not run both deployment methods without reconciling migration history.
+5. Create test users in Authentication > Users. Use fictional/controlled test email addresses and strong unique passwords. No passwords or service keys in Git.
+
+## 2. Bootstrap access (trusted SQL Editor operator only)
+Replace the example identifiers with real development Auth user UUIDs and the generated hospital UUID. Never use production patient data.
+```sql
+insert into public.hospitals(name,code) values ('KPM Demo Hospital','DEMO') returning id;
+-- Replace UUIDs with the actual IDs from the previous result and Auth Users:
+-- insert into public.platform_admins(user_id) values ('AUTH_USER_UUID');
+-- insert into public.memberships(hospital_id,user_id,role)
+-- values ('HOSPITAL_UUID','AUTH_USER_UUID','hospital_admin');
+```
+A patient portal user requires both a patient membership and a trusted patient_accounts mapping. Clinical staff require a valid role membership and a care_assignments row for the patient. Provisioning, identity verification, removing access and hospital activation are operator actions in this starter. Never rely on client-set user metadata for authorization.
+
+## 3. Test the sign-in starter
+The existing `auth/config.js` is already configured for the KPM development project. For a different project, use its HTTPS URL and **publishable** key (sb_publishable_...). Never put a service-role key, secret key, JWT, database password or real patient data into this public repository.
+```sh
+python3 -m http.server 8000
+```
+Open http://localhost:8000/auth/ and sign in with an invited test account. The page shows verified active roles, not patient information. It uses a pinned Supabase JS version over a CDN for the development prototype; bundle and vet dependencies for production. Session persistence is disabled. No password recovery, MFA challenge flow, tenant switching or data-entry integration yet.
+
+## 4. GitHub integration
+The PR workflow initializes a disposable local Supabase database and executes pgTAP tenant tests. It uses no hosted project credentials. This repository remains public; do not commit secrets, database dumps, logs, or patient data. Review and merge only once the database CI passes; production migration deployment is intentionally manual and separate from GitHub Pages.
+
+## 5. Before any real hospital rollout
+- Run expanded role, revocation, storage object, concurrent billing and cross-hospital tests; independently review policies.
+- Add secured server-side RPCs/Edge Functions for onboarding, scheduling, record updates, report release, invoice calculation, refunds and verified/idempotent payment webhooks. Add per-tenant doctor/department validation and staff directory; do not allow client-controlled status changes.
+- Implement medication reminder scheduling and notification delivery with consent and minimal message content. Never store actual card data.
+- Implement authenticated dashboard screens, MFA, secure session management, account recovery, read access logs, private files with short-lived access, malware scanning, backup/restore drills, retention and incident response.
+- Obtain an appropriate healthcare/privacy compliance review and authorization before handling real patient data. No compliance certification is claimed.
+
+Official references: https://supabase.com/docs/guides/database/postgres/row-level-security ; https://supabase.com/docs/guides/deployment/ci/testing ; https://supabase.com/docs/guides/getting-started/api-keys
