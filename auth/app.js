@@ -1,51 +1,95 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 const el = id => document.getElementById(id);
 const status = message => { el('status').textContent = message; };
-let client;
+const dashboardStatus = message => { el('dashboard-status').textContent = message; };
+let client, state = null, epoch = 0;
 const configured = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(SUPABASE_URL) &&
-  /^sb_publishable_[A-Za-z0-9_-]+$/.test(SUPABASE_PUBLISHABLE_KEY);
-function clearWorkspace() {
-  el('roles').replaceChildren(); el('workspace').hidden = true; el('login').hidden = false;
+ /^sb_publishable_[A-Za-z0-9_-]+$/.test(SUPABASE_PUBLISHABLE_KEY);
+const roleName = role => role.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+function route(page) {
+ for (const p of ['overview','hospital','access']) {
+   el(p+'-panel').hidden=p!==page;
+   el(p+'-nav').classList.toggle('active',p===page);
+   if(p===page) el(p+'-nav').setAttribute('aria-current','page'); else el(p+'-nav').removeAttribute('aria-current');
+ }
+ el('page-title').textContent=({overview:'Overview',hospital:'Hospitals',access:'My access'})[page];
 }
-if (!configured) {
-  status('Development backend not connected. Configure the project URL and publishable key first.');
-} else {
-  try {
-    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-    client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
-    });
-    status('Sign in with a provisioned test account.'); el('login').hidden = false;
-    client.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') clearWorkspace(); });
-  } catch { status('Authentication service unavailable. Try again later.'); }
+function clearWorkspace(){
+ epoch++; state=null; el('roles').replaceChildren(); el('hospital-rows').replaceChildren();
+ for(const id of ['total-hospitals','active-hospitals','role-count']) el(id).textContent='—';
+ el('workspace').hidden=true; el('signin-screen').hidden=false; el('login').hidden=false;
+ el('search').value=''; dashboardStatus('');
 }
-el('login').addEventListener('submit', async event => {
-  event.preventDefault(); if (!client) return;
-  el('submit').disabled = true;
-  const password = el('password').value; el('password').value = '';
-  try {
-    const { data, error } = await client.auth.signInWithPassword({email: el('email').value.trim(), password});
-    if (error || !data.user) throw Error('login failed');
-    const {data: memberships,error: mError} = await client.from('memberships')
-      .select('hospital_id,role,hospitals!inner(name,active)').eq('user_id',data.user.id)
-      .eq('active',true).eq('hospitals.active',true);
-    const {data: admin,error: aError} = await client.from('platform_admins').select('user_id').eq('user_id',data.user.id);
-    if (mError || aError) throw Error('access lookup failed');
-    if (!memberships.length && !admin.length) throw Error('no access');
-    el('roles').replaceChildren();
-    for (const role of memberships) {
-      const li = document.createElement('li'); li.textContent = role.hospitals.name + ' — ' + role.role.replaceAll('_',' '); el('roles').append(li);
-    }
-    if (admin.length) { const li = document.createElement('li'); li.textContent='KPM Super Admin'; el('roles').append(li); }
-    el('login').hidden=true; el('workspace').hidden=false; status('Signed in. This starter shows authorized roles only.');
-  } catch {
-    await client.auth.signOut({scope:'local'}).catch(()=>{}); clearWorkspace();
-    status('Unable to sign in or no active hospital access is assigned.');
-  } finally { el('submit').disabled = false; }
+function renderRows(){
+ const query=el('search').value.trim().toLowerCase();
+ const records=(state?.hospitals??[]).filter(h=>(h.name+' '+h.code).toLowerCase().includes(query));
+ const body=el('hospital-rows'); body.replaceChildren();
+ for(const h of records){
+   const row=document.createElement('tr');
+   for(const value of [h.name,h.code]){
+     const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+   }
+   const cell=document.createElement('td'),badge=document.createElement('span');
+   badge.className='state'+(h.active?'':' off');badge.textContent=h.active?'Active':'Inactive';cell.append(badge);row.append(cell);
+   const roleCell=document.createElement('td');
+   roleCell.textContent=state.memberships.filter(m=>m.hospital_id===h.id).map(m=>roleName(m.role)).join(', ')||(state.admin?'Platform oversight':'—');
+   row.append(roleCell);body.append(row);
+ }
+ el('directory-empty').hidden=records.length!==0;
+}
+async function loadWorkspace(user, token){
+ const [{data:memberships,error:mError},{data:admins,error:aError},{data:hospitals,error:hError}] = await Promise.all([
+   client.from('memberships').select('hospital_id,role,hospitals!inner(name,active)').eq('user_id',user.id).eq('active',true).eq('hospitals.active',true),
+   client.from('platform_admins').select('user_id').eq('user_id',user.id),
+   client.from('hospitals').select('id,name,code,active').order('name').limit(1000)
+ ]);
+ if(token!==epoch)return false;
+ if(mError||aError||hError||(!memberships.length&&!admins.length))throw Error('No active access or unable to retrieve data.');
+ state={memberships,admin:admins.length>0,hospitals};
+ el('account-role').textContent=state.admin?'KPM Super Admin':'Hospital member';
+ el('welcome-title').textContent=state.admin?'Platform overview':'Your hospital workspace';
+ el('welcome-description').textContent=state.admin?'Monitor your hospital directory and access.':'View hospitals assigned to your account.';
+ el('total-hospitals').textContent=String(hospitals.length);
+ el('active-hospitals').textContent=String(hospitals.filter(h=>h.active).length);
+ el('role-count').textContent=String(memberships.length);
+ const roles=el('roles');roles.replaceChildren();
+ for(const label of [...(state.admin?['KPM Super Admin']:[]),...memberships.map(m=>m.hospitals.name+' — '+roleName(m.role))]){
+   const item=document.createElement('li');item.textContent=label;roles.append(item);
+ }
+ renderRows();dashboardStatus(hospitals.length===1000?'First 1,000 authorized hospital records shown.':'Directory updated from Supabase.');
+ return true;
+}
+if(!configured)status('Development backend not connected.');
+else try {
+ const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ client=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ status('Sign in with a provisioned test account.');el('login').hidden=false;
+ client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')clearWorkspace();});
+}catch{status('Authentication service unavailable. Try again later.');}
+el('login').addEventListener('submit',async event=>{
+ event.preventDefault();if(!client)return;
+ el('submit').disabled=true;const password=el('password').value;el('password').value='';
+ const token=++epoch;
+ try{
+   const {data,error}=await client.auth.signInWithPassword({email:el('email').value.trim(),password});
+   if(error||!data.user)throw Error('login failed');
+   if(!await loadWorkspace(data.user,token))return;
+   el('signin-screen').hidden=true;el('workspace').hidden=false;route('overview');
+ }catch{await client.auth.signOut({scope:'local'}).catch(()=>{});clearWorkspace();status('Unable to sign in or retrieve active hospital access.');}
+ finally{el('submit').disabled=false;}
 });
-el('logout').addEventListener('click', async ()=>{
-  el('logout').disabled=true;
-  try { const {error}=await client.auth.signOut(); if (error) throw error; clearWorkspace(); status('Signed out.'); }
-  catch { clearWorkspace(); status('Sign-out could not be confirmed. Reload this page to clear the local session.'); el('login').hidden=true; }
-  finally { el('logout').disabled=false; }
+async function refresh(){
+ const token=++epoch;el('refresh').disabled=true;el('refresh-list').disabled=true;dashboardStatus('Refreshing…');
+ try{const {data,error}=await client.auth.getUser();if(error||!data.user)throw Error('Session expired');await loadWorkspace(data.user,token);}
+ catch{await client.auth.signOut({scope:'local'}).catch(()=>{});clearWorkspace();status('Access could not be verified. Please sign in again.');}
+ finally{el('refresh').disabled=false;el('refresh-list').disabled=false;}
+}
+el('refresh').addEventListener('click',refresh);el('refresh-list').addEventListener('click',refresh);
+for(const page of ['overview','hospital','access'])el(page+'-nav').addEventListener('click',()=>route(page));
+el('open-directory').addEventListener('click',()=>route('hospital'));el('search').addEventListener('input',renderRows);
+el('logout').addEventListener('click',async()=>{
+ el('logout').disabled=true;epoch++;
+ try{const {error}=await client.auth.signOut();if(error)throw error;clearWorkspace();status('Signed out.');}
+ catch{clearWorkspace();status('Sign-out could not be confirmed. Reload this page to clear the local session.');el('login').hidden=true;}
+ finally{el('logout').disabled=false;}
 });
