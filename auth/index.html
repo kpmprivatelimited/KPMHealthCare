@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <title>KPM Health Care | Administration</title>
-<link rel="stylesheet" href="./dashboard.css">
+<link rel="stylesheet" href="./dashboard.css?v=6">
 </head>
 <body>
 <div class="login-shell" id="signin-screen">
@@ -27,6 +27,8 @@
       <button id="overview-nav" class="nav active" aria-current="page">Overview</button>
       <button id="hospital-nav" class="nav">Hospitals</button>
       <button id="patients-nav" class="nav" hidden>Patient registration</button>
+      <button id="staff-nav" class="nav" hidden>Staff &amp; doctors</button>
+      <button id="doctor-nav" class="nav" hidden>Assigned patients</button>
       <button id="access-nav" class="nav">My access</button>
     </nav>
     <div class="sidebar-bottom"><a href="../">Public prototype</a><button id="logout" class="nav">Sign out</button></div>
@@ -69,8 +71,19 @@
        <p id="patient-empty">No test patients found.</p>
       </div>
     </section>
-    <section id="access-panel" hidden class="panel"><h2>Your authorized roles</h2><ul id="roles"></ul><p class="muted">Access is enforced by the database, not by the menu. Platform administrator access does not grant clinical or billing access.</p></section>
+    <section id="staff-panel" hidden>
+  <div class="panel"><div class="panel-heading"><div><h2>Staff &amp; doctors</h2><p class="muted">Manage fictional staff profiles and assign test patients within your hospital. User access roles are managed separately.</p></div><button type="button" id="staff-refresh" class="secondary">Refresh staff</button></div>
+  <label for="staff-hospital">Hospital</label><select id="staff-hospital" class="field"></select>
+  <p id="staff-status" role="status" aria-live="polite"></p>
+  <div class="table-wrap"><table><thead><tr><th>Staff name</th><th>Account reference</th><th>Role</th><th>Specialty</th><th>Status</th></tr></thead><tbody id="staff-rows"></tbody></table></div>
+  </div>
+  <div class="panel"><h2>Staff profile</h2><form id="staff-profile-form"><label for="staff-member">Active staff member</label><select required id="staff-member" class="field"></select><label for="staff-name">Fictional display name</label><input required maxlength="100" id="staff-name" placeholder="Demo Doctor"><label for="staff-specialty">Specialty (optional)</label><input maxlength="100" id="staff-specialty" placeholder="General Medicine"><button type="submit" class="primary" id="staff-save">Save profile</button></form></div>
+  <div class="panel"><h2>Patient-to-doctor assignment</h2><form id="assignment-form"><label for="assign-patient">Test patient</label><select required id="assign-patient" class="field"></select><label for="assign-doctor">Active doctor</label><select required id="assign-doctor" class="field"></select><button type="submit" class="primary" id="assign-save">Assign doctor</button></form>
+  <div class="table-wrap"><table><thead><tr><th>Patient</th><th>Doctor</th><th>Status</th><th>Action</th></tr></thead><tbody id="assignment-rows"></tbody></table></div></div>
+ </section>
+ <section id="doctor-panel" hidden class="panel"><div class="panel-heading"><div><h2>My assigned test patients</h2><p class="muted">Only patients assigned to you are visible under database access policies.</p></div><button id="doctor-refresh" type="button" class="secondary">Refresh</button></div><p id="doctor-status" role="status" aria-live="polite"></p><div class="table-wrap"><table><thead><tr><th>Hospital</th><th>Patient ID</th><th>Fictional name</th><th>Date of birth</th></tr></thead><tbody id="doctor-rows"></tbody></table></div><p id="doctor-empty">No assigned patients.</p></section>
+ <section id="access-panel" hidden class="panel"><h2>Your authorized roles</h2><ul id="roles"></ul><p class="muted">Access is enforced by the database, not by the menu. Platform administrator access does not grant clinical or billing access.</p></section>
   </main>
 </div>
-<script type="module" src="./app.js?v=5"></script></body>
+<script type="module" src="./app.js?v=6"></script></body>
 </html>

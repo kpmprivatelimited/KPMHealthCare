@@ -3,3 +3,5 @@
 @media(max-width:720px){.shell{display:block}.sidebar{height:auto;min-height:0;position:static;padding:15px}.sidebar .brand{margin-bottom:12px}.sidebar nav,.sidebar-bottom{display:flex;gap:5px;flex-wrap:wrap}.sidebar .nav{width:auto;margin:0;padding:10px 12px}.sidebar-bottom a{padding:10px 12px}.content{padding:20px 14px}.metrics{grid-template-columns:1fr}.topbar h1{font-size:25px}.login-card{padding:24px}.panel{padding:17px}}
 
 #patient-form{max-width:510px}#patient-form select{width:100%;border:1px solid #9fb7b1;border-radius:9px;padding:11px 12px;min-height:45px;color:var(--ink);background:#fff;font:inherit}#patient-form input{max-width:none}#patient-save{margin-top:14px}#patient-status{margin:14px 0 0;color:var(--muted)}
+
+.field{display:block;width:100%;max-width:500px;border:1px solid #9fb7b1;padding:11px;border-radius:9px;background:white;color:var(--ink);font:inherit;min-height:44px;margin-bottom:14px}#staff-profile-form,#assignment-form{max-width:520px}#staff-profile-form input{max-width:none}#staff-save,#assign-save{margin-top:10px}#staff-status,#doctor-status{color:var(--muted)}
