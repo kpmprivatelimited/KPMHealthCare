@@ -1,21 +1,24 @@
+import { createPatientModule } from './patients.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 const el = id => document.getElementById(id);
 const status = message => { el('status').textContent = message; };
 const dashboardStatus = message => { el('dashboard-status').textContent = message; };
 let client, state = null, epoch = 0;
+const patients=createPatientModule(()=>client);
 const configured = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(SUPABASE_URL) &&
  /^sb_publishable_[A-Za-z0-9_-]+$/.test(SUPABASE_PUBLISHABLE_KEY);
 const roleName = role => role.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
 function route(page) {
- for (const p of ['overview','hospital','access']) {
+ for (const p of ['overview','hospital','patients','access']) {
    el(p+'-panel').hidden=p!==page;
    el(p+'-nav').classList.toggle('active',p===page);
    if(p===page) el(p+'-nav').setAttribute('aria-current','page'); else el(p+'-nav').removeAttribute('aria-current');
  }
- el('page-title').textContent=({overview:'Overview',hospital:'Hospitals',access:'My access'})[page];
+ if(page==='patients')patients.load();
+ el('page-title').textContent=({overview:'Overview',hospital:'Hospitals',patients:'Patient registration',access:'My access'})[page];
 }
 function clearWorkspace(){
- epoch++; state=null; el('roles').replaceChildren(); el('hospital-rows').replaceChildren();
+ epoch++; state=null; patients.reset(); el('roles').replaceChildren(); el('hospital-rows').replaceChildren();
  for(const id of ['total-hospitals','active-hospitals','role-count']) el(id).textContent='—';
  el('workspace').hidden=true; el('signin-screen').hidden=false; el('login').hidden=false;
  el('search').value=''; dashboardStatus('');
@@ -44,8 +47,10 @@ async function loadWorkspace(user, token){
    client.from('hospitals').select('id,name,code,active').order('name').limit(1000)
  ]);
  if(token!==epoch)return false;
- if(mError||aError||hError||(!memberships.length&&!admins.length))throw Error('No active access or unable to retrieve data.');
+ if(mError||aError||hError)throw Error('access_lookup_failed');
+ if(!memberships.length&&!admins.length)throw Error('no_active_access');
  state={memberships,admin:admins.length>0,hospitals};
+ patients.configure(memberships,hospitals);
  el('account-role').textContent=state.admin?'KPM Super Admin':'Hospital member';
  el('welcome-title').textContent=state.admin?'Platform overview':'Your hospital workspace';
  el('welcome-description').textContent=state.admin?'Monitor your hospital directory and access.':'View hospitals assigned to your account.';
@@ -72,10 +77,10 @@ el('login').addEventListener('submit',async event=>{
  const token=++epoch;
  try{
    const {data,error}=await client.auth.signInWithPassword({email:el('email').value.trim(),password});
-   if(error||!data.user)throw Error('login failed');
+   if(error||!data.user)throw Error('login_failed');
    if(!await loadWorkspace(data.user,token))return;
    el('signin-screen').hidden=true;el('workspace').hidden=false;route('overview');
- }catch{await client.auth.signOut({scope:'local'}).catch(()=>{});clearWorkspace();status('Unable to sign in or retrieve active hospital access.');}
+ }catch(error){await client.auth.signOut({scope:'local'}).catch(()=>{});clearWorkspace();status(error.message==='no_active_access'?'Signed in, but no active hospital role has been assigned. Contact your administrator.':error.message==='login_failed'?'Unable to sign in. Check your email and password.':'Unable to retrieve authorized hospital access. Please try again.');}
  finally{el('submit').disabled=false;}
 });
 async function refresh(){
@@ -85,7 +90,7 @@ async function refresh(){
  finally{el('refresh').disabled=false;el('refresh-list').disabled=false;}
 }
 el('refresh').addEventListener('click',refresh);el('refresh-list').addEventListener('click',refresh);
-for(const page of ['overview','hospital','access'])el(page+'-nav').addEventListener('click',()=>route(page));
+for(const page of ['overview','hospital','patients','access'])el(page+'-nav').addEventListener('click',()=>route(page));
 el('open-directory').addEventListener('click',()=>route('hospital'));el('search').addEventListener('input',renderRows);
 el('logout').addEventListener('click',async()=>{
  el('logout').disabled=true;epoch++;

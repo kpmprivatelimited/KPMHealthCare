@@ -26,6 +26,7 @@
     <nav aria-label="Administration">
       <button id="overview-nav" class="nav active" aria-current="page">Overview</button>
       <button id="hospital-nav" class="nav">Hospitals</button>
+      <button id="patients-nav" class="nav" hidden>Patient registration</button>
       <button id="access-nav" class="nav">My access</button>
     </nav>
     <div class="sidebar-bottom"><a href="../">Public prototype</a><button id="logout" class="nav">Sign out</button></div>
@@ -49,6 +50,22 @@
       <div class="table-wrap"><table><thead><tr><th scope="col">Hospital name</th><th scope="col">Code</th><th scope="col">Status</th><th scope="col">Your roles</th></tr></thead><tbody id="hospital-rows"></tbody></table></div>
       <p id="directory-empty" hidden>No matching hospitals.</p>
       <p class="muted">Hospital creation and role assignment are handled by a trusted development operator.</p>
+    </section>
+    <section id="patients-panel" hidden>
+      <div class="panel"><h2>Patient registration</h2><p class="muted">Register fictional test patients only. Do not enter real names, phone numbers, or medical information.</p>
+       <form id="patient-form">
+        <label for="patient-hospital">Hospital</label><select id="patient-hospital" required></select>
+        <label for="patient-name">Fictional patient name</label><input id="patient-name" maxlength="100" required placeholder="Demo Patient One" autocomplete="off">
+        <label for="patient-dob">Fictional date of birth (optional)</label><input id="patient-dob" type="date">
+        <button id="patient-save" class="primary" type="submit">Register test patient</button>
+       </form>
+       <p id="patient-status" role="status" aria-live="polite"></p>
+      </div>
+      <div class="panel"><div class="panel-heading"><div><h2>Patient directory</h2><p class="muted">Records for the selected hospital only. Up to 1,000 records shown.</p></div><button id="patient-refresh" class="secondary">Refresh patients</button></div>
+       <label for="patient-search">Search patient records</label><input id="patient-search" type="search" placeholder="Name or patient ID">
+       <div class="table-wrap"><table><thead><tr><th scope="col">Patient ID</th><th scope="col">Fictional name</th><th scope="col">Date of birth</th></tr></thead><tbody id="patient-rows"></tbody></table></div>
+       <p id="patient-empty">No test patients found.</p>
+      </div>
     </section>
     <section id="access-panel" hidden class="panel"><h2>Your authorized roles</h2><ul id="roles"></ul><p class="muted">Access is enforced by the database, not by the menu. Platform administrator access does not grant clinical or billing access.</p></section>
   </main>
