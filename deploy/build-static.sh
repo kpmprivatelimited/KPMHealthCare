@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+# Publish only the frontend allowlist. Never publish SQL migrations, repository metadata or backups.
+mkdir -p dist/auth
+cp index.html dist/index.html
+for f in index.html config.js app.js dashboard.css patients.js staff.js workflows.js integrations.js setup.js manifest.webmanifest icon.svg sw.js print.css; do
+  cp "auth/$f" "dist/auth/$f"
+done
+cp deploy/cloudflare-headers dist/_headers
+test -f dist/index.html
+test -f dist/auth/index.html
+test -f dist/_headers
+test ! -d dist/supabase

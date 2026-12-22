@@ -1,0 +1,13 @@
+# Cloudflare Pages hosting and actual production cutover
+
+**Hosting target:** Cloudflare Pages Free, with GitHub integration. This release prepares hosting only; it is not a production authorization to store real patient records.
+
+1. Sign in to https://dash.cloudflare.com/ and open Workers & Pages. Create a Pages project connected to `kpmprivatelimited/KPMHealthCare`, with access scoped to this repository.
+2. Use branch `main`, framework preset None, build command `sh deploy/build-static.sh`, output directory `dist`, root repository directory and no environment secrets. Keep the plan Free; do not add a paid service or domain registration.
+3. Verify the first deployment, HTTPS and headers at the new Pages URL, including `/auth/`. The build exports only the explicit frontend files. The CSP is pinned to the current development Supabase host. The new host is **not** permitted to collect real patient data yet.
+4. Preserve the current development project and set up a separate production Supabase database (Mumbai region if available and approved), without copying test users or sample records. Check plan/cost before creating it. Apply reviewed production migrations; keep real writes disabled until role and clinical review gates pass. Update the frontend publishable project URL/key and CSP after migration; never commit service keys.
+5. Before activating healthcare data: documented hospital authorization and privacy handling, India-specific legal review, authenticated role acceptance tests, strong auth and MFA for privileged users, reviewed access/audit trail, private storage tests, secure offsite database and file backups with restore drills, monitoring and incident response, outage continuity plan, and independent security review.
+6. Manual UPI: each hospital obtains its merchant QR from its own acquiring bank. Payment references are not proof of funds. Reconcile to authoritative bank records; retain accountant approval, idempotency, audit history and reconciliation. Do not transform simulated payments into actual ones.
+7. Existing Supabase free tiers can pause after inactivity and do not include automatic backups. A zero-cost, always-available production hospital service cannot be promised. Do not place real patient/financial data into GitHub or a public backup.
+
+References: https://developers.cloudflare.com/pages/configuration/git-integration/ ; https://developers.cloudflare.com/pages/configuration/headers/ ; https://supabase.com/docs/guides/deployment/going-into-prod ; https://supabase.com/docs/guides/platform/backups ; https://www.npci.org.in/what-we-do/upi/faqs

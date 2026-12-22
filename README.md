@@ -109,3 +109,8 @@ Platform administrators can create fictional Demo hospital tenants; a trusted op
 The online-only portal has a web manifest and a network-only service worker with a static offline message. It does not cache patient data or API responses. Installation support varies by browser and needs device acceptance testing. Reminders are derived when the workspace is opened/refreshed; there is no background notification job or push/SMS/WhatsApp delivery.
 
 Security tests: `supabase/tests/hospital_setup_manual_upi.test.sql` (16 checks) plus previous suites. Database backup/restore drills, onboarding identity verification, production hosting, password protections, real payments and healthcare compliance remain outstanding. No paid subscription or external provider has been activated.
+
+
+## Cloudflare Pages migration preparation
+
+See [deployment and production cutover guide](deploy/PRODUCTION-CUTOVER.md). The static allowlist build uses `sh deploy/build-static.sh`, output `dist`. This does not change the existing development database, switch on real patient writes or connect a Cloudflare account.
