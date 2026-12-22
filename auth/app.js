@@ -1,4 +1,4 @@
-import { createPatientModule } from './patients.js';
+import { createPatientModule } from './patients.js?v=5';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 const el = id => document.getElementById(id);
 const status = message => { el('status').textContent = message; };

@@ -52,6 +52,13 @@ export function createPatientModule(getClient){
  }
  el('patient-hospital').addEventListener('change',load);
  el('patient-refresh').addEventListener('click',load);
+ el('patient-example').addEventListener('click',()=>{
+   if(busy)return;
+   el('patient-name').value='Demo Patient One';el('patient-dob').value='1995-06-15';
+   status('Example filled. Click Register test patient to save.');el('patient-save').focus();
+ });
+ el('patient-name').addEventListener('invalid',()=>status('Enter a fictional name or click Fill demo details.'));
+ el('patient-dob').addEventListener('invalid',()=>status('Choose a valid fictional date of birth or leave it blank.'));
  el('patient-search').addEventListener('input',render);
  el('patient-form').addEventListener('submit',async event=>{
    event.preventDefault();if(busy)return;
@@ -61,15 +68,16 @@ export function createPatientModule(getClient){
    if(dob&&dob>new Date().toISOString().slice(0,10)){status('Date of birth cannot be in the future.');return;}
    busy=true;el('patient-save').disabled=true;el('patient-hospital').disabled=true;el('patient-refresh').disabled=true;
    const ticket=++generation;
-   const mrn=hospital.code+'-'+crypto.randomUUID().toUpperCase();
+   status('Saving test patient…');el('patient-example').disabled=true;
    try{
+     const mrn=hospital.code+'-'+crypto.randomUUID().toUpperCase();
      const {error}=await getClient().from('patients').insert({hospital_id:hospital.id,mrn,full_name:name,date_of_birth:dob||null});
      if(ticket!==generation)return;
      if(error)throw Error('insert');
      el('patient-name').value='';el('patient-dob').value='';
      busy=false;await load();if(hospitals.some(h=>h.id===hospital.id)&&selected()===hospital.id)status('Registered test patient: '+mrn);
    }catch{if(ticket===generation)status('Registration could not be confirmed. Refresh the directory before retrying.');}
-   finally{busy=false;el('patient-save').disabled=!hospitals.length;el('patient-hospital').disabled=false;el('patient-refresh').disabled=!hospitals.length;}
+   finally{busy=false;el('patient-save').disabled=!hospitals.length;el('patient-hospital').disabled=false;el('patient-refresh').disabled=!hospitals.length;el('patient-example').disabled=false;}
  });
  reset();return {configure,reset,load};
 }

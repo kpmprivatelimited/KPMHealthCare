@@ -57,6 +57,8 @@
         <label for="patient-hospital">Hospital</label><select id="patient-hospital" required></select>
         <label for="patient-name">Fictional patient name</label><input id="patient-name" maxlength="100" required placeholder="Demo Patient One" autocomplete="off">
         <label for="patient-dob">Fictional date of birth (optional)</label><input id="patient-dob" type="date">
+        <p class="muted">Use the example below, then click Register test patient to save it to the selected hospital.</p>
+        <button id="patient-example" class="secondary" type="button">Fill demo details</button>
         <button id="patient-save" class="primary" type="submit">Register test patient</button>
        </form>
        <p id="patient-status" role="status" aria-live="polite"></p>
@@ -70,5 +72,5 @@
     <section id="access-panel" hidden class="panel"><h2>Your authorized roles</h2><ul id="roles"></ul><p class="muted">Access is enforced by the database, not by the menu. Platform administrator access does not grant clinical or billing access.</p></section>
   </main>
 </div>
-<script type="module" src="./app.js"></script></body>
+<script type="module" src="./app.js?v=5"></script></body>
 </html>
