@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <title>KPM Health Care | Administration</title>
 <link rel="stylesheet" href="./dashboard.css?v=6">
-</head>
+<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#087f83"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./print.css?v=9"></head>
 <body>
 <div class="login-shell" id="signin-screen">
   <main class="login-card">
@@ -31,6 +31,7 @@
       <button id="doctor-nav" class="nav" hidden>Assigned patients</button>
       <button id="workflow-nav" class="nav" hidden>Care &amp; billing</button>
       <button id="integration-nav" class="nav" hidden>Integrations</button>
+      <button id="setup-nav" class="nav" hidden>Hospital setup</button>
       <button id="access-nav" class="nav">My access</button>
     </nav>
     <div class="sidebar-bottom"><a href="../">Public prototype</a><button id="logout" class="nav">Sign out</button></div>
@@ -86,8 +87,9 @@
  <section id="doctor-panel" hidden class="panel"><div class="panel-heading"><div><h2>My assigned test patients</h2><p class="muted">Only patients assigned to you are visible under database access policies.</p></div><button id="doctor-refresh" type="button" class="secondary">Refresh</button></div><p id="doctor-status" role="status" aria-live="polite"></p><div class="table-wrap"><table><thead><tr><th>Hospital</th><th>Patient ID</th><th>Fictional name</th><th>Date of birth</th></tr></thead><tbody id="doctor-rows"></tbody></table></div><p id="doctor-empty">No assigned patients.</p></section>
  <section id="workflow-panel" hidden><div id="workflow-content"></div></section>
  <section id="integration-panel" hidden><div id="integration-content"></div></section>
+ <section id="setup-panel" hidden><div id="setup-content"></div></section>
  <section id="access-panel" hidden class="panel"><h2>Your authorized roles</h2><ul id="roles"></ul><p class="muted">Access is enforced by the database, not by the menu. Platform administrator access does not grant clinical or billing access.</p></section>
   </main>
 </div>
-<script type="module" src="./app.js?v=8"></script></body>
+<script type="module" src="./app.js?v=9"></script></body>
 </html>

@@ -98,3 +98,14 @@ Hospital administrators can open **Integrations** to save per-hospital demonstra
 No third-party code was copied into this repository. Secrets must be server-side in any future connector, never in the public GitHub repo, browser JavaScript, or the demo settings. Require per-tenant credentials, delivery authorization, idempotency and verified outcomes before implementing real external requests. No clinical details in messages. GitHub Pages is a development prototype host, not for commercial SaaS or sensitive transactions. Production remains out of scope for this zero-cost demonstration.
 
 Automated checks: `supabase/tests/integration_demo.test.sql` tests role separation, configuration validation, provider matching, simulation outcome and immutability using rolled-back synthetic fixtures.
+
+
+## Hospital setup and manual UPI development release (9)
+
+Platform administrators can create fictional Demo hospital tenants; a trusted operator still provisions invited accounts and active memberships. Hospital admins can create fictional departments and branches, record weekly doctor availability and consultation fees, and set a non-payable demo UPI label ending in @invalid. Receptionists and doctors can read the authorized planning directory; availability is a reference, not a booking constraint. Doctor profiles and assignments remain required for scheduling.
+
+**Care & billing** now includes role-filtered in-app work lists, patient release reminders, a manual reference submission/review flow, demo invoice printing (browser Print/Save PDF), and small-dataset daily/monthly billing summaries and CSV export. Only linked patients or accountants can submit fictional DEMO- references on their authorized demo invoices. Accountants can approve a pending claim exactly once; the transaction delegates to the existing locked demo-payment routine (balance enforcement). No real UPI QR, bank account, bank statement, payment API or message delivery is connected. Approval is not evidence of funds receipt. Print and summaries are disabled when the per-table 1,000-row ceiling is reached. Data is fictional; do not use this as a real invoice/tax receipt or accounting system.
+
+The online-only portal has a web manifest and a network-only service worker with a static offline message. It does not cache patient data or API responses. Installation support varies by browser and needs device acceptance testing. Reminders are derived when the workspace is opened/refreshed; there is no background notification job or push/SMS/WhatsApp delivery.
+
+Security tests: `supabase/tests/hospital_setup_manual_upi.test.sql` (16 checks) plus previous suites. Database backup/restore drills, onboarding identity verification, production hosting, password protections, real payments and healthcare compliance remain outstanding. No paid subscription or external provider has been activated.
