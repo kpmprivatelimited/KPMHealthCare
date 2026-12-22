@@ -25,6 +25,9 @@ GitHub Pages hosts the static prototype. Supabase Auth authenticates invited use
 - No public signup, anonymous table access, self-enrollment, unrestricted edits/deletes or client-controlled payment confirmation. Trusted provisioning and mutations remain operator-only until service-side workflows are implemented.
 - Audit events track write metadata, not payloads. Read auditing, MFA, server-side validation and tamper-resistant external audit storage remain production requirements.
 
+## Hosted development deployment
+The KPM Health Care - Dev project has been provisioned. Both migrations were applied through Supabase and the Git filenames are aligned with the hosted migration history. Do not re-run these SQL files manually against that project. Two fictional hospitals (DEMO-A and DEMO-B) are already seeded. The auth starter has a development publishable key; hosted signup settings and invited accounts must still be configured before testing. The existing Pages prototype is unchanged.
+
 ## 1. Create an isolated development project
 1. Sign in at https://supabase.com/dashboard and create a new project named `KPM Health Care - Dev`. Choose a suitable region after assessing organizational privacy and residency requirements. Keep its database password private.
 2. In Authentication settings disable public signup; enable email/password for invited accounts. Set site URL and an allow-listed redirect URL to your **development** host. Require MFA for privileged users before production. The local CLI configuration does not automatically configure hosted Auth.
@@ -54,7 +57,7 @@ insert into public.hospitals(name,code) values ('KPM Demo Hospital','DEMO') retu
 A patient portal user requires both a patient membership and a trusted patient_accounts mapping. Clinical staff require a valid role membership and a care_assignments row for the patient. Provisioning, identity verification, removing access and hospital activation are operator actions in this starter. Never rely on client-set user metadata for authorization.
 
 ## 3. Test the sign-in starter
-Edit only `auth/config.js` with the development project's HTTPS URL and **publishable** key (sb_publishable_...). Never put a service-role key, secret key, JWT, database password or real patient data into this public repository.
+The existing `auth/config.js` is already configured for the KPM development project. For a different project, use its HTTPS URL and **publishable** key (sb_publishable_...). Never put a service-role key, secret key, JWT, database password or real patient data into this public repository.
 ```sh
 python3 -m http.server 8000
 ```
