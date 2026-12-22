@@ -74,3 +74,10 @@ The PR workflow initializes a disposable local Supabase database and executes pg
 - Obtain an appropriate healthcare/privacy compliance review and authorization before handling real patient data. No compliance certification is claimed.
 
 Official references: https://supabase.com/docs/guides/database/postgres/row-level-security ; https://supabase.com/docs/guides/deployment/ci/testing ; https://supabase.com/docs/guides/getting-started/api-keys
+
+
+## Development care workflows (release 7)
+
+The authenticated portal includes Care & billing: appointment scheduling and status, assigned-clinician follow-ups and draft/released medication plans, private PDF reports, and accountant-only simulated INR invoicing/payments. Patient-linked accounts see released records and in-app schedule reminders. No money moves and no SMS, push or email is sent. The reminders are derived from records when the patient opens the portal, not background jobs. Staff names are available to schedulers and linked patients after a hospital administrator creates the doctor profile; assign the patient to the doctor before scheduling. Patient and accountant accounts must first be provisioned by a trusted operator. Do not use actual patient or clinical data. PDF upload creates a draft first; a failed upload may leave an unpublished draft that needs operator cleanup. The portal currently limits each list to 1,000 records, so financial totals are for small test datasets only. Production requires independent security, privacy and clinical workflow review, secure deployment, monitoring, backup/restore drills, payment integration and notification delivery. The public homepage is unchanged.
+
+Run database-security CI and review `supabase/tests/workflow_access.test.sql`. No production credentials are needed for local database tests. The development migration was tested using temporary fictional fixtures and rollback.

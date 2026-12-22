@@ -1,5 +1,8 @@
 name: Database security tests
 on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', 'auth/**', '.github/workflows/database-tests.yml']
   pull_request:
     paths: ['supabase/**', '.github/workflows/database-tests.yml']
   workflow_dispatch:
@@ -14,5 +17,6 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+      - run: for file in auth/*.js; do node --input-type=module --check < "$file"; done
       - run: supabase db start
       - run: supabase test db
