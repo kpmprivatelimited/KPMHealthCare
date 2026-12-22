@@ -81,3 +81,20 @@ Official references: https://supabase.com/docs/guides/database/postgres/row-leve
 The authenticated portal includes Care & billing: appointment scheduling and status, assigned-clinician follow-ups and draft/released medication plans, private PDF reports, and accountant-only simulated INR invoicing/payments. Patient-linked accounts see released records and in-app schedule reminders. No money moves and no SMS, push or email is sent. The reminders are derived from records when the patient opens the portal, not background jobs. Staff names are available to schedulers and linked patients after a hospital administrator creates the doctor profile; assign the patient to the doctor before scheduling. Patient and accountant accounts must first be provisioned by a trusted operator. Do not use actual patient or clinical data. PDF upload creates a draft first; a failed upload may leave an unpublished draft that needs operator cleanup. The portal currently limits each list to 1,000 records, so financial totals are for small test datasets only. Production requires independent security, privacy and clinical workflow review, secure deployment, monitoring, backup/restore drills, payment integration and notification delivery. The public homepage is unchanged.
 
 Run database-security CI and review `supabase/tests/workflow_access.test.sql`. No production credentials are needed for local database tests. The development migration was tested using temporary fictional fixtures and rollback.
+
+
+## Free integration evaluation (release 8)
+
+Hospital administrators can open **Integrations** to save per-hospital demonstration provider preferences for UPI payments, WhatsApp and SMS. The simulation button records an explicitly simulated event against the currently saved provider. These records contain no recipient, bank credentials, contact information, patient ID, payment amount or actual delivery result. Only hospital administrators may read or change their own configuration. No API call to an external payment/messaging gateway is made. No paid plan, API subscription or external service is activated. The existing demo billing workflow is unchanged.
+
+### Candidate providers and deployment prerequisites
+
+| Channel | Candidate | Before any real connection |
+| --- | --- | --- |
+| UPI | [YouPI-PG](https://github.com/youpi-pg/YouPI-PG) | Experimental research software; review actual license, source, bank/acquirer terms, independent security assessment and authoritative settlement reconciliation. A server running the project is required. Never use observer alerts as conclusive payment confirmation. |
+| WhatsApp | [WAHA](https://github.com/devlikeapro/waha), [Evolution API](https://github.com/evolution-foundation/evolution-api), [OpenWA](https://github.com/rmyndharis/OpenWA) | A self-hosted service is not equivalent to an authorized WhatsApp API. Unofficial automation can cause account restrictions; use authorized messaging and consent for production. |
+| SMS | [Android SMS Gateway](https://github.com/capcom6/android-sms-gateway), [TextBee](https://github.com/textbee/textbee) | Existing Android device/SIM, carrier permission, applicable TRAI sender rules, secure gateway and consent. SIM/hosting costs may apply. |
+
+No third-party code was copied into this repository. Secrets must be server-side in any future connector, never in the public GitHub repo, browser JavaScript, or the demo settings. Require per-tenant credentials, delivery authorization, idempotency and verified outcomes before implementing real external requests. No clinical details in messages. GitHub Pages is a development prototype host, not for commercial SaaS or sensitive transactions. Production remains out of scope for this zero-cost demonstration.
+
+Automated checks: `supabase/tests/integration_demo.test.sql` tests role separation, configuration validation, provider matching, simulation outcome and immutability using rolled-back synthetic fixtures.

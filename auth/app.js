@@ -1,3 +1,4 @@
+import { createIntegrationModule } from './integrations.js?v=8';
 import { createWorkflowModule } from './workflows.js?v=7';
 import { createStaffModule } from './staff.js?v=6';
 import { createPatientModule } from './patients.js?v=5';
@@ -9,11 +10,12 @@ let client, state = null, epoch = 0;
 const patients=createPatientModule(()=>client);
 const staff=createStaffModule(()=>client);
 const workflows=createWorkflowModule(()=>client);
+const integrations=createIntegrationModule(()=>client);
 const configured = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(SUPABASE_URL) &&
  /^sb_publishable_[A-Za-z0-9_-]+$/.test(SUPABASE_PUBLISHABLE_KEY);
 const roleName = role => role.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
 function route(page) {
- for (const p of ['overview','hospital','patients','staff','doctor','workflow','access']) {
+ for (const p of ['overview','hospital','patients','staff','doctor','workflow','integration','access']) {
    el(p+'-panel').hidden=p!==page;
    el(p+'-nav').classList.toggle('active',p===page);
    if(p===page) el(p+'-nav').setAttribute('aria-current','page'); else el(p+'-nav').removeAttribute('aria-current');
@@ -22,10 +24,11 @@ function route(page) {
  if(page==='staff')staff.load();
  if(page==='doctor')staff.loadDoctor();
  if(page==='workflow')workflows.load();
- el('page-title').textContent=({overview:'Overview',hospital:'Hospitals',patients:'Patient registration',staff:'Staff & doctors',doctor:'Assigned patients',workflow:'Care & billing',access:'My access'})[page];
+ if(page==='integration')integrations.load();
+ el('page-title').textContent=({overview:'Overview',hospital:'Hospitals',patients:'Patient registration',staff:'Staff & doctors',doctor:'Assigned patients',workflow:'Care & billing',integration:'Integrations',access:'My access'})[page];
 }
 function clearWorkspace(){
- epoch++; state=null; patients.reset(); staff.reset(); workflows.reset(); el('roles').replaceChildren(); el('hospital-rows').replaceChildren();
+ epoch++; state=null; patients.reset(); staff.reset(); workflows.reset(); integrations.reset(); el('roles').replaceChildren(); el('hospital-rows').replaceChildren();
  for(const id of ['total-hospitals','active-hospitals','role-count']) el(id).textContent='—';
  el('workspace').hidden=true; el('signin-screen').hidden=false; el('login').hidden=false;
  el('search').value=''; dashboardStatus('');
@@ -57,7 +60,7 @@ async function loadWorkspace(user, token){
  if(mError||aError||hError)throw Error('access_lookup_failed');
  if(!memberships.length&&!admins.length)throw Error('no_active_access');
  state={memberships,admin:admins.length>0,hospitals};
- patients.configure(memberships,hospitals); staff.configure(memberships,hospitals); workflows.configure(memberships,hospitals,user.id);
+ patients.configure(memberships,hospitals); staff.configure(memberships,hospitals); workflows.configure(memberships,hospitals,user.id); integrations.configure(memberships,hospitals);
  el('account-role').textContent=state.admin?'KPM Super Admin':'Hospital member';
  el('welcome-title').textContent=state.admin?'Platform overview':'Your hospital workspace';
  el('welcome-description').textContent=state.admin?'Monitor your hospital directory and access.':'View hospitals assigned to your account.';
@@ -97,7 +100,7 @@ async function refresh(){
  finally{el('refresh').disabled=false;el('refresh-list').disabled=false;}
 }
 el('refresh').addEventListener('click',refresh);el('refresh-list').addEventListener('click',refresh);
-for(const page of ['overview','hospital','patients','staff','doctor','workflow','access'])el(page+'-nav').addEventListener('click',()=>route(page));
+for(const page of ['overview','hospital','patients','staff','doctor','workflow','integration','access'])el(page+'-nav').addEventListener('click',()=>route(page));
 el('open-directory').addEventListener('click',()=>route('hospital'));el('search').addEventListener('input',renderRows);
 el('logout').addEventListener('click',async()=>{
  el('logout').disabled=true;epoch++;
