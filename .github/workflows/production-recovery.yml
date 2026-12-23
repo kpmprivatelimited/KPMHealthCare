@@ -12,7 +12,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
+      - name: Install pinned Supabase CLI
+        run: |
+          curl --fail --silent --show-error --location https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/supabase.tar.gz"
+          echo "2400039a779e802bd6b347e153162b6bc22e9961d160e3fabe14d032a9dffc96  $RUNNER_TEMP/supabase.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/kpm-cli"
+          tar -xzf "$RUNNER_TEMP/supabase.tar.gz" -C "$RUNNER_TEMP/kpm-cli" supabase
+          echo "$RUNNER_TEMP/kpm-cli" >> "$GITHUB_PATH"
       - run: bash deploy/rehearse-recovery.sh
