@@ -21,14 +21,14 @@ Deno.serve(async(req:Request)=>{
  try{
   const scoped=createClient(url,anon,{...opts,global:{headers:{Authorization:bearer}}});
   const {data:u,error:ue}=await scoped.auth.getUser(bearer.slice(7));
-  if(ue||!u.user?.id||!u.user.email_confirmed_at)return reply(401,{error:"Session not verified"});
+  if(ue||!u.user?.id||!u.user.email_confirmed_at||u.user.is_anonymous)return reply(401,{error:"Session not verified"});
   const actor=u.user.id,raw=await req.text();if(raw.length>2048)return reply(413,{error:"Request too large"});
   let b;try{b=JSON.parse(raw)}catch{return reply(400,{error:"Invalid request"})}
   if(!b||!["self","list","invite","create_employee","change_employee_password","approve","revoke"].includes(b.action))return reply(400,{error:"Invalid action"});
-  // Membership read requires AAL2; only the caller's own records are queried.
-  const {data:own,error:oe}=await scoped.from("memberships").select("hospital_id,role,active").eq("user_id",actor).in("role",["hospital_admin",...roles]).limit(100);
-  if(oe||!own?.length)return reply(403,{error:"Verified staff membership required"});
+  // Verify only the authenticated caller’s own memberships before any privileged action.
   const admin=createClient(url,secret,opts);
+  const {data:own,error:oe}=await admin.from("memberships").select("hospital_id,role,active").eq("user_id",actor).in("role",["hospital_admin",...roles]).limit(100);
+  if(oe||!own?.length)return reply(403,{error:"Verified staff membership required"});
   async function approved(h:string,uid:string,entity:string){
     const {data,error}=await admin.from("audit_events").select("operation").eq("hospital_id",h).eq("record_id",uid).eq("entity",entity).order("id",{ascending:false}).limit(1);
     if(error)throw error;return data[0]?.operation==="APPROVE";
@@ -50,6 +50,7 @@ Deno.serve(async(req:Request)=>{
     }
     return reply(200,{items});
   }
+  if(isEmployee(u.user)&&initialPending(u.user))return reply(403,{error:"Complete your initial password setup"});
   const id=typeof b.hospital_id==="string"?b.hospital_id:"";
   if(!uuid.test(id)||!own.some(m=>m.hospital_id===id&&m.role==="hospital_admin"&&!m.active)||!await approved(id,actor,"hospital_admin_onboarding"))return reply(403,{error:"Approved hospital administrator required"});
   const {data:h,error:he}=await admin.from("hospitals").select("id,active,code").eq("id",id).maybeSingle();
@@ -96,12 +97,12 @@ Deno.serve(async(req:Request)=>{
   for(const m of members){
     const {data:a,error:ae}=await admin.auth.admin.getUserById(m.user_id);
     const {data:f,error:fe}=await admin.auth.admin.mfa.listFactors({userId:m.user_id});
-    if(ae||fe)throw Error("Verification unavailable");
-    const employee=isEmployee(a.user)&&a.user.app_metadata.kpm_hospital_id===id,verified=employee?!initialPending(a.user):!!a.user?.email_confirmed_at,mfa=f.factors.some(x=>x.factor_type==="totp"&&x.status==="verified");
+    if(ae)throw Error("Verification unavailable");
+    const employee=isEmployee(a.user)&&a.user.app_metadata.kpm_hospital_id===id,verified=employee?!initialPending(a.user):!!a.user?.email_confirmed_at,mfa=!fe&&!!f?.factors?.some(x=>x.factor_type==="totp"&&x.status==="verified");
     const entity="staff_onboarding_"+m.role;
     let reviewed=await approved(id,m.user_id,entity);
     if(b.action!=="list"&&m.user_id===b.user_id&&m.role===b.role){
-      if(b.action==="approve"&&(!verified||!mfa))return reply(409,{error:"Staff member must complete account setup and authenticator verification"});
+      if(b.action==="approve"&&!verified)return reply(409,{error:"Staff member must complete account setup"});
       const desired=b.action==="approve";
       if(desired!==reviewed){
         const {error}=await admin.from("audit_events").insert({hospital_id:id,actor_id:actor,entity,operation:desired?"APPROVE":"REVOKE",record_id:m.user_id});

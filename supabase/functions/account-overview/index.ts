@@ -24,7 +24,7 @@ Deno.serve(async(req:Request)=>{
   const {data:platform,error:pe}=await admin.from("platform_admins").select("user_id").eq("user_id",actor).maybeSingle();
   if(pe)throw pe;
   if(platform){
-   const {data:rows,error:he}=await admin.from("hospitals").select("name,code,active").order("name").limit(1000);
+   const {data:rows,error:he}=await admin.from("hospitals").select("id,name,code,active").order("name").limit(1000);
    if(he)throw he;return reply(200,{mode:"super",hospitals:rows});
   }
   const {data:own,error:oe}=await admin.from("memberships").select("hospital_id,role,active").eq("user_id",actor).in("role",roles).limit(100);
@@ -39,7 +39,7 @@ Deno.serve(async(req:Request)=>{
    const entity=m.role==="hospital_admin"?"hospital_admin_onboarding":"staff_onboarding_"+m.role;
    const {data:a,error:ae}=await admin.from("audit_events").select("operation").eq("hospital_id",h.id).eq("record_id",actor).eq("entity",entity).order("id",{ascending:false}).limit(1);
    if(ae)throw ae;
-   items.push({id:h.id,name:h.name,code:h.code,role:m.role,approved:a[0]?.operation==="APPROVE",hospital_active:h.active,membership_active:m.active,can_manage:false});
+   items.push({id:h.id,name:h.name,code:h.code,role:m.role,approved:a[0]?.operation==="APPROVE",hospital_active:h.active,membership_active:m.active,can_manage:m.role==="hospital_admin"&&a[0]?.operation==="APPROVE"&&!h.active&&!m.active});
   }
   return reply(200,{mode:"staff",items});
  }catch{return reply(500,{error:"Account overview unavailable"})}

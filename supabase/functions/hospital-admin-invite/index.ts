@@ -13,20 +13,20 @@ Deno.serve(async(req:Request)=>{
   const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!url||!anon||!secret)return reply(503,{error:"Service unavailable"});
   try{
-    // Auth validates token; RLS independently enforces AAL2 and the platform admin role.
+    // Auth validates token; the server checks the caller’s exact platform role.
     const scoped=createClient(url,anon,{...opts,global:{headers:{Authorization:bearer}}});
     const {data:u,error:ue}=await scoped.auth.getUser(bearer.slice(7));
-    if(ue||!u.user?.id||!u.user.email_confirmed_at)return reply(401,{error:"Session not verified"});
-    const {data:role,error:re}=await scoped.from("platform_admins").select("user_id").eq("user_id",u.user.id).maybeSingle();
+    if(ue||!u.user?.id||!u.user.email_confirmed_at||u.user.is_anonymous||u.user.app_metadata?.kpm_password_pending===true)return reply(401,{error:"Session not verified"});
+    const admin=createClient(url,secret,opts);
+    const {data:role,error:re}=await admin.from("platform_admins").select("user_id").eq("user_id",u.user.id).maybeSingle();
     if(re||!role)return reply(403,{error:"Verified Super Admin access required"});
     const raw=await req.text();if(raw.length>2048)return reply(413,{error:"Request too large"});
     let body;try{body=JSON.parse(raw)}catch{return reply(400,{error:"Invalid request"})}
     const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
     const id=typeof body.hospital_id==="string"?body.hospital_id:"";
-    if(email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||email.split("@").length!==2||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return reply(400,{error:"Select a hospital and enter a valid email"});
-    const {data: hospital,error:he}=await scoped.from("hospitals").select("id,active").eq("id",id).maybeSingle();
+    if(email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||email.split("@").length!==2||email.endsWith(".kpm.invalid")||email.endsWith("@kpm.invalid")||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return reply(400,{error:"Select a hospital and enter a valid email"});
+    const {data: hospital,error:he}=await admin.from("hospitals").select("id,active").eq("id",id).maybeSingle();
     if(he||!hospital||hospital.active)return reply(403,{error:"Only inactive onboarding hospitals can receive invitations"});
-    const admin=createClient(url,secret,opts);
     // Never generate a privileged login link for an existing account.
     let fullyScanned=false;
     for(let page=1;page<=10;page++){

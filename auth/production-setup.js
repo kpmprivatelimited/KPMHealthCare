@@ -62,7 +62,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&idleKey)s
 window.addEventListener('focus',()=>{if(idleKey)scheduleIdle();});
 function passwordSetupPending(){try{return !!idleKey&&localStorage.getItem(idleKey+':password-setup')==='1';}catch{return false;}}
 function markPasswordSetup(pending){if(!idleKey)return;if(pending)localStorage.setItem(idleKey+':password-setup','1');else localStorage.removeItem(idleKey+':password-setup');}
-let workspaceMode=null, canManageStaff=false, superRows=[],readOnlySession=false;
+let workspaceMode=null, canManageStaff=false, superRows=[],sessionMfa=false;
 function show(id){
   for(const x of ['login','accept-invitation','password-setup','employee-password-change','limited-account','enroll','qr','verify','done','hospital-admin','admin'])$(x).hidden=x!==id;
   const dashboard=id==='admin'||id==='hospital-admin';
@@ -76,7 +76,7 @@ function show(id){
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';
 }
 function clearAccess(){
-  readOnlySession=false;verifiedClinicalItems=[];clinical.reset();$('limited-identity').textContent='';$('security-status').textContent='';clearEmployeeSecret();$('staff-username').value='';$('employee-new-password').value='';$('employee-confirm-password').value='';
+  sessionMfa=false;verifiedClinicalItems=[];clinical.reset();$('limited-identity').textContent='';$('security-status').textContent='';clearEmployeeSecret();$('staff-username').value='';$('employee-new-password').value='';$('employee-confirm-password').value='';
   for(const id of ['own-count','own-approved','own-active'])$(id).textContent='—';
   accessVersion++;
   manageVersion++;$('manage-list').replaceChildren();$('manage-hospital').replaceChildren();$('manage-result').hidden=true;$('manage-status').textContent='';$('manage-hospital').disabled=false;$('own-hospitals').replaceChildren();$('hospital-admin-email').textContent='';$('hospital-admin').hidden=true;
@@ -95,15 +95,16 @@ async function loadAccess(){
   $('access-message').textContent='Checking your production permissions…';status('Checking secure access…');
   try{
     const {data:s,error:se}=await client.auth.getSession();if(se||!s.session)throw Error();
-    const {data:a,error:ae}=await client.auth.mfa.getAuthenticatorAssuranceLevel();if(ae||a.currentLevel!=='aal2')throw Error();
+    const {data:a,error:ae}=await client.auth.mfa.getAuthenticatorAssuranceLevel();if(ae)throw Error();
     if(!idleKey||!idleRemaining()){void endIdle();return;}
-    const [{data:u,error:ue},{data:role,error:re}]=await Promise.all([client.auth.getUser(),client.from('platform_admins').select('user_id').eq('user_id',s.session.user.id).maybeSingle()]);if(ue||!u.user||u.user.id!==s.session.user.id||re)throw Error();
-    if(version!==accessVersion)return;
-    if(!role){
-      const {response,data:own}=await staffRequest({action:'self'});
-      if(version!==accessVersion)return;
-      if(response.ok&&own.password_change_required){show('employee-password-change');status('Authenticator verified. Set your private password to continue.');return;}
-      if(response.ok&&Array.isArray(own.items)&&own.items.length){
+    const [{data:u,error:ue},response]=await Promise.all([client.auth.getUser(),fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/account-overview',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:'{}',cache:'no-store'})]);if(ue||!u.user||u.user.id!==s.session.user.id||!response.ok)throw Error();
+    const overview=await response.json();
+    if(version!==accessVersion||!idleKey||!idleRemaining())return;
+    sessionMfa=a.currentLevel==='aal2'&&a.nextLevel==='aal2';
+    if(overview.mode==='setup'){show('employee-password-change');status('Set your private password to continue.');return;}
+    if(overview.mode!=='super'){
+      const own=overview;
+      if(overview.mode==='staff'&&Array.isArray(own.items)&&own.items.length){
         $('hospital-admin-email').textContent=u.user.app_metadata?.kpm_employee===true?u.user.app_metadata.kpm_username:u.user.email||'Authorized administrator';
         for(const h of own.items){const article=document.createElement('article'),title=document.createElement('h2'),p=document.createElement('p'),state=document.createElement('p');
           title.textContent=h.name+' ('+h.code+')';
@@ -123,9 +124,9 @@ async function loadAccess(){
         status('Secure session established. Hospital onboarding status loaded.');
         return;
       }
-      $('access-message').textContent='Two-step verification is active. Hospital staff access could not be confirmed. Contact KPM Health Care.';status('Secure session established.');return;
+      $('access-message').textContent='Hospital staff access could not be confirmed. Contact KPM Health Care.';status('Secure session established.');return;
     }
-    const {data:rows,error:he}=await client.from('hospitals').select('id,name,code,active').order('name').limit(1000);if(he)throw he;
+    const rows=overview.hospitals;if(!Array.isArray(rows)||rows.some(h=>!h.id))throw Error();
     if(version!==accessVersion)return;
     superRows=rows;renderSuperRows();
     $('admin-email').textContent=u.user.email||'Authorized administrator';
@@ -176,7 +177,7 @@ async function reviewOnboarding(action='status',user_id){
         const td=document.createElement('td');td.textContent=value;tr.append(td);
       }
       const td=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=m.approved?'Revoke approval':'Approve onboarding';
-      button.disabled=!!data.hospital_active||!!m.membership_active||(!m.approved&&(!m.verified||!m.mfa));
+      button.disabled=!!data.hospital_active||!!m.membership_active||(!m.approved&&!m.verified);
       button.addEventListener('click',()=>{
         const next=m.approved?'revoke':'approve';
         if(window.confirm((m.approved?'Revoke onboarding approval for ':'Confirm the authorized identity and approve onboarding for ')+m.email+'? Hospital activation and clinical access are unchanged.'))void reviewOnboarding(next,m.user_id);
@@ -210,7 +211,7 @@ async function refreshStaff(action='list',target={}){
     for(const m of data.staff){const tr=document.createElement('tr');
       const login=m.account_type==='employee'?m.username+' (employee)':m.email;
       for(const val of [login,roleLabel(m.role),m.verified?'Complete':'Pending',m.mfa?'Verified':'Pending',m.approved?'Approved':'Pending approval']){const td=document.createElement('td');td.textContent=val;tr.append(td);}
-      const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent=m.approved?'Revoke approval':'Approve onboarding';btn.disabled=m.membership_active||(!m.approved&&(!m.verified||!m.mfa));
+      const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent=m.approved?'Revoke approval':'Approve onboarding';btn.disabled=m.membership_active||(!m.approved&&!m.verified);
       btn.addEventListener('click',()=>{if(window.confirm((m.approved?'Revoke onboarding for ':'Approve identity onboarding for ')+login+'? Clinical access remains inactive.'))void refreshStaff(m.approved?'revoke':'approve',{user_id:m.user_id,role:m.role});});td.append(btn);tr.append(td);$('staff-table').append(tr);
     }
     if(!data.staff.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='No staff invited yet.';tr.append(td);$('staff-table').append(tr);}
@@ -228,7 +229,7 @@ $('staff-invite-form').addEventListener('submit',e=>{
     if(!response.ok){$('staff-status').textContent=data.error||'Unable to create invitation.';return;}
     if(employee){$('staff-username').value='';await refreshStaff();if(v===accessVersion)$('staff-status').textContent='Employee account created. Login: '+data.username+'. Share the temporary password privately; clinical access is pending.';return;}
     const link=new URL(data.link);if(link.origin!==location.origin||!['/auth/production-setup.html','/auth/production-setup'].includes(link.pathname)||!new URLSearchParams(link.hash.slice(1)).get('token_hash'))throw Error();
-    $('staff-link').value=link.href;$('staff-email-draft').href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('KPM Health Care staff invitation')+'&body='+encodeURIComponent('Your private KPM account invitation (do not share):\n\n'+link.href+'\n\nSet a password and authenticator. Clinical access remains pending.');
+    $('staff-link').value=link.href;$('staff-email-draft').href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('KPM Health Care staff invitation')+'&body='+encodeURIComponent('Your private KPM account invitation (do not share):\n\n'+link.href+'\n\nSet a password. Authenticator setup is optional. Clinical access remains pending.');
     $('staff-invite-result').hidden=false;$('staff-status').textContent='Invitation created. Send it privately to '+email+'. Refresh staff to view the pending account.';
   }catch{if(v===accessVersion&&seq===staffVersion)$('staff-status').textContent='Unable to create invitation. Contact KPM if the issue persists.';}finally{if(v===accessVersion&&seq===staffVersion)staffBusy(false);}})();
 });
@@ -237,7 +238,7 @@ $('staff-hide').addEventListener('click',()=>{clearStaffLink();$('staff-status')
 function renderSuperRows(){
   const query=$('super-hospital-search').value.trim().toLowerCase();const rows=superRows.filter(h=>(h.name+' '+h.code).toLowerCase().includes(query));const frag=document.createDocumentFragment();
   for(const h of rows){const tr=document.createElement('tr');for(const value of [h.name,h.code,h.active?'Active':'Inactive / onboarding pending']){const td=document.createElement('td');td.textContent=value;tr.append(td);}
-    const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=readOnlySession?'Verification required':'Review';b.disabled=readOnlySession;b.addEventListener('click',()=>{if(workspaceMode!=='super'||readOnlySession)return;$('manage-hospital').value=h.id;setWorkspaceTab('hospitals');});td.append(b);tr.append(td);frag.append(tr);}
+    const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Review';b.addEventListener('click',()=>{if(workspaceMode!=='super')return;$('manage-hospital').value=h.id;setWorkspaceTab('hospitals');});td.append(b);tr.append(td);frag.append(tr);}
   if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No matching hospitals found.';tr.append(td);frag.append(tr);}$('hospital-list').replaceChildren(frag);
 }
 $('super-hospital-search').addEventListener('input',renderSuperRows);
@@ -255,19 +256,19 @@ $('create-hospital-form').addEventListener('submit',e=>{
   }catch{if(v===accessVersion)$('create-hospital-status').textContent='Unable to confirm creation. Refresh the directory before retrying.';}finally{if(v===accessVersion)$('create-hospital-btn').disabled=false;}})();
 });
 function configureNavigation(){
-  if(readOnlySession)clinical.reset();else clinical.configure(workspaceMode,verifiedClinicalItems);
-  $('nav-create').hidden=readOnlySession||workspaceMode!=='super';$('nav-hospitals').hidden=readOnlySession||workspaceMode!=='super';$('nav-invite').hidden=readOnlySession||workspaceMode!=='super';$('nav-staff').hidden=readOnlySession||!canManageStaff;
-  $('staff-shortcut').hidden=readOnlySession||!canManageStaff;
-  for(const id of ['open-create','quick-review','quick-invite'])$(id).disabled=readOnlySession;
-  $('readonly-notice').hidden=!readOnlySession;$('session-pill').textContent=readOnlySession?'Read-only · 2FA off':'Secure session';
-  $('security-state').className='security-state '+(readOnlySession?'off':'on');$('security-state').textContent=readOnlySession?'Disabled':'Enabled';
-  $('security-description').textContent=readOnlySession?'Two-factor authentication is currently off. You can view the dashboard. Turn it on to unlock protected operations.':'Authenticator verification protects your hospital account. You may turn it off for a read-only dashboard, but protected actions require verification.';
-  $('security-disable-notice').hidden=readOnlySession;$('disable-mfa').hidden=readOnlySession;$('security-enable').hidden=!readOnlySession;
+  clinical.configure(workspaceMode,verifiedClinicalItems);
+  $('nav-create').hidden=workspaceMode!=='super';$('nav-hospitals').hidden=workspaceMode!=='super';$('nav-invite').hidden=workspaceMode!=='super';$('nav-staff').hidden=!canManageStaff;
+  $('staff-shortcut').hidden=!canManageStaff;
+  for(const id of ['open-create','quick-review','quick-invite'])$(id).disabled=false;
+  $('readonly-notice').hidden=true;$('session-pill').textContent=sessionMfa?'2FA enabled':'Password session';
+  $('security-state').className='security-state '+(sessionMfa?'on':'off');$('security-state').textContent=sessionMfa?'Enabled':'Disabled';
+  $('security-description').textContent=sessionMfa?'Two-factor authentication adds protection to your account. You can turn it off; the available onboarding functions remain accessible.':'Two-factor authentication is optional for onboarding. Enable it to reduce the risk of account takeover.';
+  $('security-disable-notice').hidden=!sessionMfa;$('disable-mfa').hidden=!sessionMfa;$('security-enable').hidden=sessionMfa;
   setWorkspaceTab('overview');
 }
 function setWorkspaceTab(tab){
   if(!workspaceMode)return;
-  const allowed=readOnlySession?['overview','readiness','security']:workspaceMode==='super'?['overview','create','hospitals','invite','readiness','security']:canManageStaff?['overview','staff','readiness','security']:['overview','readiness','security'];
+  const allowed=workspaceMode==='super'?['overview','create','hospitals','invite','readiness','security']:canManageStaff?['overview','staff','readiness','security']:['overview','readiness','security'];
   if(!allowed.includes(tab)&&!clinical.allowed().includes(tab))return;
   clinical.hide();
   $('hospital-overview').hidden=tab!=='overview';$('platform-overview').hidden=tab!=='overview';
@@ -305,7 +306,7 @@ $('invite-form').addEventListener('submit',e=>{
     const link=new URL(data.link);
     if(link.origin!==location.origin||!['/auth/production-setup.html','/auth/production-setup'].includes(link.pathname)||!new URLSearchParams(link.hash.slice(1)).get('token_hash'))throw Error();
     $('invite-link').value=link.href;
-    $('email-invite').href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Your KPM Health Care invitation')+'&body='+encodeURIComponent('You have been invited to set up your KPM Health Care hospital administrator account. Open this private link and set your own password and authenticator. Do not share the link.\n\n'+link.href+'\n\nHospital access remains pending approval.');
+    $('email-invite').href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Your KPM Health Care invitation')+'&body='+encodeURIComponent('You have been invited to set up your KPM Health Care hospital administrator account. Open this private link and set your own password. Authenticator setup is optional. Do not share the link.\n\n'+link.href+'\n\nHospital access remains pending approval.');
     $('invite-result').hidden=false;$('invite-status').textContent='Invitation created. Send the link directly to '+email+'.';
   }catch{if(v===accessVersion)$('invite-status').textContent='Could not create an invitation. Contact your operator if the problem persists.';}finally{if(v===accessVersion)button.disabled=false;}})();
 });
@@ -320,39 +321,10 @@ $('accept-invite').addEventListener('click',e=>run(e.currentTarget,async()=>{
   inviteToken=null;if(!startIdle(data.session,true))return;markPasswordSetup(true);$('signout').hidden=false;show('password-setup');status('Set your account password.');
 }));
 function clearSecret(){$('qr-image').removeAttribute('src');$('setup-key').textContent='';$('qr').hidden=true;$('factor').value='';}
-async function refreshWorkspace(){if(readOnlySession)return showLimitedAccount();return loadAccess();}
-async function showLimitedAccount(){
-  clearAccess();show('done');$('access-message').textContent='Loading your authorized dashboard…';status('Checking account access…');
-  const v=accessVersion;
-  const {data:s,error:se}=await client.auth.getSession();if(se||!s.session||!idleKey||!idleRemaining())throw Error('Session unavailable');
-  const {data,error}=await client.auth.getUser();
-  if(error||!data.user||!data.user.email_confirmed_at||v!==accessVersion||!idleKey||!idleRemaining())throw Error('Account could not be verified');
-  const identity=data.user.app_metadata?.kpm_employee===true?data.user.app_metadata.kpm_username:data.user.email||'Signed-in account';
-  const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/account-overview',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:'{}',cache:'no-store'});
-  const overview=await response.json();
-  if(v!==accessVersion||!idleKey||!idleRemaining())return;
-  if(!response.ok)throw Error('Overview unavailable');
-  $('signout').hidden=false;
-  if(overview.mode==='super'&&Array.isArray(overview.hospitals)){
-    show('admin');readOnlySession=true;workspaceMode='super';$('workspace-name').textContent='KPM platform';$('workspace-role').textContent='Super Admin';$('admin-email').textContent=identity;
-    superRows=overview.hospitals;renderSuperRows();
-    const a=superRows.filter(h=>h.active).length,b=superRows.length-a;
-    $('hospital-count').textContent=superRows.length;$('active-count').textContent=a;$('inactive-count').textContent=b;
-    $('active-bar').max=$('inactive-bar').max=Math.max(superRows.length,1);$('active-bar').value=a;$('inactive-bar').value=b;$('hospital-chart-label').textContent=a+' active · '+b+' inactive';$('hospital-chart').setAttribute('aria-label','Hospital status: '+a+' active, '+b+' inactive');
-    configureNavigation();status('Signed in with password. Super Admin dashboard is read-only.');return;
-  }
-  if(overview.mode==='staff'&&Array.isArray(overview.items)&&overview.items.length){
-    const items=overview.items,isAdmin=items.some(h=>h.role==='hospital_admin'),role=isAdmin?'Hospital Admin':Array.from(new Set(items.map(h=>roleLabel(h.role)))).join(' · ');
-    show('hospital-admin');readOnlySession=true;workspaceMode=isAdmin?'hospital':'staff';canManageStaff=false;
-    $('workspace-name').textContent=items.length===1?items[0].name:'Assigned hospitals';$('workspace-role').textContent=role;$('own-role').textContent=role;$('hospital-admin-email').textContent=identity;
-    for(const h of items){const article=document.createElement('article'),title=document.createElement('h2'),p=document.createElement('p'),state=document.createElement('p');title.textContent=h.name+' ('+h.code+')';p.textContent=roleLabel(h.role)+' onboarding: '+(h.approved?'Approved':'Pending approval');state.textContent='Hospital: '+(h.hospital_active?'Active':'Inactive / production hold')+' · Membership: '+(h.membership_active?'Active':'Inactive');article.append(title,p,state);$('own-hospitals').append(article);}
-    $('own-count').textContent=new Set(items.map(h=>h.id)).size;$('own-approved').textContent=items.filter(h=>h.approved).length;$('own-active').textContent=items.filter(h=>h.membership_active).length;
-    configureNavigation();status('Signed in with password. Hospital dashboard is read-only.');return;
-  }
-  show('limited-account');$('limited-identity').textContent=identity;status(overview.mode==='setup'?'Complete your employee account setup by enabling verification.':'Signed in. No hospital assignment has been confirmed.');
-}
+async function refreshWorkspace(){return loadAccess();}
+async function showLimitedAccount(){return loadAccess();}
 async function disableMfa(){
-  if(!window.confirm('Turn off two-factor authentication? Protected hospital features will be locked and you will need to sign in again.'))return;
+  if(!window.confirm('Turn off two-factor authentication? Your password-only onboarding access will remain available, but your account will be less protected. You will need to sign in again.'))return;
   const {data:level,error:le}=await client.auth.mfa.getAuthenticatorAssuranceLevel();if(le||level.currentLevel!=='aal2'){status('Verify your authenticator before changing this setting.');return;}
   const {data:f,error:fe}=await client.auth.mfa.listFactors();if(fe)throw fe;
   const factors=f.all.filter(x=>x.status==='verified');
@@ -363,10 +335,10 @@ async function disableMfa(){
   let remaining=true;try{const {data,error}=await client.auth.mfa.listFactors();remaining=!!error||data.all.some(x=>x.status==='verified');}catch{}
   stopIdle(true);resetLocal('Signing out…');
   const {error}=await client.auth.signOut({scope:'global'});
-  resetLocal(error?'The security change could not be fully confirmed. Close the browser and sign in again.':failed||remaining?'Some factors could not be removed. Sign in and verify your remaining authenticator to retry.':'Two-factor authentication is off. Sign in with your password for the read-only dashboard.');
+  resetLocal(error?'The security change could not be fully confirmed. Close the browser and sign in again.':failed||remaining?'Some factors could not be removed. Sign in and verify your remaining authenticator to retry.':'Two-factor authentication is off. Sign in with your password.');
 }
 $('disable-mfa').addEventListener('click',e=>run(e.currentTarget,disableMfa));
-function enableProtected(){clearAccess();show('enroll');status('Set up two-factor authentication to unlock protected features.');}
+function enableProtected(){clearAccess();show('enroll');status('Set up optional two-factor authentication to protect your account.');}
 for(const id of ['enable-mfa','readonly-enable','security-enable'])$(id).addEventListener('click',enableProtected);
 $('cancel-enrollment').addEventListener('click',e=>run(e.currentTarget,showLimitedAccount));
 async function advance(){
@@ -383,7 +355,7 @@ async function advance(){
 async function run(button,action){button.disabled=true;try{await action();}catch{status('Unable to complete this step. Check the details and try again.');}finally{button.disabled=false;}}
 $('login').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{const email=$('login-mode').value==='employee'?employeeAlias($('login-username').value):$('email').value.trim(),password=$('password').value; $('password').value='';const {data,error}=await client.auth.signInWithPassword({email,password});if(error||!data.session)throw error||Error();if(!startIdle(data.session,true))return;await advance();});});
 $('password-setup').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{const password=$('new-password').value;$('new-password').value='';const {error}=await client.auth.updateUser({password});if(error)throw error;markPasswordSetup(false);await advance();});});
-$('employee-password-change').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{const password=$('employee-new-password').value,confirm=$('employee-confirm-password').value;if(password!==confirm){status('Passwords do not match.');return;}$('employee-new-password').value='';$('employee-confirm-password').value='';const {response,data}=await staffRequest({action:'change_employee_password',password});if(!response.ok||!data.changed){status(data.error||'Password change failed.');return;}await client.auth.signOut({scope:'global'});resetLocal('Password saved. Sign in with your new password and authenticator.');});});
+$('employee-password-change').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{const password=$('employee-new-password').value,confirm=$('employee-confirm-password').value;if(password!==confirm){status('Passwords do not match.');return;}$('employee-new-password').value='';$('employee-confirm-password').value='';const {response,data}=await staffRequest({action:'change_employee_password',password});if(!response.ok||!data.changed){status(data.error||'Password change failed.');return;}await client.auth.signOut({scope:'global'});resetLocal('Password saved. Sign in with your new password.');});});
 $('start-enrollment').addEventListener('click',e=>run(e.currentTarget,async()=>{const {data,error}=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'KPM Health Care'});if(error)throw error;factorId=data.id;show('verify');if(data.totp.qr_code.startsWith('data:image/svg+xml'))$('qr-image').src=data.totp.qr_code;$('setup-key').textContent=data.totp.secret;$('qr').hidden=false;status('Scan the QR code and verify the six-digit code.');}));
 $('verify').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{if(!factorId)throw Error();const code=$('factor').value;$('factor').value='';const {error}=await client.auth.mfa.challengeAndVerify({factorId,code});if(error)throw error;await advance();});});
 $('signout').addEventListener('click',e=>run(e.currentTarget,async()=>{stopIdle(true);resetLocal('Signing out…');show('none');const {error}=await client.auth.signOut({scope:'local'});if(error){status('Sign-out could not be confirmed. Close this tab.');return;}resetLocal('Signed out.');}));

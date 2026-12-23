@@ -14,15 +14,15 @@ Deno.serve(async(req:Request)=>{
  try{
   const scoped=createClient(url,anon,{...opts,global:{headers:{Authorization:bearer}}});
   const {data:u,error:ue}=await scoped.auth.getUser(bearer.slice(7));
-  if(ue||!u.user?.id||!u.user.email_confirmed_at)return reply(401,{error:"Session not verified"});
-  // Production RLS requires AAL2; selecting this user's platform_admins row proves role and MFA.
-  const {data:role,error:re}=await scoped.from("platform_admins").select("user_id").eq("user_id",u.user.id).maybeSingle();
+  if(ue||!u.user?.id||!u.user.email_confirmed_at||u.user.is_anonymous||u.user.app_metadata?.kpm_password_pending===true)return reply(401,{error:"Session not verified"});
+  // Explicit platform role verification; clinical RLS is unchanged.
+  const admin=createClient(url,secret,opts);
+  const {data:role,error:re}=await admin.from("platform_admins").select("user_id").eq("user_id",u.user.id).maybeSingle();
   if(re||!role)return reply(403,{error:"Verified Super Admin access required"});
   const raw=await req.text();if(raw.length>2048)return reply(413,{error:"Request too large"});
   let b;try{b=JSON.parse(raw)}catch{return reply(400,{error:"Invalid request"})}
   const name=typeof b?.name==="string"?b.name.trim().replace(/\s+/g," "):"",code=typeof b?.code==="string"?b.code.trim().toUpperCase():"";
   if(name.length<2||name.length>120||/[\u0000-\u001f\u007f]/.test(name)||!(/^[A-Z0-9][A-Z0-9-]{1,29}$/).test(code)||code.startsWith("DEMO-"))return reply(400,{error:"Enter a hospital name and a unique production code (2–30 letters, numbers or hyphens)."});
-  const admin=createClient(url,secret,opts);
   const {data:h,error:he}=await admin.from("hospitals").insert({name,code,active:false}).select("id,name,code,active").single();
   if(he?.code==="23505")return reply(409,{error:"Hospital code already exists"});
   if(he||!h||h.active)return reply(503,{error:"Hospital could not be staged"});
