@@ -29,3 +29,5 @@
 #staff-username-fields .invite-actions{margin:6px 0 12px}#staff-username-fields .muted{font-size:13px}#staff-username-fields[hidden],#staff-email-fields[hidden],#employee-login-fields[hidden],#email-login-fields[hidden]{display:none!important}
 
 .security-state{display:inline-flex;align-items:center;font-size:12px;line-height:1.4;font-weight:650;border-radius:999px;padding:6px 10px;white-space:nowrap}.security-state.on{background:#e5f5ef;color:#12604e}.security-state.off{background:#fff0d5;color:#795119}#limited-account .panel{margin-top:16px}#limited-account h3{margin-top:22px}#cancel-enrollment{margin-top:12px}#account-security-panel .notice{margin-bottom:16px}
+
+#readonly-notice p{margin:7px 0 12px}#readonly-notice button{max-width:100%}#security-enable[hidden]{display:none!important}

@@ -62,21 +62,21 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&idleKey)s
 window.addEventListener('focus',()=>{if(idleKey)scheduleIdle();});
 function passwordSetupPending(){try{return !!idleKey&&localStorage.getItem(idleKey+':password-setup')==='1';}catch{return false;}}
 function markPasswordSetup(pending){if(!idleKey)return;if(pending)localStorage.setItem(idleKey+':password-setup','1');else localStorage.removeItem(idleKey+':password-setup');}
-let workspaceMode=null, canManageStaff=false, superRows=[];
+let workspaceMode=null, canManageStaff=false, superRows=[],readOnlySession=false;
 function show(id){
   for(const x of ['login','accept-invitation','password-setup','employee-password-change','limited-account','enroll','qr','verify','done','hospital-admin','admin'])$(x).hidden=x!==id;
   const dashboard=id==='admin'||id==='hospital-admin';
   $('production-card').classList.toggle('production-admin',dashboard);
   $('production-shell').classList.toggle('production-workspace',dashboard);
   $('production-sidebar').hidden=!dashboard;$('production-topbar').hidden=!dashboard;
-  $('release-panel').hidden=true;$('account-security-panel').hidden=true;
+  $('release-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;
   if(!dashboard){clinical.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
   $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':'Secure your hospital account';
   $('setup-description').hidden=id==='admin'||id==='hospital-admin'||id==='limited-account';
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';
 }
 function clearAccess(){
-  verifiedClinicalItems=[];clinical.reset();$('limited-identity').textContent='';$('security-status').textContent='';clearEmployeeSecret();$('staff-username').value='';$('employee-new-password').value='';$('employee-confirm-password').value='';
+  readOnlySession=false;verifiedClinicalItems=[];clinical.reset();$('limited-identity').textContent='';$('security-status').textContent='';clearEmployeeSecret();$('staff-username').value='';$('employee-new-password').value='';$('employee-confirm-password').value='';
   for(const id of ['own-count','own-approved','own-active'])$(id).textContent='—';
   accessVersion++;
   manageVersion++;$('manage-list').replaceChildren();$('manage-hospital').replaceChildren();$('manage-result').hidden=true;$('manage-status').textContent='';$('manage-hospital').disabled=false;$('own-hospitals').replaceChildren();$('hospital-admin-email').textContent='';$('hospital-admin').hidden=true;
@@ -155,7 +155,7 @@ async function loadAccess(){
 }
 client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){stopIdle(true);resetLocal(idleEnding?'Signed out after 24 hours of inactivity.':'Signed out.');return;}if(idleKey&&session&&(event==='SIGNED_IN'||event==='TOKEN_REFRESHED')){try{if(idleKey!=='kpm-idle-v2:'+sessionIdentity(session))resetLocal('Account changed in another tab. Refresh to reopen your session.');}catch{resetLocal('Session could not be verified. Refresh to continue.');}}});
 $('retry-access').addEventListener('click',e=>run(e.currentTarget,loadAccess));
-$('refresh-hospitals').addEventListener('click',e=>run(e.currentTarget,loadAccess));
+$('refresh-hospitals').addEventListener('click',e=>run(e.currentTarget,refreshWorkspace));
 async function onboardingRequest(payload){
   const {data:s,error}=await client.auth.getSession();if(error||!s.session)throw Error();
   const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/hospital-onboarding',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
@@ -191,7 +191,7 @@ async function reviewOnboarding(action='status',user_id){
 }
 $('manage-form').addEventListener('submit',e=>{e.preventDefault();void reviewOnboarding();});
 $('manage-hospital').addEventListener('change',()=>{manageVersion++;$('manage-result').hidden=true;$('manage-list').replaceChildren();$('manage-status').textContent='';void reviewOnboarding();});
-$('refresh-own').addEventListener('click',e=>run(e.currentTarget,loadAccess));
+$('refresh-own').addEventListener('click',e=>run(e.currentTarget,refreshWorkspace));
 const roleLabel=role=>({hospital_admin:'Hospital Admin',doctor:'Doctor / clinician',nurse:'Nurse',receptionist:'Receptionist',accountant:'Billing / accountant',pharmacist:'Pharmacist',lab_technician:'Lab technician'}[role]||role);
 async function staffRequest(payload){
   const {data:s,error}=await client.auth.getSession();if(error||!s.session)throw Error();
@@ -237,7 +237,7 @@ $('staff-hide').addEventListener('click',()=>{clearStaffLink();$('staff-status')
 function renderSuperRows(){
   const query=$('super-hospital-search').value.trim().toLowerCase();const rows=superRows.filter(h=>(h.name+' '+h.code).toLowerCase().includes(query));const frag=document.createDocumentFragment();
   for(const h of rows){const tr=document.createElement('tr');for(const value of [h.name,h.code,h.active?'Active':'Inactive / onboarding pending']){const td=document.createElement('td');td.textContent=value;tr.append(td);}
-    const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Review';b.addEventListener('click',()=>{if(workspaceMode!=='super')return;$('manage-hospital').value=h.id;setWorkspaceTab('hospitals');});td.append(b);tr.append(td);frag.append(tr);}
+    const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=readOnlySession?'Verification required':'Review';b.disabled=readOnlySession;b.addEventListener('click',()=>{if(workspaceMode!=='super'||readOnlySession)return;$('manage-hospital').value=h.id;setWorkspaceTab('hospitals');});td.append(b);tr.append(td);frag.append(tr);}
   if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No matching hospitals found.';tr.append(td);frag.append(tr);}$('hospital-list').replaceChildren(frag);
 }
 $('super-hospital-search').addEventListener('input',renderSuperRows);
@@ -255,14 +255,19 @@ $('create-hospital-form').addEventListener('submit',e=>{
   }catch{if(v===accessVersion)$('create-hospital-status').textContent='Unable to confirm creation. Refresh the directory before retrying.';}finally{if(v===accessVersion)$('create-hospital-btn').disabled=false;}})();
 });
 function configureNavigation(){
-  clinical.configure(workspaceMode,verifiedClinicalItems);
-  $('nav-create').hidden=workspaceMode!=='super';$('nav-hospitals').hidden=workspaceMode!=='super';$('nav-invite').hidden=workspaceMode!=='super';$('nav-staff').hidden=!canManageStaff;
-  $('staff-shortcut').hidden=!canManageStaff;
+  if(readOnlySession)clinical.reset();else clinical.configure(workspaceMode,verifiedClinicalItems);
+  $('nav-create').hidden=readOnlySession||workspaceMode!=='super';$('nav-hospitals').hidden=readOnlySession||workspaceMode!=='super';$('nav-invite').hidden=readOnlySession||workspaceMode!=='super';$('nav-staff').hidden=readOnlySession||!canManageStaff;
+  $('staff-shortcut').hidden=readOnlySession||!canManageStaff;
+  for(const id of ['open-create','quick-review','quick-invite'])$(id).disabled=readOnlySession;
+  $('readonly-notice').hidden=!readOnlySession;$('session-pill').textContent=readOnlySession?'Read-only · 2FA off':'Secure session';
+  $('security-state').className='security-state '+(readOnlySession?'off':'on');$('security-state').textContent=readOnlySession?'Disabled':'Enabled';
+  $('security-description').textContent=readOnlySession?'Two-factor authentication is currently off. You can view the dashboard. Turn it on to unlock protected operations.':'Authenticator verification protects your hospital account. You may turn it off for a read-only dashboard, but protected actions require verification.';
+  $('security-disable-notice').hidden=readOnlySession;$('disable-mfa').hidden=readOnlySession;$('security-enable').hidden=!readOnlySession;
   setWorkspaceTab('overview');
 }
 function setWorkspaceTab(tab){
   if(!workspaceMode)return;
-  const allowed=workspaceMode==='super'?['overview','create','hospitals','invite','readiness','security']:canManageStaff?['overview','staff','readiness','security']:['overview','readiness','security'];
+  const allowed=readOnlySession?['overview','readiness','security']:workspaceMode==='super'?['overview','create','hospitals','invite','readiness','security']:canManageStaff?['overview','staff','readiness','security']:['overview','readiness','security'];
   if(!allowed.includes(tab)&&!clinical.allowed().includes(tab))return;
   clinical.hide();
   $('hospital-overview').hidden=tab!=='overview';$('platform-overview').hidden=tab!=='overview';
@@ -315,14 +320,36 @@ $('accept-invite').addEventListener('click',e=>run(e.currentTarget,async()=>{
   inviteToken=null;if(!startIdle(data.session,true))return;markPasswordSetup(true);$('signout').hidden=false;show('password-setup');status('Set your account password.');
 }));
 function clearSecret(){$('qr-image').removeAttribute('src');$('setup-key').textContent='';$('qr').hidden=true;$('factor').value='';}
+async function refreshWorkspace(){if(readOnlySession)return showLimitedAccount();return loadAccess();}
 async function showLimitedAccount(){
+  clearAccess();show('done');$('access-message').textContent='Loading your authorized dashboard…';status('Checking account access…');
   const v=accessVersion;
+  const {data:s,error:se}=await client.auth.getSession();if(se||!s.session||!idleKey||!idleRemaining())throw Error('Session unavailable');
   const {data,error}=await client.auth.getUser();
   if(error||!data.user||!data.user.email_confirmed_at||v!==accessVersion||!idleKey||!idleRemaining())throw Error('Account could not be verified');
-  clearAccess();show('limited-account');
-  $('limited-identity').textContent=data.user.app_metadata?.kpm_employee===true?data.user.app_metadata.kpm_username:data.user.email||'Signed-in account';
+  const identity=data.user.app_metadata?.kpm_employee===true?data.user.app_metadata.kpm_username:data.user.email||'Signed-in account';
+  const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/account-overview',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:'{}',cache:'no-store'});
+  const overview=await response.json();
+  if(v!==accessVersion||!idleKey||!idleRemaining())return;
+  if(!response.ok)throw Error('Overview unavailable');
   $('signout').hidden=false;
-  status('Password-only session established. Protected access is locked.');
+  if(overview.mode==='super'&&Array.isArray(overview.hospitals)){
+    show('admin');readOnlySession=true;workspaceMode='super';$('workspace-name').textContent='KPM platform';$('workspace-role').textContent='Super Admin';$('admin-email').textContent=identity;
+    superRows=overview.hospitals;renderSuperRows();
+    const a=superRows.filter(h=>h.active).length,b=superRows.length-a;
+    $('hospital-count').textContent=superRows.length;$('active-count').textContent=a;$('inactive-count').textContent=b;
+    $('active-bar').max=$('inactive-bar').max=Math.max(superRows.length,1);$('active-bar').value=a;$('inactive-bar').value=b;$('hospital-chart-label').textContent=a+' active · '+b+' inactive';$('hospital-chart').setAttribute('aria-label','Hospital status: '+a+' active, '+b+' inactive');
+    configureNavigation();status('Signed in with password. Super Admin dashboard is read-only.');return;
+  }
+  if(overview.mode==='staff'&&Array.isArray(overview.items)&&overview.items.length){
+    const items=overview.items,isAdmin=items.some(h=>h.role==='hospital_admin'),role=isAdmin?'Hospital Admin':Array.from(new Set(items.map(h=>roleLabel(h.role)))).join(' · ');
+    show('hospital-admin');readOnlySession=true;workspaceMode=isAdmin?'hospital':'staff';canManageStaff=false;
+    $('workspace-name').textContent=items.length===1?items[0].name:'Assigned hospitals';$('workspace-role').textContent=role;$('own-role').textContent=role;$('hospital-admin-email').textContent=identity;
+    for(const h of items){const article=document.createElement('article'),title=document.createElement('h2'),p=document.createElement('p'),state=document.createElement('p');title.textContent=h.name+' ('+h.code+')';p.textContent=roleLabel(h.role)+' onboarding: '+(h.approved?'Approved':'Pending approval');state.textContent='Hospital: '+(h.hospital_active?'Active':'Inactive / production hold')+' · Membership: '+(h.membership_active?'Active':'Inactive');article.append(title,p,state);$('own-hospitals').append(article);}
+    $('own-count').textContent=new Set(items.map(h=>h.id)).size;$('own-approved').textContent=items.filter(h=>h.approved).length;$('own-active').textContent=items.filter(h=>h.membership_active).length;
+    configureNavigation();status('Signed in with password. Hospital dashboard is read-only.');return;
+  }
+  show('limited-account');$('limited-identity').textContent=identity;status(overview.mode==='setup'?'Complete your employee account setup by enabling verification.':'Signed in. No hospital assignment has been confirmed.');
 }
 async function disableMfa(){
   if(!window.confirm('Turn off two-factor authentication? Protected hospital features will be locked and you will need to sign in again.'))return;
@@ -336,10 +363,11 @@ async function disableMfa(){
   let remaining=true;try{const {data,error}=await client.auth.mfa.listFactors();remaining=!!error||data.all.some(x=>x.status==='verified');}catch{}
   stopIdle(true);resetLocal('Signing out…');
   const {error}=await client.auth.signOut({scope:'global'});
-  resetLocal(error?'The security change could not be fully confirmed. Close the browser and sign in again.':failed||remaining?'Some factors could not be removed. Sign in and verify your remaining authenticator to retry.':'Two-factor authentication is off. Sign in with your password for limited access.');
+  resetLocal(error?'The security change could not be fully confirmed. Close the browser and sign in again.':failed||remaining?'Some factors could not be removed. Sign in and verify your remaining authenticator to retry.':'Two-factor authentication is off. Sign in with your password for the read-only dashboard.');
 }
 $('disable-mfa').addEventListener('click',e=>run(e.currentTarget,disableMfa));
-$('enable-mfa').addEventListener('click',()=>{show('enroll');status('Set up two-factor authentication to unlock protected features.');});
+function enableProtected(){clearAccess();show('enroll');status('Set up two-factor authentication to unlock protected features.');}
+for(const id of ['enable-mfa','readonly-enable','security-enable'])$(id).addEventListener('click',enableProtected);
 $('cancel-enrollment').addEventListener('click',e=>run(e.currentTarget,showLimitedAccount));
 async function advance(){
   clearSecret();
