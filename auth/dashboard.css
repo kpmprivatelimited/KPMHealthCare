@@ -9,3 +9,5 @@
 .login-card.production-admin{width:min(100%,960px)}.production-admin .welcome h2{margin-top:14px}.production-admin .notice p{margin:6px 0 0}.production-admin .panel{padding:18px}.production-admin table{min-width:380px}.production-admin #admin-email{overflow-wrap:anywhere}.production-admin .metrics article{padding:18px}@media(max-width:570px){.production-admin .metrics{grid-template-columns:1fr}.production-admin .welcome{align-items:flex-start}.production-admin .welcome button{width:100%}}
 
 .invite-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.invite-actions a{text-decoration:none;display:inline-flex;align-items:center}.production-admin #invite-form{max-width:510px}.production-admin #invite-form input,.production-admin #invite-result input{max-width:none}.production-admin #invite-status{overflow-wrap:anywhere}
+
+#manage-form{max-width:510px;margin-bottom:12px}#manage-list button{white-space:nowrap}#own-hospitals article+article{border-top:1px solid var(--line);padding-top:18px}#own-hospitals article p:last-child{margin-bottom:0}#manage-result table{min-width:680px}

@@ -1,0 +1,3 @@
+# Hospital onboarding review
+
+The production Super Admin can inspect the invitation recipient’s verified email and TOTP status, then approve or revoke onboarding. The authenticated Edge Function checks the caller’s role with AAL2 RLS and uses server-only credentials for limited account status. Decisions are appended to audit_events with entity hospital_admin_onboarding. This is an administrative review, not a permission grant; neither hospitals.active nor memberships.active is changed. A Hospital Admin can view only their own hospital onboarding status after MFA. Clinical production release remains gated by the production readiness record. No patient data is requested or displayed.

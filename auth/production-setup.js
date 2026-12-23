@@ -8,16 +8,17 @@ if(inviteToken)history.replaceState(null,'',location.pathname);
 const invite=type==='invite'||type==='recovery';
 const publicKey="sb_publishable_fyXsOSIl3es7pfmqFlx_6A_BqTFF6e2";
 const client=createClient('https://whkiqnytlecomiucyyeg.supabase.co',publicKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:true}});
-let factorId=null, accessVersion=0, expiryTimer=null;
+let factorId=null, accessVersion=0, expiryTimer=null, manageVersion=0;
 function show(id){
-  for(const x of ['login','accept-invitation','password-setup','enroll','qr','verify','done','admin'])$(x).hidden=x!==id;
-  $('production-card').classList.toggle('production-admin',id==='admin');
-  $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':'Secure your hospital account';
-  $('setup-description').hidden=id==='admin';
+  for(const x of ['login','accept-invitation','password-setup','enroll','qr','verify','done','hospital-admin','admin'])$(x).hidden=x!==id;
+  $('production-card').classList.toggle('production-admin',id==='admin'||id==='hospital-admin');
+  $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':'Secure your hospital account';
+  $('setup-description').hidden=id==='admin'||id==='hospital-admin';
 }
 function clearAccess(){
   accessVersion++;
   clearTimeout(expiryTimer);
+  manageVersion++;$('manage-list').replaceChildren();$('manage-hospital').replaceChildren();$('manage-result').hidden=true;$('manage-status').textContent='';$('manage-hospital').disabled=false;$('own-hospitals').replaceChildren();$('hospital-admin-email').textContent='';$('hospital-admin').hidden=true;
   clearInvitation();$('invite-hospital').replaceChildren();$('invite-email').value='';$('invite-status').textContent='';
   $('admin-email').textContent='';
   $('hospital-list').replaceChildren();
@@ -40,7 +41,21 @@ async function loadAccess(){
     expiryTimer=setTimeout(()=>resetLocal('Session expired. Sign in again.'),Math.min(expires-Date.now(),2147483647));
     const {data:role,error:re}=await client.from('platform_admins').select('user_id').eq('user_id',u.user.id).maybeSingle();if(re)throw re;
     if(version!==accessVersion)return;
-    if(!role){$('access-message').textContent='Two-step verification is active. No Super Admin access is assigned to this account. Hospital operations remain unavailable.';status('Secure session established.');return;}
+    if(!role){
+      const {response,data:own}=await onboardingRequest({action:'self'});
+      if(version!==accessVersion)return;
+      if(response.ok&&Array.isArray(own.hospitals)&&own.hospitals.length){
+        $('hospital-admin-email').textContent=u.user.email||'Authorized administrator';
+        for(const h of own.hospitals){const article=document.createElement('article'),title=document.createElement('h2'),p=document.createElement('p'),state=document.createElement('p');
+          title.textContent=h.name+' ('+h.code+')';
+          p.textContent='Administrator onboarding: '+(h.approved?'Approved':'Pending Super Admin approval');
+          state.textContent='Hospital: '+(h.hospital_active?'Active':'Inactive / production hold')+' · Membership: '+(h.membership_active?'Active':'Inactive');
+          article.append(title,p,state);$('own-hospitals').append(article);
+        }
+        show('hospital-admin');status('Secure session established. Hospital onboarding status loaded.');return;
+      }
+      $('access-message').textContent='Two-step verification is active. Hospital administrator access could not be confirmed. Contact KPM Health Care.';status('Secure session established.');return;
+    }
     const {data:rows,error:he}=await client.from('hospitals').select('id,name,code,active').order('name').limit(1000);if(he)throw he;
     if(version!==accessVersion)return;
     const frag=document.createDocumentFragment();
@@ -61,7 +76,13 @@ async function loadAccess(){
     const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=options.length?'Select hospital':'No inactive hospitals';placeholder.disabled=true;placeholder.selected=true;
     $('invite-hospital').replaceChildren(placeholder,...options);
     $('create-invite').disabled=!options.length;
+    const manageOptions=rows.map(h=>{const o=document.createElement('option');o.value=h.id;o.textContent=h.name+' ('+h.code+')';return o;});
+    const managePlaceholder=document.createElement('option');managePlaceholder.value='';managePlaceholder.textContent='Select hospital';managePlaceholder.disabled=true;managePlaceholder.selected=true;
+    $('manage-hospital').replaceChildren(managePlaceholder,...manageOptions);
+    $('check-onboarding').disabled=!manageOptions.length;
+    if(rows.length===1)$('manage-hospital').value=rows[0].id;
     show('admin');status('Secure session established. Production access verified.');
+    if(rows.length===1)void reviewOnboarding();
   }catch{
     if(version!==accessVersion)return;
     clearAccess();show('done');$('access-message').textContent='Production permissions could not be verified. No hospital data is displayed. Sign out and sign in again if retry fails.';status('Unable to verify production access.');
@@ -70,6 +91,42 @@ async function loadAccess(){
 client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')resetLocal('Signed out.');});
 $('retry-access').addEventListener('click',e=>run(e.currentTarget,loadAccess));
 $('refresh-hospitals').addEventListener('click',e=>run(e.currentTarget,loadAccess));
+async function onboardingRequest(payload){
+  const {data:s,error}=await client.auth.getSession();if(error||!s.session)throw Error();
+  const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/hospital-onboarding',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
+  return {response,data:await response.json()};
+}
+async function reviewOnboarding(action='status',user_id){
+  const hospital_id=$('manage-hospital').value;if(!hospital_id)return;
+  const v=accessVersion,seq=++manageVersion;
+  $('manage-result').hidden=true;$('manage-list').replaceChildren();$('manage-status').textContent=action==='status'?'Checking administrator onboarding…':'Recording onboarding decision…';
+  $('check-onboarding').disabled=true;$('manage-hospital').disabled=true;
+  try{
+    const {response,data}=await onboardingRequest({action,hospital_id,user_id});
+    if(v!==accessVersion||seq!==manageVersion)return;
+    if(!response.ok){$('manage-status').textContent=typeof data.error==='string'?data.error:'Unable to review onboarding.';return;}
+    for(const m of data.administrators){
+      const tr=document.createElement('tr');
+      for(const value of [m.email,m.verified?'Verified':'Pending',m.mfa?'Verified':'Pending',m.approved?'Approved':'Pending approval']){
+        const td=document.createElement('td');td.textContent=value;tr.append(td);
+      }
+      const td=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=m.approved?'Revoke approval':'Approve onboarding';
+      button.disabled=!!data.hospital_active||!!m.membership_active||(!m.approved&&(!m.verified||!m.mfa));
+      button.addEventListener('click',()=>{
+        const next=m.approved?'revoke':'approve';
+        if(window.confirm((m.approved?'Revoke onboarding approval for ':'Confirm the authorized identity and approve onboarding for ')+m.email+'? Hospital activation and clinical access are unchanged.'))void reviewOnboarding(next,m.user_id);
+      });
+      td.append(button);tr.append(td);$('manage-list').append(tr);
+    }
+    if(!data.administrators.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='No hospital administrator invited yet.';tr.append(td);$('manage-list').append(tr);}
+    $('clinical-state').textContent=data.hospital_active?'Active':'Inactive / production hold';
+    $('manage-result').hidden=false;$('manage-status').textContent=action==='approve'?'Onboarding approval recorded. Hospital remains inactive.':action==='revoke'?'Onboarding approval revoked.':'Administrator verification status updated.';
+  }catch{if(v===accessVersion&&seq===manageVersion)$('manage-status').textContent='Unable to check onboarding. Try again.';}
+  finally{if(v===accessVersion&&seq===manageVersion){$('check-onboarding').disabled=false;$('manage-hospital').disabled=false;}}
+}
+$('manage-form').addEventListener('submit',e=>{e.preventDefault();void reviewOnboarding();});
+$('manage-hospital').addEventListener('change',()=>{manageVersion++;$('manage-result').hidden=true;$('manage-list').replaceChildren();$('manage-status').textContent='';void reviewOnboarding();});
+$('refresh-own').addEventListener('click',e=>run(e.currentTarget,loadAccess));
 function clearInvitation(){
   $('invite-link').value='';$('email-invite').removeAttribute('href');$('invite-result').hidden=true;
 }
