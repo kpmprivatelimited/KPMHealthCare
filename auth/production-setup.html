@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>KPM Health Care | Secure account setup</title><link rel="stylesheet" href="./dashboard.css"></head>
+<body><div class="login-shell"><main class="login-card">
+<div class="brand"><span class="mark" aria-hidden="true">+</span><div><strong>KPM Health Care</strong><small>Production account setup</small></div></div>
+<h1>Secure your hospital account</h1><p>For authorized, invited hospital staff only. This page configures authentication; patient operations remain unavailable.</p>
+<p id="status" role="status" aria-live="polite">Checking secure connection…</p>
+<form id="login" hidden><label for="email">Email</label><input id="email" type="email" required autocomplete="username"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"><button class="primary full" type="submit">Sign in</button></form>
+<form id="password-setup" hidden><label for="new-password">Choose a new password (at least 12 characters)</label><input id="new-password" type="password" minlength="12" required autocomplete="new-password"><button class="primary full" type="submit">Save password</button></form>
+<section id="enroll" hidden><p>Use an authenticator app to set up free two-step verification.</p><button class="primary full" id="start-enrollment" type="button">Set up authenticator</button></section>
+<section id="qr" hidden><p>Scan the QR code using your authenticator app, or enter its setup key manually. Do not share either.</p><img id="qr-image" alt="Authenticator enrollment QR code" width="180" height="180"><p><code id="setup-key"></code></p></section>
+<form id="verify" hidden><label for="factor">Authenticator code</label><input id="factor" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button class="primary full" type="submit">Verify authenticator</button></form>
+<section id="done" hidden><h2>Authentication verified</h2><p>Two-step verification is active for this session. Hospital access must still be approved separately. No medical records are available on this page.</p></section>
+<button id="signout" class="secondary full" hidden type="button">Sign out</button>
+<a href="../">Return to public website</a>
+</main></div><script type="module" src="./production-setup.js"></script></body></html>
