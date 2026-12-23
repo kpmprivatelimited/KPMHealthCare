@@ -6,9 +6,8 @@ const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const roles=["doctor","nurse","receptionist","accountant","pharmacist","lab_technician"];
 const usernamePattern=/^[a-z0-9][a-z0-9._-]{2,47}$/;
-const codePattern=/^[a-z0-9][a-z0-9-]{1,29}$/;
-const validPassword=(v:unknown)=>typeof v==="string"&&v.length>=12&&v.length<=72&&new TextEncoder().encode(v).length<=72;
-const internalEmail=(code:string,username:string)=>username+"@h-"+code+"-kpm.staff.kpm.invalid";
+const validPassword=(v:unknown)=>typeof v==="string"&&v.length>=8&&v.length<=72&&new TextEncoder().encode(v).length<=72;
+const internalEmail=(username:string)=>username+"@staff.kpm.invalid";
 const isEmployee=(u:any)=>u?.app_metadata?.kpm_employee===true;
 const initialPending=(u:any)=>u?.app_metadata?.kpm_password_pending===true;
 Deno.serve(async(req:Request)=>{
@@ -58,11 +57,11 @@ Deno.serve(async(req:Request)=>{
   const {data:members,error:me}=await admin.from("memberships").select("user_id,role,active").eq("hospital_id",id).in("role",roles).order("role").limit(51);
   if(me)throw me;if(members.length>50)return reply(409,{error:"Staff onboarding directory limit reached; contact KPM"});
   if(b.action==="create_employee"){
-    const role=String(b.role),username=typeof b.username==="string"?b.username.trim().toLowerCase():"",code=String(h.code).toLowerCase();
+    const role=String(b.role),username=typeof b.username==="string"?b.username.trim().toLowerCase():"";
     const loginType=b.login_type;
-    if(!roles.includes(role)||!usernamePattern.test(username)||(username.includes("..")||username.endsWith("."))||!codePattern.test(code)||!["employee_id","employee_name"].includes(loginType)||!validPassword(b.password))return reply(400,{error:"Enter a unique username (3–48 letters, numbers, dots, underscores or hyphens), staff role and strong temporary password (12–72 bytes)."});
+    if(!roles.includes(role)||!usernamePattern.test(username)||(username.includes("..")||username.endsWith("."))||!["employee_id","employee_name"].includes(loginType)||!validPassword(b.password))return reply(400,{error:"Enter a unique username (3–48 letters, numbers, dots, underscores or hyphens), staff role and strong temporary password (8–72 bytes)."});
     if(members.length>=50)return reply(409,{error:"Staff onboarding limit reached"});
-    const email=internalEmail(code,username);
+    const email=internalEmail(username);
     // Reserved internal login only; not a real mailbox. The administrator verifies employee identity.
     const {data:i,error:ie}=await admin.auth.admin.createUser({email,password:b.password,email_confirm:true,app_metadata:{kpm_employee:true,kpm_username:username,kpm_login_type:loginType,kpm_hospital_id:id,kpm_password_pending:true}});
     if(ie||!i?.user?.id||i.user.email?.toLowerCase()!==email)return reply(409,{error:"Unable to create employee. Username may already exist or password may be invalid."});
@@ -71,11 +70,11 @@ Deno.serve(async(req:Request)=>{
     if(e){const {error:cleanup}=await admin.auth.admin.deleteUser(uid);return reply(503,{error:cleanup?"Account staging incomplete; contact KPM before retrying.":"Could not stage employee; retry."});}
     const {error:a}=await admin.from("audit_events").insert({hospital_id:id,actor_id:actor,entity:"staff_employee_"+role,operation:"INSERT",record_id:uid});
     if(a)return reply(503,{error:"Employee staged inactive, but audit incomplete. Contact KPM before retrying."});
-    return reply(201,{username,hospital_code:h.code});
+    return reply(201,{username});
   }
   if(b.action==="invite"){
     const role=String(b.role),email=typeof b.email==="string"?b.email.trim().toLowerCase():"";
-    if(!roles.includes(role)||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||email.split("@").length!==2||email.endsWith(".kpm.invalid"))return reply(400,{error:"Invalid email or staff role"});
+    if(!roles.includes(role)||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||email.split("@").length!==2||email.endsWith(".kpm.invalid")||email.endsWith("@kpm.invalid"))return reply(400,{error:"Invalid email or staff role"});
     if(members.length>=50)return reply(409,{error:"Staff onboarding limit reached"});
     let scanned=false;
     for(let page=1;page<=10;page++){
