@@ -6,21 +6,23 @@
 <div class="production-tenant"><small>Workspace</small><strong id="workspace-name">KPM Health Care</strong><span id="workspace-role"></span></div>
 <nav aria-label="Main navigation" id="production-nav">
 <button class="nav active" type="button" id="nav-overview" data-tab="overview"><span aria-hidden="true">▦</span> Dashboard</button>
+<button class="nav" type="button" id="nav-security" data-tab="security"><span aria-hidden="true">⚿</span> Account security</button>
 <button class="nav" type="button" id="nav-create" data-tab="create" hidden><span aria-hidden="true">＋</span> Add hospital</button>
 <button class="nav" type="button" id="nav-hospitals" data-tab="hospitals" hidden><span aria-hidden="true">▤</span> Hospitals</button>
 <button class="nav" type="button" id="nav-staff" data-tab="staff" hidden><span aria-hidden="true">♙</span> Staff management</button>
 <button class="nav" type="button" id="nav-invite" data-tab="invite" hidden><span aria-hidden="true">＋</span> Invite administrator</button>
 <div id="clinical-nav" hidden></div>
 <button class="nav" type="button" id="nav-readiness" data-tab="readiness"><span aria-hidden="true">◷</span> Release status</button>
-<button class="nav" type="button" id="nav-security" data-tab="security"><span aria-hidden="true">⚿</span> Account security</button>
+
 </nav>
 <div class="sidebar-bottom"><a href="../">Public website</a><button class="nav" type="button" id="sidebar-signout"><span aria-hidden="true">↪</span> Sign out</button></div>
 </aside>
 <main class="login-card" id="production-card">
-<div id="production-topbar" class="production-topbar" hidden><button class="secondary" type="button" id="mobile-nav" aria-expanded="false" aria-controls="production-nav">Menu</button><span id="workspace-breadcrumb">Dashboard</span><span class="pill" id="session-pill">Secure session</span></div>
+<div id="production-topbar" class="production-topbar" hidden><button class="secondary" type="button" id="mobile-nav" aria-expanded="false" aria-controls="production-nav">Menu</button><span id="workspace-breadcrumb">Dashboard</span><div class="topbar-account"><span class="pill" id="session-pill">Secure session</span><button class="secondary" type="button" id="top-security">2FA settings</button></div></div>
 <div class="brand"><span class="mark" aria-hidden="true">+</span><div><strong>KPM Health Care</strong><small>Production account setup</small></div></div>
 <h1 id="page-heading">Secure your hospital account</h1><p id="setup-description">For authorized, invited hospital staff only. This page configures authentication; patient operations remain unavailable.</p>
 <p id="status" role="status" aria-live="polite">Checking secure connection…</p>
+<section class="panel dashboard-security-shortcut" id="dashboard-security-shortcut" hidden aria-label="Two-factor authentication settings"><div><h2>Two-factor authentication <span class="security-state" id="dashboard-mfa-state">Checking</span></h2><p class="muted" id="dashboard-mfa-summary">Manage your account security.</p></div><button class="secondary" type="button" id="dashboard-mfa-action">Manage 2FA</button></section>
 <div class="notice" id="readonly-notice" hidden><strong>Two-factor authentication is off</strong><p>Your role-authorized onboarding features are available. Enable verification for additional account security.</p><button type="button" class="secondary" id="readonly-enable">Turn on two-factor authentication</button></div>
 <form id="login" hidden><label for="login-mode">Sign-in method</label><select id="login-mode" class="field"><option value="email">Administrator / email account</option><option value="employee">Employee ID or username</option></select><div id="email-login-fields"><label for="email">Email</label><input id="email" type="email" required autocomplete="username"></div><div id="employee-login-fields" hidden><label for="login-username">Employee ID or username</label><input id="login-username" maxlength="48" autocomplete="username" disabled></div><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"><button class="primary full" type="submit">Sign in</button></form>
 <section id="accept-invitation" hidden><h2>Accept your KPM invitation</h2><p>Continue only if this invitation was sent directly to you by KPM Health Care.</p><button class="primary full" id="accept-invite" type="button">Accept invitation</button></section>

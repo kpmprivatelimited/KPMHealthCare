@@ -69,7 +69,7 @@ function show(id){
   $('production-card').classList.toggle('production-admin',dashboard);
   $('production-shell').classList.toggle('production-workspace',dashboard);
   $('production-sidebar').hidden=!dashboard;$('production-topbar').hidden=!dashboard;
-  $('release-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;
+  $('release-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;$('dashboard-security-shortcut').hidden=true;
   if(!dashboard){clinical.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
   $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':'Secure your hospital account';
   $('setup-description').hidden=id==='admin'||id==='hospital-admin'||id==='limited-account';
@@ -100,7 +100,7 @@ async function loadAccess(){
     const [{data:u,error:ue},response]=await Promise.all([client.auth.getUser(),fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/account-overview',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:'{}',cache:'no-store'})]);if(ue||!u.user||u.user.id!==s.session.user.id||!response.ok)throw Error();
     const overview=await response.json();
     if(version!==accessVersion||!idleKey||!idleRemaining())return;
-    sessionMfa=a.currentLevel==='aal2'&&a.nextLevel==='aal2';
+    sessionMfa=a.nextLevel==='aal2';
     if(overview.mode==='setup'){show('employee-password-change');status('Set your private password to continue.');return;}
     if(overview.mode!=='super'){
       const own=overview;
@@ -264,6 +264,7 @@ function configureNavigation(){
   $('security-state').className='security-state '+(sessionMfa?'on':'off');$('security-state').textContent=sessionMfa?'Enabled':'Disabled';
   $('security-description').textContent=sessionMfa?'Two-factor authentication adds protection to your account. You can turn it off; the available onboarding functions remain accessible.':'Two-factor authentication is optional for onboarding. Enable it to reduce the risk of account takeover.';
   $('security-disable-notice').hidden=!sessionMfa;$('disable-mfa').hidden=!sessionMfa;$('security-enable').hidden=sessionMfa;
+  $('dashboard-mfa-state').className='security-state '+(sessionMfa?'on':'off');$('dashboard-mfa-state').textContent=sessionMfa?'Enabled':'Off';$('dashboard-mfa-summary').textContent=sessionMfa?'You can turn off 2FA and continue using authorized onboarding features.':'2FA is already off. You can turn it on at any time.';$('dashboard-mfa-action').textContent=sessionMfa?'Turn off 2FA':'Turn on 2FA';
   setWorkspaceTab('overview');
 }
 function setWorkspaceTab(tab){
@@ -277,7 +278,7 @@ function setWorkspaceTab(tab){
   $('platform-management').hidden=!(tab==='hospitals'&&workspaceMode==='super');
   $('platform-invite').hidden=!(tab==='invite'&&workspaceMode==='super');
   $('hospital-hold').hidden=tab!=='overview';$('platform-hold').hidden=tab!=='overview';
-  $('release-panel').hidden=tab!=='readiness';$('account-security-panel').hidden=tab!=='security';
+  $('release-panel').hidden=tab!=='readiness';$('account-security-panel').hidden=tab!=='security';$('dashboard-security-shortcut').hidden=tab!=='overview';
   const titles={overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status',security:'Account security'};
   const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;$('workspace-breadcrumb').textContent=title;
   if(clinical.allowed().includes(tab))clinical.show(tab);
@@ -288,6 +289,8 @@ function setWorkspaceTab(tab){
 }
 $('production-nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b&&!b.hidden)setWorkspaceTab(b.dataset.tab);});
 $('open-staff').addEventListener('click',()=>setWorkspaceTab('staff'));
+$('top-security').addEventListener('click',()=>setWorkspaceTab('security'));
+$('dashboard-mfa-action').addEventListener('click',e=>{if(sessionMfa)void run(e.currentTarget,disableMfa);else enableProtected();});
 $('sidebar-signout').addEventListener('click',()=>$('signout').click());
 $('mobile-nav').addEventListener('click',()=>{const open=$('production-nav').classList.toggle('mobile-open');$('mobile-nav').setAttribute('aria-expanded',String(open));});
 function clearInvitation(){
@@ -325,7 +328,7 @@ async function refreshWorkspace(){return loadAccess();}
 async function showLimitedAccount(){return loadAccess();}
 async function disableMfa(){
   if(!window.confirm('Turn off two-factor authentication? Your password-only onboarding access will remain available, but your account will be less protected. You will need to sign in again.'))return;
-  const {data:level,error:le}=await client.auth.mfa.getAuthenticatorAssuranceLevel();if(le||level.currentLevel!=='aal2'){status('Verify your authenticator before changing this setting.');return;}
+  const {data:level,error:le}=await client.auth.mfa.getAuthenticatorAssuranceLevel();if(le)throw le;if(level.currentLevel!=='aal2'){await advance();status('Verify your authenticator, then select Turn off 2FA again.');return;}
   const {data:f,error:fe}=await client.auth.mfa.listFactors();if(fe)throw fe;
   const factors=f.all.filter(x=>x.status==='verified');
   // Remove only factors owned by the current user through Supabase Auth. Never change RLS.
