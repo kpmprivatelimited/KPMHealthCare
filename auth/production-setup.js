@@ -248,11 +248,16 @@ $('quick-invite').addEventListener('click',()=>setWorkspaceTab('invite'));
 $('quick-release').addEventListener('click',()=>setWorkspaceTab('readiness'));
 $('create-hospital-form').addEventListener('submit',e=>{
   e.preventDefault();if(workspaceMode!=='super')return;const v=accessVersion,name=$('new-hospital-name').value.trim(),code=$('new-hospital-code').value.trim().toUpperCase();
-  if(!window.confirm('Create inactive production hospital '+name+' ('+code+')? Clinical access will remain disabled.'))return;
-  $('create-hospital-btn').disabled=true;$('create-hospital-status').textContent='Staging hospital…';
+  if($('create-hospital-btn').disabled)return;
+  if(name.length<2||name.length>120||!(/^[A-Z0-9][A-Z0-9-]{1,29}$/).test(code)||code.startsWith('DEMO-')){$('create-hospital-status').textContent='Enter a registered hospital name and a unique production code (2–30 letters, numbers or hyphens).';return;}
+  $('create-hospital-btn').disabled=true;$('create-hospital-status').textContent='Creating hospital…';
   (async()=>{try{const {data:s,error}=await client.auth.getSession();if(error||!s.session)throw Error();const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/hospital-create',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify({name,code}),cache:'no-store'});const data=await response.json();if(v!==accessVersion)return;
     if(!response.ok){$('create-hospital-status').textContent=data.error||'Hospital could not be created.';return;}
-    await loadAccess();if(workspaceMode==='super'){status('Hospital '+data.hospital.code+' staged successfully. Clinical access remains disabled.');}
+    const created=data.hospital;if(!created?.id||!created.code)throw Error();
+    await loadAccess();if(workspaceMode==='super'){
+      if(Array.from($('invite-hospital').options).some(o=>o.value===created.id)){setWorkspaceTab('invite');$('invite-hospital').value=created.id;status('Hospital '+created.name+' ('+created.code+') created. Invite its administrator to continue onboarding.');$('invite-email').focus();}
+      else{status('Hospital '+created.code+' created. Refresh the hospital directory to continue onboarding.');}
+    }
   }catch{if(v===accessVersion)$('create-hospital-status').textContent='Unable to confirm creation. Refresh the directory before retrying.';}finally{if(v===accessVersion)$('create-hospital-btn').disabled=false;}})();
 });
 function configureNavigation(){
