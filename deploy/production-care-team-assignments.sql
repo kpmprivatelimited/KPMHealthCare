@@ -1,0 +1,5 @@
+begin;
+alter policy care_assignments_admin_create on public.care_assignments with check (active and kpm_private.has_role(hospital_id,array['hospital_admin']::public.staff_role[]) and exists(select 1 from public.memberships m where m.hospital_id=care_assignments.hospital_id and m.user_id=care_assignments.user_id and m.role in ('doctor','nurse','pharmacist','lab_technician') and m.active));
+alter policy care_assignments_admin_edit on public.care_assignments with check (kpm_private.has_role(hospital_id,array['hospital_admin']::public.staff_role[]) and (not active or exists(select 1 from public.memberships m where m.hospital_id=care_assignments.hospital_id and m.user_id=care_assignments.user_id and m.role in ('doctor','nurse','pharmacist','lab_technician') and m.active)));
+grant update(active) on public.care_assignments to authenticated;
+commit;

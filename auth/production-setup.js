@@ -1,7 +1,7 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createClinicalWorkspace} from './clinical-workspace.js';
 const $=id=>document.getElementById(id);
-const clinical=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),()=>{},()=>setWorkspaceTab('readiness'));
+const clinical=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),()=>{},()=>setWorkspaceTab('readiness'),()=>client);
 let verifiedClinicalItems=[];
 const status=s=>{$('status').textContent=s;};
 function employeeAlias(username){
@@ -193,7 +193,7 @@ async function reviewOnboarding(action='status',user_id){
 $('manage-form').addEventListener('submit',e=>{e.preventDefault();void reviewOnboarding();});
 $('manage-hospital').addEventListener('change',()=>{manageVersion++;$('manage-result').hidden=true;$('manage-list').replaceChildren();$('manage-status').textContent='';void reviewOnboarding();});
 $('refresh-own').addEventListener('click',e=>run(e.currentTarget,refreshWorkspace));
-const roleLabel=role=>({hospital_admin:'Hospital Admin',doctor:'Doctor / clinician',nurse:'Nurse',receptionist:'Receptionist',accountant:'Billing / accountant',pharmacist:'Pharmacist',lab_technician:'Lab technician'}[role]||role);
+const roleLabel=role=>({hospital_admin:'Hospital Admin',doctor:'Doctor / clinician',nurse:'Nurse',receptionist:'Receptionist',accountant:'Billing / accountant',pharmacist:'Pharmacist',lab_technician:'Lab technician',patient:'Patient'}[role]||role);
 async function staffRequest(payload){
   const {data:s,error}=await client.auth.getSession();if(error||!s.session)throw Error();
   const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/hospital-staff-onboarding',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});

@@ -3,7 +3,7 @@ const origin="https://kpm-health-care-portal.pages.dev";
 const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","Content-Type":"application/json","Vary":"Origin"};
 const reply=(status:number,body:Record<string,unknown>)=>new Response(JSON.stringify(body),{status,headers});
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
-const roles=["hospital_admin","doctor","nurse","receptionist","accountant","pharmacist","lab_technician"];
+const roles=["hospital_admin","doctor","nurse","receptionist","accountant","pharmacist","lab_technician","patient"];
 Deno.serve(async(req:Request)=>{
  if(req.headers.get("origin")!==origin)return reply(403,{error:"Origin not allowed"});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
@@ -36,6 +36,11 @@ Deno.serve(async(req:Request)=>{
   const items=[];
   for(const m of own){
    const h=hs.find(x=>x.id===m.hospital_id);if(!h)continue;
+   if(m.role==="patient"){
+    const {data:link,error:le}=await admin.from("patient_accounts").select("user_id").eq("hospital_id",h.id).eq("user_id",actor).limit(1);
+    if(le)throw le;if(!link?.length||!m.active||!h.active)continue;
+    items.push({id:h.id,name:h.name,code:h.code,role:"patient",approved:true,hospital_active:h.active,membership_active:m.active,can_manage:false});continue;
+   }
    const entity=m.role==="hospital_admin"?"hospital_admin_onboarding":"staff_onboarding_"+m.role;
    const {data:a,error:ae}=await admin.from("audit_events").select("operation").eq("hospital_id",h.id).eq("record_id",actor).eq("entity",entity).order("id",{ascending:false}).limit(1);
    if(ae)throw ae;
