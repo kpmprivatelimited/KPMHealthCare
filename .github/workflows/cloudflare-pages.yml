@@ -27,7 +27,7 @@ jobs:
           for file in auth/*.js; do node --input-type=module --check < "$file"; done
           rm -rf dist
           sh deploy/build-static.sh
-          test "$(find dist -type f | wc -l)" -eq 14
+          test "$(find dist -type f | wc -l)" -eq 15
       - name: Upload development portal to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
