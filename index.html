@@ -12,6 +12,7 @@
 @media(max-width:760px){.shell{display:block}.sidebar{position:fixed;top:0;left:-260px;width:244px;height:100dvh;z-index:20;transition:left .18s}.sidebar.open{left:0;box-shadow:0 0 0 100vmax #0f2a2e70}.mobile-menu{display:inline-flex;border:0;background:transparent;font-size:25px;color:var(--teal);padding:0 7px}.main{padding:0 15px 24px}.topbar{height:64px;margin-bottom:19px}.top-right{gap:6px}.top-right .avatar,.top-right .demo{display:none}.role-select{max-width:134px}.crumb{font-size:11px}.heading{flex-direction:column;gap:13px}.heading h1{font-size:25px}.metrics{gap:10px}.metric{padding:15px}.metric .value{font-size:23px}.columns{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.bed-grid{grid-template-columns:repeat(2,1fr)}.patient-services{grid-template-columns:repeat(2,1fr)}.card{padding:16px}.table-card{padding:14px}.table-head{align-items:stretch}.search{width:100%}.toast{bottom:12px;right:12px;left:12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{.sidebar,.topbar,.heading .button,.button,.footer,.toast{display:none!important}.shell{display:block}.main{padding:0}.card{border:0}.columns{display:block}}
+.production-link{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 13px;background:var(--teal);color:white;text-decoration:none;font-weight:700;border-radius:7px;white-space:nowrap}.production-link:hover{background:#076057}.production-link:focus-visible{outline:3px solid #2ab8a6;outline-offset:3px}@media(max-width:760px){.production-link{font-size:12px;padding:8px 10px;white-space:normal;text-align:center}.topbar .crumb{display:none}.topbar .top-right{flex-wrap:wrap;justify-content:flex-end}}
 </style>
 </head>
 <body>
@@ -24,7 +25,7 @@
 <small>Interactive demonstration<br>Fictional sample data only</small>
 </aside>
 <main class="main">
-<header class="topbar"><div class="row"><button class="mobile-menu" id="menuToggle" aria-label="Open navigation" aria-expanded="false">☰</button><div class="crumb" id="crumb"></div></div><div class="top-right"><span class="demo">DEMO MODE</span><select id="role" class="role-select" aria-label="Demo user role"><option value="hospital">Hospital Admin</option><option value="super">Super Admin</option><option value="doctor">Doctor</option><option value="reception">Reception</option><option value="patient">Patient</option></select><span class="avatar" aria-hidden="true">KP</span></div></header>
+<header class="topbar"><div class="row"><button class="mobile-menu" id="menuToggle" aria-label="Open navigation" aria-expanded="false">☰</button><div class="crumb" id="crumb"></div></div><div class="top-right"><a class="production-link" href="https://kpm-health-care-portal.pages.dev/auth/production-setup">Secure staff sign in</a><span class="demo">DEMO MODE</span><select id="role" class="role-select" aria-label="Demo user role"><option value="hospital">Hospital Admin</option><option value="super">Super Admin</option><option value="doctor">Doctor</option><option value="reception">Reception</option><option value="patient">Patient</option></select><span class="avatar" aria-hidden="true">KP</span></div></header>
 <div id="view"></div>
 <footer class="footer">KPM Health Care · Local prototype · No real patient data, payments or notifications.</footer>
 </main>
