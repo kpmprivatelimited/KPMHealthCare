@@ -1,0 +1,3 @@
+# Clinical workspace UI
+
+The role-scoped production UI adds release-gated patient, appointment, encounter, lab, report, prescription, pharmacy, follow-up, billing, notification and patient-app views. Staff see only modules matching verified onboarding assignments; hospital context is filtered by role. Super Admin sees module readiness only. The patient app is a hospital-administrator layout review, not patient login. No clinical data is read, entered, stored or changed by these screens. The production safety hold remains in force; lab order/specimen and pharmacy stock models, patient ownership onboarding, clinical workflows and release acceptance remain outstanding. See PRODUCTION-READINESS.md before enabling real patient operations.

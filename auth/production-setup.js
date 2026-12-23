@@ -1,5 +1,8 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import {createClinicalWorkspace} from './clinical-workspace.js';
 const $=id=>document.getElementById(id);
+const clinical=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),()=>{},()=>setWorkspaceTab('readiness'));
+let verifiedClinicalItems=[];
 const status=s=>{$('status').textContent=s;};
 const fragment=new URLSearchParams(location.hash.slice(1));
 const type=fragment.get('type');
@@ -17,11 +20,12 @@ function show(id){
   $('production-shell').classList.toggle('production-workspace',dashboard);
   $('production-sidebar').hidden=!dashboard;$('production-topbar').hidden=!dashboard;
   $('release-panel').hidden=true;
-  if(!dashboard){workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
+  if(!dashboard){clinical.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
   $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':'Secure your hospital account';
   $('setup-description').hidden=id==='admin'||id==='hospital-admin';
 }
 function clearAccess(){
+  verifiedClinicalItems=[];clinical.reset();
   for(const id of ['own-count','own-approved','own-active'])$(id).textContent='—';
   accessVersion++;
   clearTimeout(expiryTimer);
@@ -61,13 +65,13 @@ async function loadAccess(){
           article.append(title,p,state);$('own-hospitals').append(article);
         }
         const isAdmin=own.items.some(h=>h.role==='hospital_admin');
-        $('own-role').textContent=isAdmin?'Hospital Admin':'Hospital staff';
+        $('own-role').textContent=isAdmin?'Hospital Admin':Array.from(new Set(own.items.map(h=>roleLabel(h.role)))).join(' · ');
         const eligible=own.items.filter(h=>h.can_manage);
         for(const h of eligible){const o=document.createElement('option');o.value=h.id;o.textContent=h.name+' ('+h.code+')';$('staff-hospital').append(o);}
         $('own-count').textContent=new Set(own.items.map(h=>h.id)).size;$('own-approved').textContent=own.items.filter(h=>h.approved).length;$('own-active').textContent=own.items.filter(h=>h.membership_active).length;
-        show('hospital-admin');workspaceMode=isAdmin?'hospital':'staff';canManageStaff=eligible.length>0;
+        show('hospital-admin');verifiedClinicalItems=own.items;workspaceMode=isAdmin?'hospital':'staff';canManageStaff=eligible.length>0;
         $('workspace-name').textContent=own.items.length===1?own.items[0].name:'Assigned hospitals';
-        $('workspace-role').textContent=isAdmin?'Hospital Admin':'Hospital staff';
+        $('workspace-role').textContent=isAdmin?'Hospital Admin':Array.from(new Set(own.items.map(h=>roleLabel(h.role)))).join(' · ');
         configureNavigation();
         status('Secure session established. Hospital onboarding status loaded.');
         if(eligible.length)void refreshStaff();return;
@@ -202,6 +206,7 @@ $('create-hospital-form').addEventListener('submit',e=>{
   }catch{if(v===accessVersion)$('create-hospital-status').textContent='Unable to confirm creation. Refresh the directory before retrying.';}finally{if(v===accessVersion)$('create-hospital-btn').disabled=false;}})();
 });
 function configureNavigation(){
+  clinical.configure(workspaceMode,verifiedClinicalItems);
   $('nav-create').hidden=workspaceMode!=='super';$('nav-hospitals').hidden=workspaceMode!=='super';$('nav-invite').hidden=workspaceMode!=='super';$('nav-staff').hidden=!canManageStaff;
   $('staff-shortcut').hidden=!canManageStaff;
   setWorkspaceTab('overview');
@@ -209,7 +214,8 @@ function configureNavigation(){
 function setWorkspaceTab(tab){
   if(!workspaceMode)return;
   const allowed=workspaceMode==='super'?['overview','create','hospitals','invite','readiness']:canManageStaff?['overview','staff','readiness']:['overview','readiness'];
-  if(!allowed.includes(tab))return;
+  if(!allowed.includes(tab)&&!clinical.allowed().includes(tab))return;
+  clinical.hide();
   $('hospital-overview').hidden=tab!=='overview';$('platform-overview').hidden=tab!=='overview';
   $('staff-onboarding').hidden=!(tab==='staff'&&canManageStaff);
   $('platform-create').hidden=!(tab==='create'&&workspaceMode==='super');
@@ -217,8 +223,9 @@ function setWorkspaceTab(tab){
   $('platform-invite').hidden=!(tab==='invite'&&workspaceMode==='super');
   $('hospital-hold').hidden=tab!=='overview';$('platform-hold').hidden=tab!=='overview';
   $('release-panel').hidden=tab!=='readiness';
-  const titles={overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':'Staff Dashboard',create:'Add hospital',hospitals:'Hospital management',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status'};
-  $('page-heading').textContent=titles[tab];$('workspace-breadcrumb').textContent=titles[tab];
+  const titles={overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status'};
+  const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;$('workspace-breadcrumb').textContent=title;
+  if(clinical.allowed().includes(tab))clinical.show(tab);
   for(const b of $('production-nav').querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
   $('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');
 }
