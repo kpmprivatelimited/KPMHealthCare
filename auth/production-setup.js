@@ -109,14 +109,14 @@ async function loadAccess(){
         for(const h of own.items){const article=document.createElement('article'),title=document.createElement('h2'),p=document.createElement('p'),state=document.createElement('p');
           title.textContent=h.name+' ('+h.code+')';
           p.textContent=roleLabel(h.role)+' onboarding: '+(h.approved?'Approved':'Pending approval');
-          state.textContent='Hospital: '+(h.hospital_active?'Active':'Inactive / production hold')+' · Membership: '+(h.membership_active?'Active':'Inactive');
+          state.textContent='Portal membership: '+(h.approved?'Active (onboarding only)':'Pending approval')+' · Clinical membership: '+(h.membership_active?'Active':'Inactive')+' · Hospital clinical operations: '+(h.hospital_active?'Active':'Production hold');
           article.append(title,p,state);$('own-hospitals').append(article);
         }
         const isAdmin=own.items.some(h=>h.role==='hospital_admin');
         $('own-role').textContent=isAdmin?'Hospital Admin':Array.from(new Set(own.items.map(h=>roleLabel(h.role)))).join(' · ');
         const eligible=own.items.filter(h=>h.can_manage);
         for(const h of eligible){const o=document.createElement('option');o.value=h.id;o.textContent=h.name+' ('+h.code+')';$('staff-hospital').append(o);}
-        $('own-count').textContent=new Set(own.items.map(h=>h.id)).size;$('own-approved').textContent=own.items.filter(h=>h.approved).length;$('own-active').textContent=own.items.filter(h=>h.membership_active).length;
+        $('own-count').textContent=new Set(own.items.map(h=>h.id)).size;$('own-approved').textContent=own.items.filter(h=>h.approved).length;$('own-active').textContent=own.items.filter(h=>h.approved).length;
         show('hospital-admin');verifiedClinicalItems=own.items;workspaceMode=isAdmin?'hospital':'staff';canManageStaff=eligible.length>0;
         $('workspace-name').textContent=own.items.length===1?own.items[0].name:'Assigned hospitals';
         $('workspace-role').textContent=isAdmin?'Hospital Admin':Array.from(new Set(own.items.map(h=>roleLabel(h.role)))).join(' · ');
@@ -173,20 +173,20 @@ async function reviewOnboarding(action='status',user_id){
     if(!response.ok){$('manage-status').textContent=typeof data.error==='string'?data.error:'Unable to review onboarding.';return;}
     for(const m of data.administrators){
       const tr=document.createElement('tr');
-      for(const value of [m.email,m.verified?'Verified':'Pending',m.mfa?'Verified':'Pending',m.approved?'Approved':'Pending approval']){
+      for(const value of [m.email,m.verified?'Verified':'Pending',m.mfa?'Verified':'Pending',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){
         const td=document.createElement('td');td.textContent=value;tr.append(td);
       }
-      const td=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=m.approved?'Revoke approval':'Approve onboarding';
+      const td=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=m.approved?'Deactivate portal membership':'Activate portal membership';
       button.disabled=!!data.hospital_active||!!m.membership_active||(!m.approved&&!m.verified);
       button.addEventListener('click',()=>{
         const next=m.approved?'revoke':'approve';
-        if(window.confirm((m.approved?'Revoke onboarding approval for ':'Confirm the authorized identity and approve onboarding for ')+m.email+'? Hospital activation and clinical access are unchanged.'))void reviewOnboarding(next,m.user_id);
+        if(window.confirm((m.approved?'Deactivate portal membership for ':'Confirm the authorized identity and activate portal membership for ')+m.email+'? Hospital activation and clinical access are unchanged.'))void reviewOnboarding(next,m.user_id);
       });
       td.append(button);tr.append(td);$('manage-list').append(tr);
     }
-    if(!data.administrators.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='No hospital administrator invited yet.';tr.append(td);$('manage-list').append(tr);}
+    if(!data.administrators.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='No hospital administrator invited yet.';tr.append(td);$('manage-list').append(tr);}
     $('clinical-state').textContent=data.hospital_active?'Active':'Inactive / production hold';
-    $('manage-result').hidden=false;$('manage-status').textContent=action==='approve'?'Onboarding approval recorded. Hospital remains inactive.':action==='revoke'?'Onboarding approval revoked.':'Administrator verification status updated.';
+    $('manage-result').hidden=false;$('manage-status').textContent=action==='approve'?'Portal membership activated. Clinical access remains unchanged.':action==='revoke'?'Portal membership deactivated.':'Administrator verification status updated.';
   }catch{if(v===accessVersion&&seq===manageVersion)$('manage-status').textContent='Unable to check onboarding. Try again.';}
   finally{if(v===accessVersion&&seq===manageVersion){$('check-onboarding').disabled=false;$('manage-hospital').disabled=false;}}
 }
@@ -210,12 +210,12 @@ async function refreshStaff(action='list',target={}){
     if(!response.ok){$('staff-status').textContent=data.error||'Staff access could not be verified.';return;}
     for(const m of data.staff){const tr=document.createElement('tr');
       const login=m.account_type==='employee'?m.username+' (employee)':m.email;
-      for(const val of [login,roleLabel(m.role),m.verified?'Complete':'Pending',m.mfa?'Verified':'Pending',m.approved?'Approved':'Pending approval']){const td=document.createElement('td');td.textContent=val;tr.append(td);}
-      const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.className='secondary';const active=!!data.hospital_active,enabled=active?m.membership_active:m.approved;btn.textContent=enabled?'Revoke access':active?'Approve and activate':'Approve onboarding';btn.disabled=!enabled&&(!m.verified||(active&&!m.mfa));
+      for(const val of [login,roleLabel(m.role),m.verified?'Complete':'Pending',m.mfa?'Verified':'Pending',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){const td=document.createElement('td');td.textContent=val;tr.append(td);}
+      const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.className='secondary';const active=!!data.hospital_active,enabled=active?m.membership_active:m.approved;btn.textContent=active?(enabled?'Revoke clinical access':'Approve and activate clinical access'):(enabled?'Deactivate portal membership':'Activate portal membership');btn.disabled=!enabled&&(!m.verified||(active&&!m.mfa));
       btn.addEventListener('click',()=>{if(!window.confirm((enabled?'Revoke access for ':'Approve verified identity for ')+login+'?'+(active?'':' Clinical access remains inactive.')))return;let display_name=null;if(active&&!enabled){display_name=window.prompt('Enter the verified employee display name (as it should appear to patients).');if(!display_name||display_name.trim().length<2)return;}void refreshStaff(enabled?'revoke':'approve',{user_id:m.user_id,role:m.role,display_name});});td.append(btn);tr.append(td);$('staff-table').append(tr);
     }
-    if(!data.staff.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='No staff invited yet.';tr.append(td);$('staff-table').append(tr);}
-    $('staff-status').textContent=action==='approve'?'Staff onboarding approved.':action==='revoke'?'Staff onboarding approval revoked.':'Staff directory updated.';
+    if(!data.staff.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=7;td.textContent='No staff invited yet.';tr.append(td);$('staff-table').append(tr);}
+    $('staff-status').textContent=action==='approve'?'Staff approval recorded. Check portal and clinical membership separately.':action==='revoke'?'Staff approval revoked.':'Staff directory updated.';
   }catch{if(v===accessVersion&&seq===staffVersion)$('staff-status').textContent='Could not load staff. Try again.';}
   finally{if(v===accessVersion&&seq===staffVersion)staffBusy(false);}
 }
