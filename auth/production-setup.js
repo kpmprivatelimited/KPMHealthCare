@@ -9,7 +9,7 @@ const invite=type==='invite'||type==='recovery';
 const publicKey="sb_publishable_fyXsOSIl3es7pfmqFlx_6A_BqTFF6e2";
 const client=createClient('https://whkiqnytlecomiucyyeg.supabase.co',publicKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:true}});
 let factorId=null, accessVersion=0, expiryTimer=null, manageVersion=0, staffVersion=0;
-let workspaceMode=null, canManageStaff=false;
+let workspaceMode=null, canManageStaff=false, superRows=[];
 function show(id){
   for(const x of ['login','accept-invitation','password-setup','enroll','qr','verify','done','hospital-admin','admin'])$(x).hidden=x!==id;
   const dashboard=id==='admin'||id==='hospital-admin';
@@ -28,7 +28,7 @@ function clearAccess(){
   manageVersion++;$('manage-list').replaceChildren();$('manage-hospital').replaceChildren();$('manage-result').hidden=true;$('manage-status').textContent='';$('manage-hospital').disabled=false;$('own-hospitals').replaceChildren();$('hospital-admin-email').textContent='';$('hospital-admin').hidden=true;
   staffVersion++;clearStaffLink();$('staff-onboarding').hidden=true;$('staff-table').replaceChildren();$('staff-hospital').replaceChildren();$('staff-hospital').disabled=false;$('staff-email').value='';$('staff-role').value='';$('staff-status').textContent='';staffBusy(false);
   clearInvitation();$('invite-hospital').replaceChildren();$('invite-email').value='';$('invite-status').textContent='';
-  $('admin-email').textContent='';
+  $('admin-email').textContent='';superRows=[];$('super-hospital-search').value='';$('hospital-chart-label').textContent='Loading hospital status.';$('active-bar').value=0;$('inactive-bar').value=0;$('new-hospital-name').value='';$('new-hospital-code').value='';$('create-hospital-status').textContent='';$('create-hospital-btn').disabled=false;
   $('hospital-list').replaceChildren();
   for(const id of ['hospital-count','active-count','inactive-count'])$(id).textContent='—';
   $('admin').hidden=true;
@@ -76,20 +76,16 @@ async function loadAccess(){
     }
     const {data:rows,error:he}=await client.from('hospitals').select('id,name,code,active').order('name').limit(1000);if(he)throw he;
     if(version!==accessVersion)return;
-    const frag=document.createDocumentFragment();
-    for(const h of rows){
-      const tr=document.createElement('tr');
-      for(const value of [h.name,h.code,h.active?'Active':'Inactive / onboarding pending']){
-        const td=document.createElement('td');td.textContent=value;tr.append(td);
-      }
-      frag.append(tr);
-    }
-    if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=3;td.textContent='No authorized hospitals found.';tr.append(td);frag.append(tr);}
-    $('hospital-list').replaceChildren(frag);
+    superRows=rows;renderSuperRows();
     $('admin-email').textContent=u.user.email||'Authorized administrator';
     $('hospital-count').textContent=rows.length;
     $('active-count').textContent=rows.filter(h=>h.active).length;
     $('inactive-count').textContent=rows.filter(h=>!h.active).length;
+    const aCount=rows.filter(h=>h.active).length,iCount=rows.length-aCount;
+    $('active-bar').value=aCount;$('inactive-bar').value=iCount;
+    $('active-bar').max=Math.max(rows.length,1);$('inactive-bar').max=Math.max(rows.length,1);
+    $('hospital-chart-label').textContent=aCount+' active · '+iCount+' inactive';
+    $('hospital-chart').setAttribute('aria-label','Hospital status: '+aCount+' active, '+iCount+' inactive');
     const options=rows.filter(h=>!h.active).map(h=>{const o=document.createElement('option');o.value=h.id;o.textContent=h.name+' ('+h.code+')';return o;});
     const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=options.length?'Select hospital':'No inactive hospitals';placeholder.disabled=true;placeholder.selected=true;
     $('invite-hospital').replaceChildren(placeholder,...options);
@@ -185,22 +181,43 @@ $('staff-invite-form').addEventListener('submit',e=>{
 });
 $('staff-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('staff-link').value);$('staff-status').textContent='Invitation copied. Share privately.';}catch{$('staff-link').select();$('staff-status').textContent='Copy the selected link manually.';}});
 $('staff-hide').addEventListener('click',()=>{clearStaffLink();$('staff-status').textContent='Invitation hidden.';});
+function renderSuperRows(){
+  const query=$('super-hospital-search').value.trim().toLowerCase();const rows=superRows.filter(h=>(h.name+' '+h.code).toLowerCase().includes(query));const frag=document.createDocumentFragment();
+  for(const h of rows){const tr=document.createElement('tr');for(const value of [h.name,h.code,h.active?'Active':'Inactive / onboarding pending']){const td=document.createElement('td');td.textContent=value;tr.append(td);}
+    const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Review';b.addEventListener('click',()=>{if(workspaceMode!=='super')return;setWorkspaceTab('hospitals');$('manage-hospital').value=h.id;void reviewOnboarding();});td.append(b);tr.append(td);frag.append(tr);}
+  if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No matching hospitals found.';tr.append(td);frag.append(tr);}$('hospital-list').replaceChildren(frag);
+}
+$('super-hospital-search').addEventListener('input',renderSuperRows);
+$('open-create').addEventListener('click',()=>setWorkspaceTab('create'));
+$('quick-review').addEventListener('click',()=>setWorkspaceTab('hospitals'));
+$('quick-invite').addEventListener('click',()=>setWorkspaceTab('invite'));
+$('quick-release').addEventListener('click',()=>setWorkspaceTab('readiness'));
+$('create-hospital-form').addEventListener('submit',e=>{
+  e.preventDefault();if(workspaceMode!=='super')return;const v=accessVersion,name=$('new-hospital-name').value.trim(),code=$('new-hospital-code').value.trim().toUpperCase();
+  if(!window.confirm('Create inactive production hospital '+name+' ('+code+')? Clinical access will remain disabled.'))return;
+  $('create-hospital-btn').disabled=true;$('create-hospital-status').textContent='Staging hospital…';
+  (async()=>{try{const {data:s,error}=await client.auth.getSession();if(error||!s.session)throw Error();const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/hospital-create',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify({name,code}),cache:'no-store'});const data=await response.json();if(v!==accessVersion)return;
+    if(!response.ok){$('create-hospital-status').textContent=data.error||'Hospital could not be created.';return;}
+    await loadAccess();if(workspaceMode==='super'){status('Hospital '+data.hospital.code+' staged successfully. Clinical access remains disabled.');}
+  }catch{if(v===accessVersion)$('create-hospital-status').textContent='Unable to confirm creation. Refresh the directory before retrying.';}finally{if(v===accessVersion)$('create-hospital-btn').disabled=false;}})();
+});
 function configureNavigation(){
-  $('nav-hospitals').hidden=workspaceMode!=='super';$('nav-invite').hidden=workspaceMode!=='super';$('nav-staff').hidden=!canManageStaff;
+  $('nav-create').hidden=workspaceMode!=='super';$('nav-hospitals').hidden=workspaceMode!=='super';$('nav-invite').hidden=workspaceMode!=='super';$('nav-staff').hidden=!canManageStaff;
   $('staff-shortcut').hidden=!canManageStaff;
   setWorkspaceTab('overview');
 }
 function setWorkspaceTab(tab){
   if(!workspaceMode)return;
-  const allowed=workspaceMode==='super'?['overview','hospitals','invite','readiness']:canManageStaff?['overview','staff','readiness']:['overview','readiness'];
+  const allowed=workspaceMode==='super'?['overview','create','hospitals','invite','readiness']:canManageStaff?['overview','staff','readiness']:['overview','readiness'];
   if(!allowed.includes(tab))return;
   $('hospital-overview').hidden=tab!=='overview';$('platform-overview').hidden=tab!=='overview';
   $('staff-onboarding').hidden=!(tab==='staff'&&canManageStaff);
+  $('platform-create').hidden=!(tab==='create'&&workspaceMode==='super');
   $('platform-management').hidden=!(tab==='hospitals'&&workspaceMode==='super');
   $('platform-invite').hidden=!(tab==='invite'&&workspaceMode==='super');
   $('hospital-hold').hidden=tab!=='overview';$('platform-hold').hidden=tab!=='overview';
   $('release-panel').hidden=tab!=='readiness';
-  const titles={overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':'Staff Dashboard',hospitals:'Hospital management',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status'};
+  const titles={overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':'Staff Dashboard',create:'Add hospital',hospitals:'Hospital management',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status'};
   $('page-heading').textContent=titles[tab];$('workspace-breadcrumb').textContent=titles[tab];
   for(const b of $('production-nav').querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
   $('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');
