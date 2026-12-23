@@ -1,0 +1,40 @@
+name: Cloudflare Pages deployment
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'auth/**'
+      - 'deploy/**'
+      - '.github/workflows/cloudflare-pages.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kpm-cloudflare-pages-main
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Validate and build static frontend
+        run: |
+          for file in auth/*.js; do node --input-type=module --check < "$file"; done
+          rm -rf dist
+          sh deploy/build-static.sh
+          test "$(find dist -type f | wc -l)" -eq 14
+      - name: Upload development portal to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in GitHub Actions secrets before automated deployment."
+            exit 1
+          fi
+          npx --yes wrangler@4.136.3 pages deploy dist --project-name=kpm-health-care-portal --branch=main --commit-hash="$GITHUB_SHA"
