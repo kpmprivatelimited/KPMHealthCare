@@ -1,0 +1,10 @@
+# Production authentication
+The production database has an MFA overlay (`deploy/production-mfa.sql`) not intended for the development migration chain. It requires assurance level AAL2 across 23 portal tables and the medical-report object policies, including role helpers used by demo billing RPCs. The test script `deploy/production-mfa.test.sql` exercises missing/AAL1 claims and permitted AAL2 claims using rolled-back fixtures. Never weaken the policy to troubleshoot login.
+
+The separate account setup route is /auth/production-setup.html. It uses the production publishable key only, never the service-role key, and offers password sign-in, invitation password setup and TOTP enrollment/challenge. It is not a clinical portal; it does not grant or activate memberships.
+
+Before use, a trusted operator must configure the production Auth project for verified, invite-only accounts, enable TOTP, and set the Site URL and exact redirect allowlist to https://kpm-health-care-portal.pages.dev/auth/production-setup.html. Review the authentication email templates and configure verified custom SMTP if inviting non-team members. Supabase's built-in email delivery is for testing only and cannot deliver to arbitrary recipients. Do not turn off email verification to circumvent this restriction. Do not grant Supabase organisation membership just to deliver emails.
+
+Invite an authorized administrator securely through the dashboard or official Auth Admin API. Have the recipient set their own password and enroll an authenticator; neither credential should be sent to chat, GitHub, or staff. Verify the identity, test account recovery and revocation, and record membership only for the appropriate hospital, initially inactive. Authentication alone does not authorize use of real patient data. Keep the hospital inactive until clinical, billing, privacy, recovery and end-to-end release gates pass.
+
+See https://supabase.com/docs/guides/auth/auth-mfa and https://supabase.com/docs/guides/auth/auth-smtp.
