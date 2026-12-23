@@ -1,12 +1,16 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 const $=id=>document.getElementById(id);
 const status=s=>{$('status').textContent=s;};
-const type=new URLSearchParams(location.hash.slice(1)).get('type');
+const fragment=new URLSearchParams(location.hash.slice(1));
+const type=fragment.get('type');
+let inviteToken=type==='invite'?fragment.get('token_hash'):null;
+if(inviteToken)history.replaceState(null,'',location.pathname);
 const invite=type==='invite'||type==='recovery';
-const client=createClient('https://whkiqnytlecomiucyyeg.supabase.co',"sb_publishable_fyXsOSIl3es7pfmqFlx_6A_BqTFF6e2",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:true}});
+const publicKey="sb_publishable_fyXsOSIl3es7pfmqFlx_6A_BqTFF6e2";
+const client=createClient('https://whkiqnytlecomiucyyeg.supabase.co',publicKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:true}});
 let factorId=null, accessVersion=0, expiryTimer=null;
 function show(id){
-  for(const x of ['login','password-setup','enroll','qr','verify','done','admin'])$(x).hidden=x!==id;
+  for(const x of ['login','accept-invitation','password-setup','enroll','qr','verify','done','admin'])$(x).hidden=x!==id;
   $('production-card').classList.toggle('production-admin',id==='admin');
   $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':'Secure your hospital account';
   $('setup-description').hidden=id==='admin';
@@ -14,13 +18,14 @@ function show(id){
 function clearAccess(){
   accessVersion++;
   clearTimeout(expiryTimer);
+  clearInvitation();$('invite-hospital').replaceChildren();$('invite-email').value='';$('invite-status').textContent='';
   $('admin-email').textContent='';
   $('hospital-list').replaceChildren();
   for(const id of ['hospital-count','active-count','inactive-count'])$(id).textContent='—';
   $('admin').hidden=true;
 }
 function resetLocal(message){
-  clearAccess();clearSecret();factorId=null;$('signout').hidden=true;show('login');status(message);
+  clearAccess();clearSecret();inviteToken=null;factorId=null;$('signout').hidden=true;show('login');status(message);
 }
 async function loadAccess(){
   clearAccess();const version=accessVersion;show('done');
@@ -36,7 +41,7 @@ async function loadAccess(){
     const {data:role,error:re}=await client.from('platform_admins').select('user_id').eq('user_id',u.user.id).maybeSingle();if(re)throw re;
     if(version!==accessVersion)return;
     if(!role){$('access-message').textContent='Two-step verification is active. No Super Admin access is assigned to this account. Hospital operations remain unavailable.';status('Secure session established.');return;}
-    const {data:rows,error:he}=await client.from('hospitals').select('name,code,active').order('name').limit(1000);if(he)throw he;
+    const {data:rows,error:he}=await client.from('hospitals').select('id,name,code,active').order('name').limit(1000);if(he)throw he;
     if(version!==accessVersion)return;
     const frag=document.createDocumentFragment();
     for(const h of rows){
@@ -52,6 +57,10 @@ async function loadAccess(){
     $('hospital-count').textContent=rows.length;
     $('active-count').textContent=rows.filter(h=>h.active).length;
     $('inactive-count').textContent=rows.filter(h=>!h.active).length;
+    const options=rows.filter(h=>!h.active).map(h=>{const o=document.createElement('option');o.value=h.id;o.textContent=h.name+' ('+h.code+')';return o;});
+    const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=options.length?'Select hospital':'No inactive hospitals';placeholder.disabled=true;placeholder.selected=true;
+    $('invite-hospital').replaceChildren(placeholder,...options);
+    $('create-invite').disabled=!options.length;
     show('admin');status('Secure session established. Production access verified.');
   }catch{
     if(version!==accessVersion)return;
@@ -61,6 +70,36 @@ async function loadAccess(){
 client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')resetLocal('Signed out.');});
 $('retry-access').addEventListener('click',e=>run(e.currentTarget,loadAccess));
 $('refresh-hospitals').addEventListener('click',e=>run(e.currentTarget,loadAccess));
+function clearInvitation(){
+  $('invite-link').value='';$('email-invite').removeAttribute('href');$('invite-result').hidden=true;
+}
+$('invite-form').addEventListener('submit',e=>{
+  e.preventDefault();const v=accessVersion,button=$('create-invite');button.disabled=true;clearInvitation();
+  const email=$('invite-email').value.trim(),hospital=$('invite-hospital').value;
+  $('invite-status').textContent='Creating a secure invitation…';
+  (async()=>{try{
+    const {data:s,error:se}=await client.auth.getSession();if(se||!s.session)throw Error();
+    const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/hospital-admin-invite',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify({email,hospital_id:hospital}),cache:'no-store'});
+    const data=await response.json();
+    if(v!==accessVersion)return;
+    if(!response.ok){$('invite-status').textContent=typeof data.error==='string'?data.error:'Invitation could not be created.';return;}
+    const link=new URL(data.link);
+    if(link.origin!==location.origin||!['/auth/production-setup.html','/auth/production-setup'].includes(link.pathname)||!new URLSearchParams(link.hash.slice(1)).get('token_hash'))throw Error();
+    $('invite-link').value=link.href;
+    $('email-invite').href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Your KPM Health Care invitation')+'&body='+encodeURIComponent('You have been invited to set up your KPM Health Care hospital administrator account. Open this private link and set your own password and authenticator. Do not share the link.\n\n'+link.href+'\n\nHospital access remains pending approval.');
+    $('invite-result').hidden=false;$('invite-status').textContent='Invitation created. Send the link directly to '+email+'.';
+  }catch{if(v===accessVersion)$('invite-status').textContent='Could not create an invitation. Contact your operator if the problem persists.';}finally{if(v===accessVersion)button.disabled=false;}})();
+});
+$('copy-invite').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('invite-link').value);$('invite-status').textContent='Invitation link copied. Share privately with the recipient.';}catch{$('invite-link').select();$('invite-status').textContent='Copy the selected link manually.';}});
+$('clear-invite').addEventListener('click',()=>{clearInvitation();$('invite-status').textContent='Link hidden. It cannot be retrieved from this screen.';});
+$('invite-email').addEventListener('input',clearInvitation);
+$('invite-hospital').addEventListener('change',clearInvitation);
+$('accept-invite').addEventListener('click',e=>run(e.currentTarget,async()=>{
+  if(!inviteToken)throw Error();
+  const {data,error}=await client.auth.verifyOtp({token_hash:inviteToken,type:'invite'});
+  if(error||!data.session){status('This invitation is invalid or expired. Contact KPM Health Care.');return;}
+  inviteToken=null;$('signout').hidden=false;show('password-setup');status('Set your account password.');
+}));
 function clearSecret(){$('qr-image').removeAttribute('src');$('setup-key').textContent='';$('qr').hidden=true;$('factor').value='';}
 async function advance(){
   clearSecret();
@@ -79,4 +118,4 @@ $('password-setup').addEventListener('submit',e=>{e.preventDefault();run(e.submi
 $('start-enrollment').addEventListener('click',e=>run(e.currentTarget,async()=>{const {data,error}=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'KPM Health Care'});if(error)throw error;factorId=data.id;show('verify');if(data.totp.qr_code.startsWith('data:image/svg+xml'))$('qr-image').src=data.totp.qr_code;$('setup-key').textContent=data.totp.secret;$('qr').hidden=false;status('Scan the QR code and verify the six-digit code.');}));
 $('verify').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{if(!factorId)throw Error();const code=$('factor').value;$('factor').value='';const {error}=await client.auth.mfa.challengeAndVerify({factorId,code});if(error)throw error;await advance();});});
 $('signout').addEventListener('click',e=>run(e.currentTarget,async()=>{resetLocal('Signing out…');show('none');const {error}=await client.auth.signOut({scope:'local'});if(error){status('Sign-out could not be confirmed. Close this tab.');return;}resetLocal('Signed out.');}));
-(async()=>{try{const {data,error}=await client.auth.getSession();if(error)throw error; if(location.hash||location.search)history.replaceState(null,'',location.pathname);if(data.session){$('signout').hidden=false;if(invite){show('password-setup');status('Set your account password.');}else await advance();}else{show('login');status('Sign in with your invited production account.');}}catch{clearSecret();show('login');status('Unable to validate the setup link. Use your invited account or contact your administrator.');}})();
+(async()=>{try{if(inviteToken){show('accept-invitation');status('Invitation received. Accept it to set up your account.');return;}const {data,error}=await client.auth.getSession();if(error)throw error; if(location.hash||location.search)history.replaceState(null,'',location.pathname);if(data.session){$('signout').hidden=false;if(invite){show('password-setup');status('Set your account password.');}else await advance();}else{show('login');status('Sign in with your invited production account.');}}catch{clearSecret();show('login');status('Unable to validate the setup link. Use your invited account or contact your administrator.');}})();
