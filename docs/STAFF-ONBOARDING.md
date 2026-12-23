@@ -1,0 +1,3 @@
+# Staff onboarding
+
+Approved, MFA-verified staged hospital administrators have hospital-scoped staff onboarding: list, invite, approve and revoke onboarding. Roles are doctor, nurse, receptionist, accountant, pharmacist, lab technician only. Invite links are generated on the server and manually delivered; existing accounts and expired invitations require trusted operator review. Each new role is inactive. Approvals are audit events only, not clinical permissions. Staff can view only their own onboarding state. Directory cap 50 staged staff per hospital. No patient records are requested. Production clinical release remains gated by PRODUCTION-READINESS.md.

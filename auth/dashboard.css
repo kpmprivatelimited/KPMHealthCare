@@ -11,3 +11,5 @@
 .invite-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.invite-actions a{text-decoration:none;display:inline-flex;align-items:center}.production-admin #invite-form{max-width:510px}.production-admin #invite-form input,.production-admin #invite-result input{max-width:none}.production-admin #invite-status{overflow-wrap:anywhere}
 
 #manage-form{max-width:510px;margin-bottom:12px}#manage-list button{white-space:nowrap}#own-hospitals article+article{border-top:1px solid var(--line);padding-top:18px}#own-hospitals article p:last-child{margin-bottom:0}#manage-result table{min-width:680px}
+
+#staff-onboarding table{min-width:790px}#staff-invite-form{max-width:510px}#staff-invite-form input,#staff-invite-result input{max-width:none}#staff-table button{white-space:nowrap}#staff-status{overflow-wrap:anywhere}
