@@ -1,0 +1,134 @@
+// Synthetic browser test only. Uses no live credentials or hosted endpoints.
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID, createHmac } from 'node:crypto';
+import { readFileSync, writeFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, extname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { createClient } from '@supabase/supabase-js';
+import { chromium } from 'playwright';
+import { build } from 'esbuild';
+
+if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+    process.env.GITHUB_REF !== 'refs/heads/qa/synthetic-browser-rehearsal' ||
+    process.env.GITHUB_REPOSITORY !== 'kpmprivatelimited/KPMHealthCare')
+  throw Error('Only the designated disposable GitHub-hosted test runner may execute this script.');
+const root = resolve(process.env.KPM_REPO_ROOT);
+const api = 'http://127.0.0.1:54321', origin = 'http://127.0.0.1:8017';
+const db = 'supabase_db_kpm-health-care';
+const temp = mkdtempSync(join(tmpdir(), 'kpm-browser-'));
+const roles = ['hospital_admin','receptionist','doctor','nurse','lab_technician','pharmacist','accountant','patient'];
+const expectedNav = {
+  hospital_admin:['patients','appointments','consultation','lab','reports','prescriptions','pharmacy','followups','billing','notifications','patient-app'],
+  receptionist:['patients','appointments','followups','billing','notifications'],
+  doctor:['patients','appointments','consultation','lab','reports','prescriptions','followups','notifications'],
+  nurse:['patients','appointments','consultation','reports','followups','notifications'],
+  lab_technician:['lab','reports','notifications'],
+  pharmacist:['prescriptions','pharmacy','notifications'],
+  accountant:['billing','notifications'],
+  patient:['patient-app']
+};
+const ids = Object.fromEntries(roles.map(r=>[r,null]));
+const a = randomUUID(), b = randomUUID(), pa = randomUUID(), pb = randomUUID();
+const password = 'Kpm!'+randomBytes(24).toString('hex');
+const email = r=>'kpm-browser-'+r.replaceAll('_','-')+'@example.com';
+let server,browser,step='initialization';
+const psql = sql => execFileSync('docker',['exec','-i',db,'psql','-X','-q','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres'],{input:sql,stdio:['pipe','pipe','pipe']});
+const scalar = sql => execFileSync('docker',['exec','-i',db,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres'],{input:sql,stdio:['pipe','pipe','pipe']}).toString().trim();
+function totp(secret){
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let value=0,bits=0; const bytes=[];
+  for(const char of secret.toUpperCase().replace(/=+$/,'')){const digit=alphabet.indexOf(char);assert(digit>=0);value=(value<<5)|digit;bits+=5;if(bits>=8){bytes.push((value>>>(bits-8))&255);bits-=8;}}
+  const msg=Buffer.alloc(8);msg.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+  const mac=createHmac('sha1',Buffer.from(bytes)).update(msg).digest();const offset=mac[mac.length-1]&15;
+  return String((mac.readUInt32BE(offset)&0x7fffffff)%1000000).padStart(6,'0');
+}
+async function textVisible(page, text, timeout=25000){await page.getByText(text,{exact:true}).first().waitFor({state:'visible',timeout});}
+async function tableContains(page, value){await page.locator('#clinical-workspace').getByText(value,{exact:true}).first().waitFor({state:'visible',timeout:25000});}
+async function moduleOpen(page,id,expected='Authorized records loaded. Up to 250 per table; not a complete export.'){
+  await page.locator('#clinical-nav [data-tab="'+id+'"]').click();
+  await textVisible(page,'Clinical access verified');
+  await textVisible(page,expected);
+}
+async function form(page,title,fill,button){
+  const f=page.locator('#clinical-workspace form').filter({has:page.getByRole('heading',{name:title,exact:true})});
+  await f.waitFor({state:'visible'});await fill(f);await f.getByRole('button',{name:button,exact:true}).click();
+}
+async function signIn(role,checkHold=false){
+  step='browser sign-in '+role;const ctx=await browser.newContext({timezoneId:'Asia/Kolkata',acceptDownloads:true});
+  await ctx.route('**/*',async route=>{const u=new URL(route.request().url());if(u.origin===api || u.origin===origin)await route.continue();else await route.abort();});
+  const page=await ctx.newPage();page.on('dialog',d=>d.accept());
+  await page.goto(origin+'/auth/production-setup.html');await page.locator('#login').waitFor({state:'visible'});
+  await page.locator('#email').fill(email(role));await page.locator('#password').fill(password);
+  await page.locator('#login button[type=submit]').click();await page.locator('#production-sidebar').waitFor({state:'visible',timeout:30000});
+  if(checkHold){step='AAL1 clinical denial';await page.locator('#clinical-nav [data-tab="patients"]').click();await textVisible(page,'Clinical operations unavailable');assert.equal(await page.locator('#clinical-workspace form').count(),0);console.log('PASS: password-only session cannot open clinical records');await page.locator('#nav-overview').click();}
+  step='MFA enrollment and TOTP challenge '+role;await page.locator('#dashboard-mfa-action').click();await page.locator('#start-enrollment').click();
+  await page.locator('#setup-key').waitFor({state:'visible'});const secret=(await page.locator('#setup-key').textContent()).trim();
+  assert(secret.length>10);if(Date.now()%30000>27000)await new Promise(r=>setTimeout(r,3500));
+  await page.locator('#factor').fill(totp(secret));await page.locator('#verify button[type=submit]').click();
+  await page.locator('#production-sidebar').waitFor({state:'visible',timeout:30000});
+  await textVisible(page,'2FA enabled');
+  const nav=await page.locator('#clinical-nav button').evaluateAll(bs=>bs.map(b=>b.dataset.tab));
+  assert.deepEqual(nav.sort(),expectedNav[role].sort());
+  assert.equal(await page.getByText('Browser fixture B',{exact:true}).count(),0);
+  console.log('PASS: real local Auth, TOTP and role-scoped navigation — '+role);
+  return {page,ctx};
+}
+async function close(session){await session.page.locator('#sidebar-signout').click();await session.page.locator('#login').waitFor({state:'visible'});await session.ctx.close();}
+try{
+  step='local API verification';const cfg=JSON.parse(execFileSync('supabase',['status','-o','json'],{cwd:root,stdio:['ignore','pipe','pipe']}).toString());
+  assert(['http://127.0.0.1:54321','http://localhost:54321'].includes(cfg.API_URL));
+  const anon=cfg.ANON_KEY||cfg.PUBLISHABLE_KEY, service=cfg.SERVICE_ROLE_KEY||cfg.SECRET_KEY;assert(anon&&service);
+  step='local overlays';
+  for(const f of ['production-mfa.sql','production-clinical-foundation.sql','production-care-team-assignments.sql','production-patient-account-provisioning.sql','production-active-staff-management.sql'])psql(readFileSync(join(root,'deploy',f)));
+  const admin=createClient(api,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  step='ephemeral local accounts';for(const role of roles){const {data,error}=await admin.auth.admin.createUser({email:email(role),password,email_confirm:true});if(error||!data.user?.id)throw Error('Account creation failed');ids[role]=data.user.id;assert(/^[0-9a-f-]{36}$/.test(ids[role]));}
+  step='local fixture setup';
+  psql(`insert into public.hospitals(id,name,code,active) values ('${a}','Browser fixture A','BROWSER-A',true),('${b}','Browser fixture B','BROWSER-B',true);
+  insert into public.memberships(hospital_id,user_id,role,active) values ${roles.map(r=>`('${a}','${ids[r]}','${r}',true)`).join(',')};
+  insert into kpm_private.clinical_release_approvals(hospital_id,approved_by,security_reviewed,privacy_reviewed,recovery_tested,clinical_accepted,billing_reconciled) values('${a}','${ids.hospital_admin}',true,true,true,true,true);
+  insert into public.audit_events(hospital_id,actor_id,entity,operation,record_id) values ${roles.filter(r=>r!=='patient').map(r=>`('${a}','${ids.hospital_admin}','${r==='hospital_admin'?'hospital_admin_onboarding':'staff_onboarding_'+r}','APPROVE','${ids[r]}')`).join(',')};
+  insert into public.patients(hospital_id,id,mrn,full_name) values('${a}','${pa}','BROWSER-A-001','Browser patient A'),('${b}','${pb}','BROWSER-B-001','Browser patient B');
+  insert into public.patient_accounts(hospital_id,patient_id,user_id) values('${a}','${pa}','${ids.patient}');
+  insert into public.care_assignments(hospital_id,patient_id,user_id) values ${['doctor','nurse','lab_technician','pharmacist'].map(r=>`('${a}','${pa}','${ids[r]}')`).join(',')};
+  insert into public.staff_profiles(hospital_id,user_id,role,display_name) values('${a}','${ids.doctor}','doctor','Browser doctor');`);
+  step='local-only frontend build';mkdirSync(join(temp,'auth'));for(const f of ['production-setup.html','production-setup.js','clinical-workspace.js','dashboard.css'])cpSync(join(root,'auth',f),join(temp,'auth',f));
+  for(const f of ['production-setup.html','production-setup.js','clinical-workspace.js']){
+    const path=join(temp,'auth',f);let s=readFileSync(path,'utf8').replaceAll('https://whkiqnytlecomiucyyeg.supabase.co',api);
+    if(f==='production-setup.js'){
+      s=s.replace("https://esm.sh/@supabase/supabase-js@2.49.4","./supabase-local.js").replace(/const publicKey="[^"]+";/,'const publicKey='+JSON.stringify(anon)+';');
+      assert(s.includes('const publicKey='+JSON.stringify(anon)+';')&&s.includes('./supabase-local.js'));
+    }
+    assert(!s.includes('supabase.co'));writeFileSync(path,s);
+  }
+  await build({stdin:{contents:"export {createClient} from '@supabase/supabase-js';",resolveDir:process.cwd()},bundle:true,format:'esm',platform:'browser',outfile:join(temp,'auth','supabase-local.js'),logLevel:'silent'});
+  const types={'.js':'text/javascript','.html':'text/html','.css':'text/css'};
+  server=createServer((req,res)=>{const p=new URL(req.url,origin).pathname;const allow=['/auth/production-setup.html','/auth/production-setup.js','/auth/clinical-workspace.js','/auth/dashboard.css','/auth/supabase-local.js'];if(!allow.includes(p)){res.writeHead(404);res.end();return;}res.writeHead(200,{'Content-Type':types[extname(p)],'Cache-Control':'no-store'});res.end(readFileSync(join(temp,p)));});
+  await new Promise(r=>server.listen(8017,'127.0.0.1',r));browser=await chromium.launch({headless:true});
+
+  const adminSession=await signIn('hospital_admin',true);
+  step='administrator patient registration';await moduleOpen(adminSession.page,'patients');
+  await tableContains(adminSession.page,'Browser patient A');assert.equal(await adminSession.page.getByText('Browser patient B',{exact:true}).count(),0);
+  await form(adminSession.page,'Register patient',async f=>{await f.getByLabel('Medical record number').fill('BROWSER-NEW');await f.getByLabel('Patient name').fill('Browser registered patient');},'Register patient');
+  await tableContains(adminSession.page,'Browser registered patient');console.log('PASS: administrator registration and tenant isolation');await close(adminSession);
+
+  const reception=await signIn('receptionist');step='receptionist booking';await moduleOpen(reception.page,'appointments');
+  await form(reception.page,'Book appointment',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Assigned doctor').selectOption(ids.doctor);await f.getByLabel('Visit date and time (local)').fill('2030-01-02T10:00');await f.getByLabel('Visit reason').fill('Synthetic browser visit');},'Book appointment');
+  await tableContains(reception.page,'Browser patient A');console.log('PASS: receptionist appointment');await close(reception);
+
+  const doctor=await signIn('doctor');step='doctor clinical note';await moduleOpen(doctor.page,'consultation');
+  await form(doctor.page,'Record consultation',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Visit time (local)').fill('2030-01-02T10:00');await f.getByLabel('Clinical note').fill('Synthetic note, not clinical advice');},'Save consultation');
+  await tableContains(doctor.page,'Synthetic note, not clinical advice');
+  step='doctor lab order';await moduleOpen(doctor.page,'lab');await form(doctor.page,'Order laboratory test',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Test name').fill('Synthetic laboratory fixture');},'Create order');await tableContains(doctor.page,'Synthetic laboratory fixture');
+  step='doctor prescription release';await moduleOpen(doctor.page,'prescriptions');await form(doctor.page,'Create prescription',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Medicine',{exact:true}).fill('Synthetic item, not medication');await f.getByLabel('Prescriber instructions').fill('Fictional test instruction');},'Save draft');await tableContains(doctor.page,'Synthetic item, not medication');await doctor.page.getByRole('button',{name:'Release',exact:true}).click();await tableContains(doctor.page,'Released');
+  step='doctor private PDF report';await moduleOpen(doctor.page,'reports');await form(doctor.page,'Upload report',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Report title').fill('Synthetic PDF only');await f.getByLabel('PDF file (max 5 MB)').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% Synthetic fixture, no patient data\n%%EOF\n')});},'Save private draft');await tableContains(doctor.page,'Synthetic PDF only');await doctor.page.getByRole('button',{name:'Release',exact:true}).click();await tableContains(doctor.page,'Released');
+  console.log('PASS: doctor note, lab order, prescription and private PDF release');
+  const nurse=await signIn('nurse');step='nurse follow-up';await moduleOpen(nurse.page,'followups');await form(nurse.page,'Schedule follow-up',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Due date and time (local)').fill('2030-01-03T10:00');await f.getByLabel('Instructions').fill('Synthetic follow-up');},'Save follow-up');await tableContains(nurse.page,'Synthetic follow-up');console.log('PASS: nurse follow-up');await close(nurse);
+  const lab=await signIn('lab_technician');step='laboratory result';await moduleOpen(lab.page,'lab');await form(lab.page,'Record specimen and result',async f=>{await f.getByLabel('Open test order').selectOption({index:1});await f.getByLabel('Specimen reference').fill('SYNTHETIC');await f.getByLabel('Result as recorded by the laboratory').fill('Synthetic result, not a diagnosis');},'Record result');await tableContains(lab.page,'result_entered');await close(lab);await moduleOpen(doctor.page,'lab');await doctor.page.getByRole('button',{name:'Verify',exact:true}).click();await tableContains(doctor.page,'verified');console.log('PASS: lab result entry and doctor verification');await close(doctor);
+  const pharmacy=await signIn('pharmacist');step='pharmacy stock and dispensing';await moduleOpen(pharmacy.page,'pharmacy');await form(pharmacy.page,'Receive medicine batch',async f=>{await f.getByLabel('Medicine name').fill('Synthetic item, not medication');await f.getByLabel('Batch number').fill('BROWSER-BATCH');await f.getByLabel('Expiry date').fill('2030-12-31');await f.getByLabel('Units received').fill('10');},'Receive stock');await tableContains(pharmacy.page,'BROWSER-BATCH');await form(pharmacy.page,'Record dispensing',async f=>{await f.getByLabel('Released prescription').selectOption({index:1});await f.getByLabel('Stock batch').selectOption({index:1});await f.getByLabel('Units dispensed').fill('1');},'Confirm dispensing');await tableContains(pharmacy.page,'9');assert.equal(scalar(`select count(*) from public.pharmacy_dispensations where hospital_id='${a}';`),'1');console.log('PASS: pharmacy stock debit');await close(pharmacy);
+  const accountant=await signIn('accountant');step='accountant invoice and simulated receipt';await moduleOpen(accountant.page,'billing');await form(accountant.page,'Issue invoice',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Service description').fill('Synthetic service');await f.getByLabel('Amount (INR)').fill('10');},'Issue invoice');await tableContains(accountant.page,'issued');await form(accountant.page,'Record verified payment',async f=>{await f.getByLabel('Invoice',{exact:true}).selectOption({index:1});await f.getByLabel('Amount (INR)').fill('10');await f.getByLabel('Method').selectOption('cash');},'Confirm payment');await tableContains(accountant.page,'confirmed');assert.equal(scalar(`select count(*) from public.payments where hospital_id='${a}' and amount_minor=1000 and status='confirmed';`),'1');console.log('PASS: accountant invoice and fictional cash record; no money moved');await close(accountant);
+  const patient=await signIn('patient');step='linked patient read and download';await moduleOpen(patient.page,'patient-app','Your linked records loaded. Up to 250 per table.');await tableContains(patient.page,'Synthetic item, not medication');await tableContains(patient.page,'Synthetic PDF only');await tableContains(patient.page,'Synthetic follow-up');assert.equal(await patient.page.getByText('Browser patient B',{exact:true}).count(),0);
+  const downloaded=patient.page.waitForEvent('download');await patient.page.getByRole('button',{name:'Download PDF',exact:true}).click();const file=await downloaded;const contents=readFileSync(await file.path(),'utf8');assert.equal(contents,'%PDF-1.4\n% Synthetic fixture, no patient data\n%%EOF\n');await close(patient);console.log('PASS: linked patient reads released records and private PDF bytes');
+  step='final local checks';assert.equal(scalar(`select count(*) from public.patients where hospital_id='${b}';`),'1');console.log('PASS: eight-role localhost browser rehearsal; no production endpoint contacted, no medical or monetary transaction made.');
+}catch(err){console.error('FAIL at stage: '+step+' ('+(err?.name||'Error')+')');process.exitCode=1;}
+finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));rmSync(temp,{recursive:true,force:true});}
