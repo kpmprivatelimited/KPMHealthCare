@@ -37,7 +37,15 @@ create policy clinical_release_gate on public.invoice_items as restrictive for a
 create policy clinical_release_gate on public.payments as restrictive for all to authenticated using (kpm_private.clinical_ready(hospital_id)) with check (kpm_private.clinical_ready(hospital_id));
 create policy clinical_release_gate on public.notifications as restrictive for all to authenticated using (kpm_private.clinical_ready(hospital_id)) with check (kpm_private.clinical_ready(hospital_id));
 create policy clinical_release_gate on public.patient_accounts as restrictive for all to authenticated using (kpm_private.clinical_ready(hospital_id)) with check (kpm_private.clinical_ready(hospital_id));
-create policy clinical_release_gate on storage.objects as restrictive for all to authenticated using (bucket_id<>'kpm-medical-reports' or exists(select 1 from public.reports r where r.object_path=storage.objects.name and kpm_private.clinical_ready(r.hospital_id))) with check (bucket_id<>'kpm-medical-reports' or exists(select 1 from public.reports r where r.object_path=storage.objects.name and kpm_private.clinical_ready(r.hospital_id)));
+create policy clinical_release_gate on storage.objects as restrictive for all to authenticated
+using (bucket_id <> 'kpm-medical-reports' or (
+  kpm_private.report_access(name,false) and
+  case when split_part(name,'/',1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  then kpm_private.clinical_ready(split_part(name,'/',1)::uuid) else false end))
+with check (bucket_id <> 'kpm-medical-reports' or (
+  kpm_private.report_access(name,false) and
+  case when split_part(name,'/',1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  then kpm_private.clinical_ready(split_part(name,'/',1)::uuid) else false end));
 -- Existing transition policies already restrict exact actors, dates and released state.
 grant update(status) on public.appointments to authenticated;
 grant update(completed) on public.followups to authenticated;
