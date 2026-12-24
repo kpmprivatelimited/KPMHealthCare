@@ -1,6 +1,6 @@
 // Synthetic browser test only. Uses no live credentials or hosted endpoints.
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID, createHmac } from 'node:crypto';
+import { randomBytes, randomUUID, createHmac, createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, extname } from 'node:path';
@@ -175,6 +175,42 @@ try{
   execFileSync('python3',[join(root,'qa/download-report-files.py'),inventory,copyDir],{env:{...process.env,KPM_BACKUP_LOCAL_TEST:'1',KPM_REPORT_READER_JSON:JSON.stringify({email:backupEmail,password:backupPassword,factor_id:enrollment.data.id,totp_secret:secret,publishable_key:anon})},stdio:['ignore','pipe','pipe']});
   assert.equal(readFileSync(join(copyDir,reportName),'utf8'),'%PDF-1.4\n% Synthetic fixture, no patient data\n%%EOF\n');
   console.log('PASS: isolated downloader independently authenticated with TOTP and verified two downloads');
+  step='synthetic encrypted report archive recovery';
+  // A fresh test key and independent recovery keyring; no production keys or patient data.
+  const keyHome=join(temp,'synthetic-archive-key'),recoverHome=join(temp,'synthetic-recovery-key');
+  mkdirSync(keyHome,{mode:0o700});mkdirSync(recoverHome,{mode:0o700});
+  const gpg=(home,args,input)=>execFileSync('gpg',['--homedir',home,'--batch','--yes','--pinentry-mode','loopback','--passphrase','',...args],{input,stdio:['pipe','pipe','pipe']});
+  const keyUid='KPM synthetic archive recovery <kpm-synthetic@example.com>';
+  try {
+    gpg(keyHome,['--quick-generate-key',keyUid,'default','default','1d']);
+    const secretKey=gpg(keyHome,['--export-secret-keys',keyUid]);
+    assert(secretKey.length>0);
+    gpg(recoverHome,['--import'],secretKey);secretKey.fill(0);
+    const staging=join(temp,'synthetic-archive-payload');mkdirSync(staging,{mode:0o700});
+    cpSync(copyDir,join(staging,'reports'),{recursive:true});cpSync(inventory,join(staging,'storage-inventory.json'));
+    const plain=join(temp,'synthetic-payload.tar.gz'),encrypted=plain+'.gpg';
+    execFileSync('tar',['-czf',plain,'-C',staging,'.'],{stdio:['ignore','pipe','pipe']});
+    gpg(keyHome,['--trust-model','always','--recipient',keyUid,'--output',encrypted,'--encrypt',plain]);
+    const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
+    const cipherHash=hash(encrypted),copyEncrypted=join(temp,'independent-copy.tar.gz.gpg');cpSync(encrypted,copyEncrypted);
+    assert.equal(hash(copyEncrypted),cipherHash);
+    rmSync(plain);rmSync(staging,{recursive:true});rmSync(copyDir,{recursive:true});
+    const restoredArchive=join(temp,'restored.tar.gz'),restoredDir=join(temp,'restored');mkdirSync(restoredDir,{mode:0o700});
+    gpg(recoverHome,['--output',restoredArchive,'--decrypt',copyEncrypted]);
+    execFileSync('tar',['-xzf',restoredArchive,'-C',restoredDir],{stdio:['ignore','pipe','pipe']});
+    assert.deepEqual(JSON.parse(readFileSync(join(restoredDir,'storage-inventory.json'),'utf8')),JSON.parse(readFileSync(inventory,'utf8')));
+    const restoredBytes=readFileSync(join(restoredDir,'reports',reportName));
+    assert.equal(restoredBytes.toString(),'%PDF-1.4\n% Synthetic fixture, no patient data\n%%EOF\n');
+    step='synthetic private storage restore';
+    const restoredBucket='kpm-qa-recovered';assert(!(await admin.storage.createBucket(restoredBucket,{public:false})).error);
+    assert(!(await admin.storage.from(restoredBucket).upload(reportName,new Blob([restoredBytes],{type:'application/pdf'}))).error);
+    const recovered=await admin.storage.from(restoredBucket).download(reportName);assert(!recovered.error);
+    assert.equal(createHash('sha256').update(Buffer.from(await recovered.data.arrayBuffer())).digest('hex'),createHash('sha256').update(restoredBytes).digest('hex'));
+    assert((await reader.storage.from(restoredBucket).download(reportName)).error);
+    console.log('PASS: synthetic encrypted report archive verified, independently decrypted and recovered into private isolated Storage with matching SHA-256');
+  } finally {
+    for(const home of [keyHome,recoverHome]){try{execFileSync('gpgconf',['--homedir',home,'--kill','gpg-agent'],{stdio:'ignore'});}catch{}}
+  }
   step='backup revocation';psql(`delete from kpm_private.report_backup_readers where user_id='${backupId}';`);
   assert((await reader.storage.from('kpm-medical-reports').download(reportName)).error);
   await reader.auth.signOut();await admin.auth.admin.deleteUser(backupId);
