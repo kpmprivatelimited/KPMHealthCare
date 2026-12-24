@@ -1,0 +1,66 @@
+name: Isolated clinical browser rehearsal
+on:
+  push:
+    branches: [qa/synthetic-browser-rehearsal]
+    paths: ['qa/browser-rehearsal.mjs', '.github/workflows/synthetic-browser-rehearsal.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kpm-synthetic-browser-rehearsal
+  cancel-in-progress: false
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/qa/synthetic-browser-rehearsal' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install verified Supabase CLI
+        run: |
+          curl --fail --silent --show-error --location --retry 2 https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/supabase.tar.gz"
+          echo "2400039a779e802bd6b347e153162b6bc22e9961d160e3fabe14d032a9dffc96  $RUNNER_TEMP/supabase.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/kpm-cli"
+          tar -xzf "$RUNNER_TEMP/supabase.tar.gz" -C "$RUNNER_TEMP/kpm-cli" supabase
+          echo "$RUNNER_TEMP/kpm-cli" >> "$GITHUB_PATH"
+      - name: Prepare test-only browser dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/kpm-browser"
+          cd "$RUNNER_TEMP/kpm-browser"
+          npm init -y >/dev/null
+          npm install --save-exact --no-audit --no-fund playwright@1.56.1 @supabase/supabase-js@2.49.4 esbuild@0.25.1
+          npx playwright install --with-deps chromium
+      - name: Start disposable local database and Auth
+        run: |
+          umask 077
+          supabase telemetry disable
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('supabase/config.toml')
+          s=p.read_text().replace('https://kpmprivatelimited.github.io/KPMHealthCare/auth/','http://127.0.0.1:8017/auth/production-setup.html')
+          s+='\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n'
+          p.write_text(s)
+          p=Path('supabase/functions/account-overview/index.ts')
+          s=p.read_text()
+          assert 'https://kpm-health-care-portal.pages.dev' in s
+          p.write_text(s.replace('https://kpm-health-care-portal.pages.dev','http://127.0.0.1:8017'))
+          PY
+          if ! supabase start > "$RUNNER_TEMP/kpm-start.log" 2>&1; then
+            echo 'Local stack failed to start; no production service accessed.'
+            exit 1
+          fi
+      - name: Exercise eight roles with real local TOTP and fictional records
+        run: |
+          umask 077
+          export KPM_REPO_ROOT="$GITHUB_WORKSPACE"
+          cp qa/browser-rehearsal.mjs "$RUNNER_TEMP/kpm-browser/browser-rehearsal.mjs"
+          cd "$RUNNER_TEMP/kpm-browser"
+          node browser-rehearsal.mjs
+      - name: Destroy disposable database, files and accounts
+        if: always()
+        run: |
+          supabase stop --no-backup >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/kpm-browser" "$RUNNER_TEMP/kpm-start.log"
+          echo 'Disposable runner cleanup requested; no production system used.'
