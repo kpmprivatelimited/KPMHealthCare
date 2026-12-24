@@ -97,6 +97,7 @@ try{
     kpm_private.report_access(name,false) and
     case when split_part(name,'/',1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     then kpm_private.clinical_ready(split_part(name,'/',1)::uuid) else false end));`);
+  step='candidate read-only backup RLS';psql(readFileSync(join(root,'qa/report-backup-reader-candidate.sql')));
   const admin=createClient(api,service,{auth:{persistSession:false,autoRefreshToken:false}});
   step='ephemeral local accounts';for(const role of roles){const {data,error}=await admin.auth.admin.createUser({email:email(role),password,email_confirm:true});if(error||!data.user?.id)throw Error('Account creation failed');ids[role]=data.user.id;assert(/^[0-9a-f-]{36}$/.test(ids[role]));}
   step='local fixture setup';
@@ -137,7 +138,48 @@ try{
   await tableContains(doctor.page,'Synthetic note, not clinical advice');
   step='doctor lab order';await moduleOpen(doctor.page,'lab');await form(doctor.page,'Order laboratory test',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Test name').fill('Synthetic laboratory fixture');},'Create order');await tableContains(doctor.page,'Synthetic laboratory fixture');
   step='doctor prescription release';await moduleOpen(doctor.page,'prescriptions');await form(doctor.page,'Create prescription',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Medicine',{exact:true}).fill('Synthetic item, not medication');await f.getByLabel('Prescriber instructions').fill('Fictional test instruction');},'Save draft');await tableContains(doctor.page,'Synthetic item, not medication');await doctor.page.getByRole('button',{name:'Release',exact:true}).click();await tableContains(doctor.page,'Released');
-  step='doctor PDF module load';await moduleOpen(doctor.page,'reports');step='doctor PDF upload form';await form(doctor.page,'Upload report',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Report title').fill('Synthetic PDF only');await f.getByLabel('PDF file (max 5 MB)').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% Synthetic fixture, no patient data\n%%EOF\n')});},'Save private draft');step='doctor PDF upload confirmation';await tableContains(doctor.page,'Synthetic PDF only');const patient=await signIn('patient');step='draft PDF hidden from linked patient';await moduleOpen(patient.page,'patient-app','Your linked records loaded. Up to 250 per table.');assert.equal(await patient.page.getByText('Synthetic PDF only',{exact:true}).count(),0);console.log('PASS: draft medical PDF not displayed to linked patient');
+  step='doctor PDF module load';await moduleOpen(doctor.page,'reports');step='doctor PDF upload form';await form(doctor.page,'Upload report',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Report title').fill('Synthetic PDF only');await f.getByLabel('PDF file (max 5 MB)').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% Synthetic fixture, no patient data\n%%EOF\n')});},'Save private draft');step='doctor PDF upload confirmation';await tableContains(doctor.page,'Synthetic PDF only');// Exercise independent backup credentials, with the report still an unreleased draft.
+  step='backup reader isolated account';const backupEmail='kpm-backup-'+randomUUID()+'@example.com',backupPassword='Kpm!'+randomBytes(24).toString('hex');
+  const createdBackup=await admin.auth.admin.createUser({email:backupEmail,password:backupPassword,email_confirm:true});
+  assert(!createdBackup.error&&createdBackup.data.user?.id);
+  const backupId=createdBackup.data.user.id;assert(/^[0-9a-f-]{36}$/.test(backupId));
+  psql(`insert into kpm_private.report_backup_readers(user_id) values ('${backupId}');`);
+  const reader=createClient(api,anon,{auth:{persistSession:false,autoRefreshToken:false}});
+  const signed=await reader.auth.signInWithPassword({email:backupEmail,password:backupPassword});assert(!signed.error);
+  const reportName=scalar("select object_path from public.reports where title='Synthetic PDF only';");assert(reportName.endsWith('.pdf'));
+  assert((await reader.storage.from('kpm-medical-reports').download(reportName)).error);
+  console.log('PASS: report backup password-only identity is denied');
+  const enrollment=await reader.auth.mfa.enroll({factorType:'totp',friendlyName:'Synthetic backup reader'});
+  assert(!enrollment.error&&enrollment.data.totp?.secret&&enrollment.data.id);
+  const secret=enrollment.data.totp.secret;
+  if(Date.now()%30000>27000)await new Promise(r=>setTimeout(r,3500));
+  const verified=await reader.auth.mfa.challengeAndVerify({factorId:enrollment.data.id,code:totp(secret)});assert(!verified.error);
+  step='backup draft download and write denial';
+  const bytes=await reader.storage.from('kpm-medical-reports').download(reportName);
+  assert(!bytes.error&&await bytes.data.text()==='%PDF-1.4\n% Synthetic fixture, no patient data\n%%EOF\n');
+  const unexpectedPath=a+'/'+pa+'/'+randomUUID()+'.pdf';
+  assert((await reader.storage.from('kpm-medical-reports').upload(unexpectedPath,new Blob(['%PDF-1.4\n'],{type:'application/pdf'}))).error);
+  assert((await reader.storage.from('kpm-medical-reports').update(reportName,new Blob(['%PDF-1.4\n'],{type:'application/pdf'}))).error);
+  await reader.storage.from('kpm-medical-reports').remove([reportName]);
+  assert.equal(scalar("select count(*) from storage.objects where bucket_id='kpm-medical-reports';"),'1');
+  for(const t of ['patients','reports','hospitals','memberships','invoices']){const list=await reader.from(t).select('*').limit(1);assert(list.error||list.data?.length===0);}
+  const other=await admin.storage.createBucket('kpm-qa-private-other',{public:false});assert(!other.error);
+  assert(!(await admin.storage.from('kpm-qa-private-other').upload('fixture.txt',new Blob(['private fixture']))).error);
+  assert((await reader.storage.from('kpm-qa-private-other').download('fixture.txt')).error);
+  console.log('PASS: AAL2 backup reader can read draft bytes but cannot alter/delete reports, read other buckets, or query clinical tables');
+  step='independent read-only backup downloader';
+  const copyDir=join(temp,'backup-copy');mkdirSync(copyDir);
+  const inventory=join(temp,'storage-inventory.json');writeFileSync(inventory,JSON.stringify([{name:reportName,size:Buffer.byteLength('%PDF-1.4\n% Synthetic fixture, no patient data\n%%EOF\n')}]));
+  // Avoid reusing the enrollment code; exercise a fresh independent login.
+  await new Promise(r=>setTimeout(r,31000));
+  execFileSync('python3',[join(root,'qa/download-report-files.py'),inventory,copyDir],{env:{...process.env,KPM_BACKUP_LOCAL_TEST:'1',KPM_REPORT_READER_JSON:JSON.stringify({email:backupEmail,password:backupPassword,factor_id:enrollment.data.id,totp_secret:secret,publishable_key:anon})},stdio:['ignore','pipe','pipe']});
+  assert.equal(readFileSync(join(copyDir,reportName),'utf8'),'%PDF-1.4\n% Synthetic fixture, no patient data\n%%EOF\n');
+  console.log('PASS: isolated downloader independently authenticated with TOTP and verified two downloads');
+  step='backup revocation';psql(`delete from kpm_private.report_backup_readers where user_id='${backupId}';`);
+  assert((await reader.storage.from('kpm-medical-reports').download(reportName)).error);
+  await reader.auth.signOut();await admin.auth.admin.deleteUser(backupId);
+  console.log('PASS: removing dedicated allowlist revokes access even with existing session');
+  const patient=await signIn('patient');step='draft PDF hidden from linked patient';await moduleOpen(patient.page,'patient-app','Your linked records loaded. Up to 250 per table.');assert.equal(await patient.page.getByText('Synthetic PDF only',{exact:true}).count(),0);console.log('PASS: draft medical PDF not displayed to linked patient');
   step='doctor PDF release';await doctor.page.getByRole('button',{name:'Release',exact:true}).click();await tableContains(doctor.page,'Released');
   console.log('PASS: doctor note, lab order, prescription and private PDF release');
   const nurse=await signIn('nurse');step='nurse follow-up';await moduleOpen(nurse.page,'followups');await form(nurse.page,'Schedule follow-up',async f=>{await f.getByLabel('Patient',{exact:true}).selectOption(pa);await f.getByLabel('Due date and time (local)').fill('2030-01-03T10:00');await f.getByLabel('Instructions').fill('Synthetic follow-up');},'Save follow-up');await tableContains(nurse.page,'Synthetic follow-up');console.log('PASS: nurse follow-up');await close(nurse);
