@@ -281,3 +281,18 @@ body{font-family:Inter,system-ui,sans-serif}
 .pharmacy-billing-handoff button,.invoice-copy-box button,.invoice-copy-box a{margin:.6rem .5rem .2rem 0;white-space:normal;}
 .invoice-copy-box{background:#f3faf6!important;}
 .invoice-copy-box a[aria-disabled=true]{pointer-events:none;opacity:.45;}
+
+/* Local invoice preview and isolated print document; no dashboard data is printed. */
+.invoice-preview{margin:1rem 0;padding:.85rem;border:1px solid #c9e1da;border-radius:12px;background:#fff}
+.invoice-preview h4{margin:.1rem 0 .4rem;color:#135d55}
+.invoice-preview-pages{max-height:min(74vh,850px);overflow:auto;display:grid;gap:1rem;background:#e8f2ef;padding:.7rem}
+.invoice-preview-pages img{display:block;width:100%;max-width:830px;height:auto;margin:auto;background:white;box-shadow:0 2px 8px #153d3920}
+.invoice-print-document{display:none}
+@media print{
+ @page{size:A4 portrait;margin:0}
+ body:has(>.invoice-print-document){margin:0!important;padding:0!important;background:#fff!important}
+ body:has(>.invoice-print-document)>:not(.invoice-print-document){display:none!important}
+ body>.invoice-print-document{display:block!important;margin:0!important;padding:0!important}
+ .invoice-print-document>img{display:block;width:210mm;height:297mm;max-width:none;max-height:none;object-fit:contain;break-after:page;page-break-after:always;margin:0;padding:0}
+ .invoice-print-document>img:last-child{break-after:auto;page-break-after:auto}
+}
