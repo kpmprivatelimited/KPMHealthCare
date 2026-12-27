@@ -7,7 +7,7 @@ const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=patient-directory4');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=appointment-first1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
@@ -529,9 +529,19 @@ async function refreshStaff(action='list',target={}){
     const {response,data}=await staffRequest({action,hospital_id,...target});
     if(v!==accessVersion||seq!==staffVersion)return;
     if(!response.ok){$('staff-status').textContent=data.error||'Staff access could not be verified.';return;}
+    const timingProfiles=await client.from('staff_profiles').select('user_id,display_name,consultation_hours').eq('hospital_id',hospital_id).eq('role','doctor');if(v!==accessVersion||seq!==staffVersion)return;const timingByDoctor=new Map((timingProfiles.data||[]).map(p=>[p.user_id,p]));
     for(const m of data.staff){const tr=document.createElement('tr');
       const login=m.account_type==='employee'?m.username+' (employee)':m.email;
       for(const val of [login,roleLabel(m.role)+(m.role==='custom'?' · '+(m.modules||[]).map(id=>customOptions.find(x=>x[0]===id)?.[1]||id).join(', '):m.role==='doctor_admin'?' · '+(m.qualified_roles||[]).map(roleLabel).join(', '):''),m.verified?'Complete':'Pending',m.mfa?'Enabled':'Off (optional)',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){const td=document.createElement('td');td.textContent=val;tr.append(td);}
+      const timingCell=document.createElement('td'),doctorProfile=timingByDoctor.get(m.user_id);
+      if(m.role==='doctor'||m.role==='doctor_admin'){
+        if(timingProfiles.error)timingCell.textContent='Unable to load timing';
+        else if(!doctorProfile)timingCell.textContent='—';
+        else{const timingText=document.createElement('p'),editTiming=document.createElement('button');timingText.textContent=doctorProfile.consultation_hours||'Not set';editTiming.type='button';editTiming.className='secondary';editTiming.textContent='Edit timing';editTiming.disabled=!sessionClinicalVerified||!m.membership_active;timingCell.append(timingText,editTiming);
+          editTiming.onclick=()=>{if(v!==accessVersion||seq!==staffVersion||$('staff-hospital').value!==hospital_id||workspaceMode!=='hospital')return;const input=document.createElement('input'),label=document.createElement('label'),save=document.createElement('button'),cancel=document.createElement('button'),note=document.createElement('p');input.type='text';input.maxLength=180;input.value=doctorProfile.consultation_hours||'';input.placeholder='Mon–Sat 9 AM–1 PM, 5–8 PM';input.setAttribute('aria-label','Consultation timing in IST for '+doctorProfile.display_name);label.textContent='Consultation timing (IST)';save.type=cancel.type='button';save.className='primary';cancel.className='secondary';save.textContent='Save timing';cancel.textContent='Cancel';note.className='muted';note.textContent='Enter days and hours. Leave blank to clear.';timingCell.replaceChildren(label,input,note,save,cancel);input.focus();cancel.onclick=()=>timingCell.replaceChildren(timingText,editTiming);
+            save.onclick=async()=>{if(v!==accessVersion||seq!==staffVersion||$('staff-hospital').value!==hospital_id||workspaceMode!=='hospital')return;const hours=input.value.trim();if(hours.length>180||/[\\x00-\\x1f\\x7f]/.test(hours)){note.textContent='Enter valid timing, up to 180 characters.';return;}save.disabled=cancel.disabled=input.disabled=true;try{const result=await client.from('staff_profiles').update({consultation_hours:hours||null}).eq('hospital_id',hospital_id).eq('user_id',m.user_id).eq('role','doctor').select('consultation_hours').maybeSingle();if(v!==accessVersion||seq!==staffVersion)return;if(result.error||!result.data)throw Error('Timing was not saved.');doctorProfile.consultation_hours=result.data.consultation_hours;timingText.textContent=doctorProfile.consultation_hours||'Not set';timingCell.replaceChildren(timingText,editTiming);$('staff-status').textContent='Doctor timing saved.';}catch(e){if(v===accessVersion&&seq===staffVersion){note.textContent=e.message||'Timing could not be saved.';save.disabled=cancel.disabled=input.disabled=false;}}};
+          };}
+      }else timingCell.textContent='—';tr.append(timingCell);
       const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.className='secondary';const active=!!data.hospital_active,enabled=active?m.membership_active:m.approved;btn.textContent=active?(enabled?'Revoke clinical membership':'Activate clinical membership'):(enabled?'Deactivate portal membership':'Activate portal membership');btn.disabled=active?(!sessionClinicalVerified||(!enabled&&!m.verified)):(!enabled&&!m.verified);if(m.role==='doctor_admin'){btn.disabled=true;btn.textContent='Managed by Super Admin';}
       btn.addEventListener('click',async()=>{
  const nameRequired=active&&!enabled,title=active?(enabled?'Revoke clinical membership':'Activate clinical membership'):(enabled?'Deactivate portal membership':'Activate portal membership');
@@ -543,7 +553,7 @@ async function refreshStaff(action='list',target={}){
       else if(!sessionClinicalVerified)reason.textContent='Sign in again to manage clinical membership.';else if(!enabled&&!m.verified)reason.textContent='Complete employee account setup first.';
       td.append(reason);tr.append(td);$('staff-table').append(tr);
     }
-    if(!data.staff.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=7;td.textContent='No staff invited yet.';tr.append(td);$('staff-table').append(tr);}
+    if(!data.staff.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=8;td.textContent='No staff invited yet.';tr.append(td);$('staff-table').append(tr);}
     $('staff-status').textContent=action==='approve'?'Staff approval recorded. Check portal and clinical membership separately.':action==='revoke'?'Staff approval revoked.':'Staff directory updated.';
   }catch{if(v===accessVersion&&seq===staffVersion)$('staff-status').textContent='Could not load staff. Try again.';}
   finally{if(v===accessVersion&&seq===staffVersion)staffBusy(false);}
