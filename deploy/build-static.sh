@@ -14,3 +14,5 @@ test ! -d dist/supabase
 
 test -f dist/auth/production-setup.html
 test -f dist/auth/production-setup.js
+
+node deploy/login-pages.mjs

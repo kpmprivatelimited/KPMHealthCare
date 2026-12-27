@@ -1,6 +1,7 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 
 const $=id=>document.getElementById(id);
+const loginTitle=$('login').dataset.roleTitle;
 let clinical;
 async function ensureClinical(){
   if(clinical)return;
@@ -75,8 +76,8 @@ function show(id){
   $('production-shell').classList.toggle('production-workspace',dashboard);
   $('production-sidebar').hidden=!dashboard;$('production-topbar').hidden=!dashboard;
   $('release-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;$('dashboard-security-shortcut').hidden=true;
-  if(!dashboard){document.title='KPM Health Care | Sign in';clinical?.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
-  $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':id==='login'?'Welcome back':'Secure your hospital account';
+  if(!dashboard){document.title=loginTitle?loginTitle+' | KPM Health Care':'KPM Health Care | Sign in';clinical?.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
+  $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':id==='login'?(loginTitle||'Welcome back'):'Secure your hospital account';
   $('setup-description').hidden=id==='admin'||id==='hospital-admin'||id==='limited-account';
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';
 }
@@ -382,4 +383,4 @@ $('employee-password-change').addEventListener('submit',e=>{e.preventDefault();r
 $('start-enrollment').addEventListener('click',e=>run(e.currentTarget,async()=>{const {data,error}=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'KPM Health Care'});if(error)throw error;factorId=data.id;show('verify');if(data.totp.qr_code.startsWith('data:image/svg+xml'))$('qr-image').src=data.totp.qr_code;$('setup-key').textContent=data.totp.secret;$('qr').hidden=false;status('Scan the QR code and verify the six-digit code.');}));
 $('verify').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{if(!factorId)throw Error();const code=$('factor').value;$('factor').value='';const {error}=await client.auth.mfa.challengeAndVerify({factorId,code});if(error)throw error;await advance();});});
 $('signout').addEventListener('click',e=>run(e.currentTarget,async()=>{stopIdle(true);resetLocal('Signing out…');show('none');const {error}=await client.auth.signOut({scope:'local'});if(error){status('Sign-out could not be confirmed. Close this tab.');return;}resetLocal('Signed out.');}));
-(async()=>{try{if(inviteToken){show('accept-invitation');status('Invitation received. Accept it to set up your account.');return;}const {data,error}=await client.auth.getSession();if(error)throw error; if(location.hash||location.search)history.replaceState(null,'',location.pathname);if(data.session){const freshLink=invite&&!!fragment.get('access_token')&&fragment.get('access_token')===data.session.access_token;if(!startIdle(data.session,freshLink))return;$('signout').hidden=false;if(freshLink)markPasswordSetup(true);if(passwordSetupPending()){show('password-setup');status('Set your account password.');}else await advance();}else{show('login');status('Use the account your hospital or KPM administrator invited.');}}catch{clearSecret();show('login');status('Unable to validate the setup link. Use your invited account or contact your administrator.');}})();
+(async()=>{try{if(inviteToken){show('accept-invitation');status('Invitation received. Accept it to set up your account.');return;}const {data,error}=await client.auth.getSession();if(error)throw error; if(location.hash||location.search)history.replaceState(null,'',location.pathname);if(data.session){const freshLink=invite&&!!fragment.get('access_token')&&fragment.get('access_token')===data.session.access_token;if(!startIdle(data.session,freshLink))return;$('signout').hidden=false;if(freshLink)markPasswordSetup(true);if(passwordSetupPending()){show('password-setup');status('Set your account password.');}else await advance();}else{show('login');status(loginTitle?'':'Use the account your hospital or KPM administrator invited.');}}catch{clearSecret();show('login');status('Unable to validate the setup link. Use your invited account or contact your administrator.');}})();
