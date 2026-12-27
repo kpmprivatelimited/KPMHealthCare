@@ -26,19 +26,20 @@ export function createPatientHub(root,api,{onSelect,onRecords,confirm}){
     const same=()=>active&&seq===token&&current===h;
     try{const data=await api(h,'status',{});if(!same())return;
       const linked=data.linked===true,connection=data.connection?.status||'not_connected';chosen.linked=linked;chosen.connection_status=connection;renderCards();notice.textContent=linked?'Connection verified. Your records are loaded for '+chosen.name+'.':connection==='pending'?'Hospital verification is pending. No medical records are available until the hospital confirms your identity.':connection==='linked'?'This hospital must review your account access. No records are available.':'You are not connected to this hospital. Request identity verification.';
-      if(!linked&&['not_connected','declined'].includes(connection)){
+      if(data.booking_enabled!==false&&!linked&&['not_connected','declined'].includes(connection)){
        const card=el('section',undefined,'panel patient-hub-section');card.append(el('h3','Connect to '+chosen.name),el('p','Enter your real contact details. Hospital staff must verify your identity and link the correct patient record; a matching name never grants access.'));
        if(data.connection?.review_note)card.append(el('p','Hospital note: '+data.connection.review_note,'muted'));
        const name=field(card,'Full name','text',{maxLength:120}),phone=field(card,'Contact phone','tel',{maxLength:32});
        const send=action('Request hospital connection',async()=>{if(name.value.trim().length<2||phone.value.trim().length<5){notice.textContent='Enter your full name and contact phone.';return;}if(!await confirm('Send your contact details to '+chosen.name+' for identity verification?')||!same())return;send.disabled=true;try{await api(h,'request_link',{name:name.value,phone:phone.value});if(same()){await loadHospital(h);}}catch(e){if(same()){notice.textContent='Connection request failed: '+e.message;send.disabled=false;}}},true);card.append(send);body.append(card);
       }
-      if(linked||connection==='pending'){
+      if(data.booking_enabled!==false&&(linked||connection==='pending')){
        const book=el('section',undefined,'panel patient-hub-section');book.append(el('h3','Request an appointment'),el('p','Choose your preferred time. The hospital will confirm the doctor and actual slot. A request is not a confirmed appointment.'));
        const time=field(book,'Preferred visit date and time (IST)','datetime-local',{min:istInput()});
        const open=(data.bookings||[]).some(x=>x.status==='requested');
        const send=action('Request appointment',async()=>{if(!time.value){notice.textContent='Select a preferred visit date and time.';return;}if(!await confirm('Send an appointment request to '+chosen.name+'?')||!same())return;send.disabled=true;try{await api(h,'request_booking',{preferred_at:toIST(time.value)});if(same())await loadHospital(h);}catch(e){if(same()){notice.textContent='Appointment request failed: '+e.message;send.disabled=false;}}},true);
        send.disabled=open;if(open)book.append(el('p','You already have an appointment request awaiting the hospital.','muted'));book.append(send);body.append(book);
       }
+      if(data.booking_enabled===false)body.append(el('p','Online requests are unavailable for this hospital’s current plan. Existing linked records remain accessible. Contact your hospital for appointments.','notice'));
       const history=el('section',undefined,'panel patient-hub-section');history.append(el('h3','Appointment requests'));
       if(!data.bookings?.length)history.append(el('p','No appointment requests for this hospital yet.','muted'));
       for(const b of data.bookings||[]){const item=el('article',undefined,'patient-booking-row');item.append(el('strong',statusText(b.status)),el('p','Requested: '+displayTime(b.preferred_at)),el('p',b.scheduled_at?'Confirmed: '+displayTime(b.scheduled_at):'Awaiting hospital confirmation'));if(b.review_note)item.append(el('p','Hospital note: '+b.review_note));if(b.status==='requested')item.append(action('Cancel request',async()=>{if(!await confirm('Cancel this pending appointment request?')||!same())return;try{await api(h,'cancel_booking',{id:b.id});if(same())await loadHospital(h);}catch(e){if(same())notice.textContent='Cancellation failed: '+e.message;}}));history.append(item);}body.append(history);

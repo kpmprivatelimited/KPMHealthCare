@@ -25,6 +25,8 @@ Deno.serve(async(req:Request)=>{
  const admin=createClient(url,secret,opts);
  const {data:m,error:me}=await admin.from("memberships").select("user_id").eq("hospital_id",h).eq("user_id",u.user.id).eq("role","hospital_admin").eq("active",true).maybeSingle();
  if(me||!m)return reply(403,{error:"Hospital administrator required"});
+ const {data:plan,error:planError}=await scoped.rpc("kpm_plan_access",{h});
+ if(planError||!Array.isArray(plan?.modules)||!plan.modules.includes("patient-app"))return reply(403,{error:"Patient app is unavailable for this hospital plan"});
  if(b.action==="list"){
   const {data:links,error:le}=await admin.from("patient_accounts").select("patient_id,user_id").eq("hospital_id",h).limit(250);if(le)throw le;
   const ids=links.map(x=>x.user_id);

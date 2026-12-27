@@ -296,3 +296,17 @@ body{font-family:Inter,system-ui,sans-serif}
  .invoice-print-document>img{display:block;width:210mm;height:297mm;max-width:none;max-height:none;object-fit:contain;break-after:page;page-break-after:always;margin:0;padding:0}
  .invoice-print-document>img:last-child{break-after:auto;page-break-after:auto}
 }
+
+/* Subscription plan editor: four independent, editable templates. */
+.plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0 24px}
+.plan-card{border:1px solid #d7e6e3;border-radius:16px;padding:18px;background:#fff;display:flex;flex-direction:column;gap:10px;min-width:0}
+.plan-card h3,.plan-assignment h2{margin:0}
+.plan-price{font-size:1.4rem;font-weight:700;color:#126b60;margin:0}
+.plan-card label,.plan-assignment label{font-weight:600}
+.plan-checks{border:1px solid #d7e6e3;border-radius:12px;padding:12px;margin:0;display:grid;gap:8px;min-width:0}
+.plan-checks legend{font-weight:700;color:#245e55;padding:0 6px}
+.plan-check{display:flex!important;align-items:flex-start;gap:8px;font-size:.9rem;font-weight:500!important;margin:0!important}
+.plan-check input[type=checkbox]{flex:0 0 18px;width:18px;height:18px;min-height:0;margin:1px 0 0;accent-color:#126b60}
+.plan-card .primary{margin-top:auto;width:100%}.plan-assignment{margin-top:18px;display:grid;gap:12px}
+.plan-assignment .plan-checks{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:740px){.plan-grid,.plan-assignment .plan-checks{grid-template-columns:1fr}.plan-card{padding:14px}}
