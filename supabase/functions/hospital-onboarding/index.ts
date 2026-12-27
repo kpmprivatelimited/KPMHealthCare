@@ -50,8 +50,9 @@ Deno.serve(async(req:Request)=>{
   const list=[];
   for(const m of members){
     const {data:a,error:ae}=await admin.auth.admin.getUserById(m.user_id);
-    const {data:f,error:fe}=await admin.auth.admin.mfa.listFactors({userId:m.user_id});
     if(ae)throw Error("Verification unavailable");
+    if(a.user?.app_metadata?.kpm_employee===true){if(body.action!=="status"&&body.user_id===m.user_id)return reply(403,{error:"Employee administrators are managed by their hospital"});continue;}
+    const {data:f,error:fe}=await admin.auth.admin.mfa.listFactors({userId:m.user_id});
     const verified=!!a.user?.email_confirmed_at;
     const mfa=!fe&&!!f?.factors?.some(x=>x.status==="verified"&&x.factor_type==="totp");
     let approved=await approval(id,m.user_id);
