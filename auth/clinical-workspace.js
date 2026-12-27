@@ -1,6 +1,59 @@
 import {setupAppointmentSlots,istDate} from './appointment-slots.js?v=slot1';
-import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic} from './clinic-operations.js?v=subscription-plans1';
+import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf} from './clinic-operations.js?v=subscription-plans1';
 import {renderPatientQueue} from './patient-hub.js?v=slot-flow1';
+
+// Build a local A4 PDF from clinician-entered text; no third-party document service.
+// Reuse the tested binary PDF assembler used for invoices, preserving Unicode via canvas.
+function typedClinicalReportPdf({title,patientName,mrn,category,reportDate,sections}){
+ const W=1240,H=1754,M=90,images=[],maxWidth=W-2*M;let canvas,ctx,y,page=0;
+ const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ');
+ const segment=v=>typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(v),s=>s.segment):Array.from(v);
+ function wrap(value){
+  const lines=[];
+  for(const paragraph of clean(value).split('\n')){
+   let line='';
+   for(const word of paragraph.split(/\s+/)){
+    const next=line?line+' '+word:word;
+    if(ctx.measureText(next).width<=maxWidth){line=next;continue;}
+    if(line){lines.push(line);line='';}
+    for(const ch of segment(word)){if(line&&ctx.measureText(line+ch).width>maxWidth){lines.push(line);line='';}line+=ch;}
+   }
+   lines.push(line);
+  }
+  return lines;
+ }
+ function finish(){
+  if(!canvas)return;
+  ctx.font='23px sans-serif';ctx.fillStyle='#476760';ctx.fillText('KPM Health Care • Check release status in the portal • Page '+page,M,H-70);
+  const jpeg=canvas.toDataURL('image/jpeg',0.88);
+  if(!jpeg.startsWith('data:image/jpeg;base64,'))throw Error('Local PDF image encoder unavailable');
+  images.push({width:W,height:H,bytes:Uint8Array.from(atob(jpeg.split(',')[1]),c=>c.charCodeAt(0))});
+  canvas.width=canvas.height=1;
+ }
+ function newPage(){
+  finish();if(images.length>=20)throw Error('Report is too long. Save shorter reports instead.');
+  canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');if(!ctx)throw Error('Local PDF generation is unavailable on this device');
+  page++;ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#08746d';ctx.fillRect(0,0,W,20);
+  ctx.font='bold 34px sans-serif';ctx.fillText('KPM HEALTH CARE  |  CLINICAL REPORT',M,90);
+  y=145;
+ }
+ function text(value,font='30px sans-serif',color='#173735',lineHeight=43){
+  ctx.font=font;const lines=wrap(value);
+  for(const line of lines){
+   if(y>H-150){newPage();ctx.font=font;}
+   ctx.fillStyle=color;ctx.fillText(line,M,y);y+=lineHeight;
+  }
+ }
+ newPage();
+ text(title,'bold 41px sans-serif','#075e57',53);
+ text('Patient: '+patientName+'  |  MRN: '+mrn,'28px sans-serif','#173735',40);
+ text('Report type: '+category+'  |  Report date: '+(reportDate||'Not specified'),'28px sans-serif','#476760',40);
+ y+=24;ctx.fillStyle='#d4e5e0';ctx.fillRect(M,y-18,maxWidth,2);y+=20;
+ for(const [label,value] of sections){if(!String(value??'').trim())continue;if(y>H-230)newPage();text(label,'bold 31px sans-serif','#075e57',42);text(value);y+=20;}
+ finish();const blob=assembleInvoicePdf(images);if(blob.size>5242880)throw Error('Generated PDF exceeds 5 MB. Save a shorter report.');
+ return new File([blob],'medical-report.pdf',{type:'application/pdf'});
+}
+
 // Release-gated, role-aware clinical UI. The database authorizes all clinical reads and writes.
 export const modules=[
   {
@@ -487,6 +540,9 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  const reportState=x=>x.cancelled_at?'Cancelled':x.released?'Released':'Draft';
  const reportCorrections=x=>x.uploaded_by===uid&&has('doctor','lab_technician')?correctionControls('reports',x,{amend:!x.released&&!x.cancelled_at,cancel:!x.released&&!x.cancelled_at,history:true,amendLabel:'Edit draft report',cancelLabel:'Cancel draft report'}):'—';
  const reportFields=[['title','Report title','text'],['report_date','Report date','date',null,true],['file','PDF file (max 5 MB)','file']];
+ const reportMetadata=(v,patientId,category)=>{const patient=patientFor(patientId);if(!patient.id)throw Error('Select an authorized patient');return {title:v.title,patientName:patient.full_name,mrn:patient.mrn,category:categoryNames[category]||category,reportDate:v.report_date};};
+ const reportOptions=(parent)=>{const g=el('div');g.style.display='grid';g.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,300px),1fr))';g.style.gap='16px';g.style.alignItems='start';parent.append(g);return g;};
+
  if(id==='patients'){
  const p=panel('Patient directory','Register patients with automatic record numbers, then assign an eligible treating doctor directly in the registered patient’s row. Registration does not link a portal account.');
  const canRegister=has('hospital_admin','receptionist'),admin=has('hospital_admin');
@@ -597,21 +653,41 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  const catalog=await labCatalog(root,h,c,{admin:has('hospital_admin'),isCurrent,reload,confirm:confirmAction});if(!isCurrent())return;
  if(has('doctor')){let picker;form(p,'Order laboratory test',[pfield],'Create order',v=>{const t=picker.get();return insert('lab_orders',{patient_id:v.p,ordered_by:uid,test_name:t.name,test_category:t.category});},undefined,(_controls,f)=>{picker=labPicker(f,catalog,'Ordered test');});}
  if(has('lab_technician')){let picker;form(p,'Record specimen and laboratory result',[['order','Open test order','select',d.lab_orders.filter(x=>x.status==='ordered').map(x=>[x.id,pname(x.patient_id)+' · '+x.test_name])],['specimen','Specimen reference','text'],['kind','Specimen type','text',null,true],['result','Actual laboratory result','textarea'],['unit','Result units (as reported)','text',null,true],['range','Laboratory reference range (as reported)','text',null,true],['remark','Lab remarks','textarea',null,true]],'Save laboratory result',v=>{const t=picker.get();return rpc('kpm_lab_result_details',{i:v.order,specimen:v.specimen,result:v.result,performed_name:t.name,performed_category:t.category,specimen_kind:v.kind||null,unit_value:v.unit||null,range_value:v.range||null,remarks:v.remark||null});},'Record these actual results against the existing clinician order?',(controls,f)=>{picker=labPicker(f,catalog,'Actual performed test');const match=()=>{const x=d.lab_orders.find(l=>l.id===controls.order.value);if(x)picker.set(x.test_category,x.test_name);};controls.order.addEventListener('change',match);});}
- if(has('doctor','lab_technician'))form(p,'Attach laboratory report',[['order','Test order with recorded result','select',d.lab_orders.filter(x=>['result_entered','verified'].includes(x.status)).map(x=>[x.id,pname(x.patient_id)+' · '+x.test_name])],...reportFields],'Save private lab report',v=>{const x=d.lab_orders.find(l=>l.id===v.order);if(!x)throw Error('Choose a test order');return uploadReport({patient_id:x.patient_id,title:v.title,file:v.file,report_date:v.report_date,report_category:'laboratory',lab_order_id:x.id});});
+
+ if(has('doctor','lab_technician')){
+ const methods=reportOptions(p);
+ form(methods,'Upload laboratory report (PDF)',[['order','Test order with recorded result','select',d.lab_orders.filter(x=>['result_entered','verified'].includes(x.status)).map(x=>[x.id,pname(x.patient_id)+' · '+x.test_name])],...reportFields],'Save private lab report',v=>{const x=d.lab_orders.find(l=>l.id===v.order);if(!x)throw Error('Choose a test order');return uploadReport({patient_id:x.patient_id,title:v.title,file:v.file,report_date:v.report_date,report_category:'laboratory',lab_order_id:x.id});});
+ form(methods,'Generate PDF from recorded result',[['order','Test order with recorded result','select',d.lab_orders.filter(x=>['result_entered','verified'].includes(x.status)).map(x=>[x.id,pname(x.patient_id)+' · '+x.test_name])],...reportFields.slice(0,2)],'Generate private lab PDF',v=>{
+ const x=d.lab_orders.find(l=>l.id===v.order&&['result_entered','verified'].includes(l.status));
+ if(!x||!String(x.result_text??'').trim())throw Error('Choose an order with a recorded result');
+ const file=typedClinicalReportPdf({...reportMetadata(v,x.patient_id,'laboratory'),sections:[['Ordered test',(x.test_category||'General')+' · '+x.test_name],['Performed test',x.performed_test_name||x.test_name],['Specimen reference',x.specimen_ref],['Actual recorded result',x.result_text],['Reported units',x.result_unit],['Reference range',x.reference_range],['Laboratory remarks',x.result_remarks]]});
+ return uploadReport({patient_id:x.patient_id,title:v.title,file,report_date:v.report_date,report_category:'laboratory',lab_order_id:x.id});
+ },'Generate a private PDF using the selected order’s actual recorded results?');
+ }
+
  table(p,['Patient','Ordered category / test','Performed test','Specimen','Result','Units','Reference range','Remarks','Status','Action'],d.lab_orders.map(x=>{const actions=el('div');if(has('doctor')&&x.status==='result_entered'&&(!x.result_by||x.result_by===uid))actions.append(el('p','Independent doctor required','muted'));else if(has('doctor')&&x.status==='result_entered')actions.append(btn('Verify',()=>rpc('kpm_lab_transition',{i:x.id,action:'verify',specimen:null,result:null}),'Independently verify the actual performed test and result against the clinician order?'));if(has('doctor')&&x.ordered_by===uid)actions.append(correctionControls('lab_orders',x,{amend:x.status==='ordered',cancel:x.status==='ordered',history:true,amendLabel:'Correct ordered test',cancelLabel:'Cancel unperformed order'}));return [pname(x.patient_id),(x.test_category||'General')+' · '+x.test_name,x.performed_test_name||'—',x.specimen_ref,x.result_text,x.result_unit,x.reference_range,x.result_remarks,x.status,actions];}));
  table(p,['Patient','Test report','Status','Download','Release','Correction'],d.reports.filter(x=>x.lab_order_id).map(x=>[pname(x.patient_id),x.title,reportState(x),downloadReport(x),releaseReport(x),reportCorrections(x)]));}
 
- if(id==='reports'){const p=panel('Medical reports','Central registry for private PDF reports. Consultation and laboratory attachments are linked in their source module. Released reports become visible only to the authorized linked patient.');
- if(has('doctor'))form(p,'Upload other medical report',[pfield,['category','Report type','select',Object.entries(categoryNames).filter(([k])=>!['consultation','laboratory'].includes(k))],...reportFields],'Save private report',v=>uploadReport({patient_id:v.p,title:v.title,file:v.file,report_date:v.report_date,report_category:v.category}));
+ if(id==='reports'){const p=panel('Medical reports','Create a typed medical report as a PDF or upload an existing PDF. Consultation and laboratory attachments are linked in their source module. Released reports become visible only to the authorized linked patient.');
+
+ if(has('doctor')){
+ const methods=reportOptions(p),categories=['category','Report type','select',Object.entries(categoryNames).filter(([k])=>!['consultation','laboratory'].includes(k))];
+ form(methods,'Upload medical report (PDF)',[pfield,categories,...reportFields],'Save private report',v=>uploadReport({patient_id:v.p,title:v.title,file:v.file,report_date:v.report_date,report_category:v.category}));
+ form(methods,'Write medical report',[pfield,categories,...reportFields.slice(0,2),['findings','Report findings / clinical observations','textarea'],['impression','Impression / conclusion (optional)','textarea',null,true]],'Generate private report PDF',v=>{
+ const file=typedClinicalReportPdf({...reportMetadata(v,v.p,v.category),sections:[['Findings / clinical observations',v.findings],['Impression / conclusion',v.impression]]});
+ return uploadReport({patient_id:v.p,title:v.title,file,report_date:v.report_date,report_category:v.category});
+ },'Save the typed report as a private PDF for this patient?');
+ }
+
  if(has('doctor','lab_technician'))form(p,'Retry failed PDF upload',[['report','Your private draft','select',d.reports.filter(x=>!x.released&&!x.cancelled_at&&x.uploaded_by===uid).map(x=>[x.id,x.title+' · '+pname(x.patient_id)])],['file','PDF file (max 5 MB)','file']],'Retry PDF upload',async v=>{const x=d.reports.find(r=>r.id===v.report&&!r.released&&!r.cancelled_at&&r.uploaded_by===uid);if(!x||v.file?.type!=='application/pdf'||v.file.size>5242880||await v.file.slice(0,5).text()!=='%PDF-')throw Error('Choose your unreleased draft and valid PDF');check(await c.storage.from('kpm-medical-reports').upload(x.object_path,v.file,{contentType:'application/pdf',upsert:false}));});
- const filter=el('select'),q=el('input'),state=el('select'),list=el('div');filter.setAttribute('aria-label','Filter report category');for(const [k,v] of [['','All report categories'],...Object.entries(categoryNames)]){const o=el('option',v);o.value=k;filter.append(o);}q.placeholder='Search patient, report title or MRN';q.setAttribute('aria-label','Search medical reports');state.setAttribute('aria-label','Filter release status');for(const [k,v] of [['','All states'],['draft','Draft'],['released','Released'],['cancelled','Cancelled']]){const o=el('option',v);o.value=k;state.append(o);}p.append(filter,state,q,list);
+ const filter=el('select'),q=el('input'),state=el('select'),list=el('div');filter.setAttribute('aria-label','Filter report category');for(const [k,v] of [['','All report categories'],...Object.entries(categoryNames)]){const o=el('option',v);o.value=k;filter.append(o);}q.placeholder='Search patient, report title or MRN';q.setAttribute('aria-label','Search medical reports');state.setAttribute('aria-label','Filter release status');for(const [k,v] of [['','All states'],['draft','Draft'],['released','Released'],['cancelled','Cancelled']]){const o=el('option',v);o.value=k;state.append(o);}const toolbar=el('div');toolbar.style.display='grid';toolbar.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,180px),1fr))';toolbar.style.gap='12px';toolbar.style.alignItems='end';for(const [control,labelText] of [[q,'Search reports'],[filter,'Report category'],[state,'Release status']]){const field=el('div');control.id='report-filter-'+(++fi);control.style.width='100%';const label=el('label',labelText);label.htmlFor=control.id;field.append(label,control);toolbar.append(field);}p.append(el('h3','Report registry'),toolbar,list);
  function draw(){const query=q.value.trim().toLowerCase();const rows=d.reports.filter(x=>(!filter.value||(x.report_category||'general')===filter.value)&&(!state.value||(x.cancelled_at?'cancelled':x.released?'released':'draft')===state.value)&&(!query||(x.title+' '+pname(x.patient_id)+' '+(patientFor(x.patient_id).mrn||'')).toLowerCase().includes(query)));list.replaceChildren();table(list,['Patient','Report','Category','Date','Linked source','Status','Download','Release','Correction'],rows.map(x=>[pname(x.patient_id),x.title,categoryNames[x.report_category]||'General',x.report_date||date(x.created_at),x.encounter_id?'Consultation':x.lab_order_id?'Lab order':'Standalone',reportState(x),downloadReport(x),releaseReport(x),reportCorrections(x)]));}
  filter.onchange=state.onchange=q.oninput=draw;draw();}
  if(id==='prescriptions'){const p=panel('Prescriptions','Only the original doctor can edit their own draft. Released prescriptions are immutable and are read-only for authorized pharmacy staff, Hospital Admin and the patient.');
  if(has('doctor')){
  const catalog=await rpc('kpm_pharmacy_inventory',{op:'catalog',payload:{}}).catch(()=>[]);const suggest=(controls,f)=>{if(!catalog.length)return;const dl=el('datalist');dl.id='medicine-stock-suggestions-'+(++fi);for(const x of catalog){const opt=el('option');opt.value=x.medicine;dl.append(opt);}controls.medicine.setAttribute('list',dl.id);f.append(dl);};
  const rxFields=[['medicine','Medicine (type or select stocked item)','text'],['quantity','Total units prescribed','number'],['instructions','Prescriber instructions (dose, route, frequency)','textarea'],['start','Start date','date',null,true],['end','End date','date',null,true]];
- form(p,'Create prescription',[pfield,...rxFields],'Save private draft',v=>{if(v.start&&v.end&&v.end<v.start)throw Error('End date must follow start date');return insert('prescriptions',{patient_id:v.p,prescriber_id:uid,medicine:v.medicine,quantity_prescribed:Number(v.quantity),instructions:v.instructions,starts_on:v.start||null,ends_on:v.end||null});},undefined,suggest);
+ form(p,'Add prescription',[pfield,...rxFields],'Save private draft',v=>{if(v.start&&v.end&&v.end<v.start)throw Error('End date must follow start date');return insert('prescriptions',{patient_id:v.p,prescriber_id:uid,medicine:v.medicine,quantity_prescribed:Number(v.quantity),instructions:v.instructions,starts_on:v.start||null,ends_on:v.end||null});},undefined,suggest);
 
  }
  const list=el('div'),focused=workflow.context?.encounterId;let onlyLinked=!!focused;const draw=()=>{list.replaceChildren();const rows=d.prescriptions.filter(x=>!onlyLinked||x.encounter_id===focused);if(has('doctor')){const groups=new Map();for(const x of rows)if(x.encounter_id&&x.prescriber_id===uid&&!x.released&&!x.cancelled_at){if(!groups.has(x.encounter_id))groups.set(x.encounter_id,[]);groups.get(x.encounter_id).push(x);}for(const [encounterId,drafts] of groups){const group=el('div',undefined,'notice');group.append(el('strong',pname(drafts[0].patient_id)+' · '+drafts.length+' linked private prescription draft(s)'),btn('Move prescription to Pharmacy ('+drafts.length+')',()=>rpc('kpm_send_consultation_prescriptions',{e:encounterId,expected:drafts.map(x=>x.id)}),'Confirm you have independently reviewed ALL '+drafts.length+' active draft medicines, instructions and quantities for this consultation, and wish to release them together to Pharmacy?'));list.append(group);}}table(list,['Patient','Source','Medicine','Quantity','Instructions','Start','End','Status','Action','WhatsApp'],rows.map(x=>{const actions=el('div');if(has('doctor')&&x.prescriber_id===uid){if(!x.released&&!x.cancelled_at)actions.append(btn('Send to Pharmacy',()=>rpc('kpm_send_prescription_to_pharmacy',{i:x.id}),'Confirm you reviewed the actual medicine, instructions and total quantity as the prescriber. Release this draft to the pharmacy?'));actions.append(correctionControls('prescriptions',x,{amend:!x.released&&!x.cancelled_at,cancel:!x.released&&!x.cancelled_at,history:true,amendLabel:'Edit draft',cancelLabel:'Cancel draft'}));}return [pname(x.patient_id),x.encounter_id?'Linked consultation':'Standalone prescription',x.medicine,x.quantity_prescribed??'Legacy entry',x.instructions,x.starts_on,x.ends_on,x.cancelled_at?'Cancelled':x.released?'Sent to Pharmacy':'Private draft – pending review',actions,x.released?whatsappButton(x.patient_id,'prescription'):'—'];}));};
