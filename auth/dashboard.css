@@ -173,3 +173,8 @@ body{font-family:Inter,system-ui,sans-serif}
 #release-documents-list textarea {min-height:5rem;}
 #release-documents-list input[type=checkbox] {width:auto;margin-right:.35rem;}
 #release-documents-list button {margin:.35rem .35rem .35rem 0;}
+
+.release-feedback[hidden]{display:none!important;}
+.release-feedback{position:fixed;bottom:1rem;right:1rem;z-index:10000;display:flex;align-items:flex-start;gap:.75rem;max-width:min(32rem,calc(100vw - 2rem));padding:1rem 1.1rem;border-radius:12px;background:#e4f6ee;color:#145a37;border:1px solid #329260;box-shadow:0 5px 24px #183a3333;line-height:1.5;font-weight:600;}
+.release-feedback[data-kind=error]{background:#fff1ef;color:#901f20;border-color:#c66766;}
+.release-feedback button{flex-shrink:0;border:0;background:transparent;color:inherit;font-size:1.4rem;line-height:1;padding:.15rem .3rem;cursor:pointer;}

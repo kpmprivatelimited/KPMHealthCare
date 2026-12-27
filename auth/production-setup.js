@@ -83,7 +83,7 @@ function show(id){
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';
 }
 function clearAccess(){
-  releaseSeq++;$('release-documents-list').replaceChildren();$('release-documents-hospital').replaceChildren();$('release-documents-status').textContent='';
+  releaseSeq++;$('release-documents-list').replaceChildren();$('release-documents-hospital').replaceChildren();$('release-documents-status').textContent='';$('release-feedback').hidden=true;
   closeAccountControls();
   sessionMfa=false;sessionClinicalVerified=false;verifiedClinicalItems=[];clinical?.reset();$('limited-identity').textContent='';$('security-status').textContent='';clearEmployeeSecret();$('staff-username').value='';$('employee-new-password').value='';$('employee-confirm-password').value='';
   for(const id of ['own-count','own-approved','own-active'])$(id).textContent='—';
@@ -484,7 +484,7 @@ function setWorkspaceTab(tab){
   $('platform-invite').hidden=!(tab==='invite'&&workspaceMode==='super');
   $('hospital-hold').hidden=tab!=='overview';$('platform-hold').hidden=tab!=='overview';
   const showRelease=(tab==='security'&&['hospital','super'].includes(workspaceMode))||(tab==='readiness'&&workspaceMode==='super');
-  $('release-documents-panel').hidden=!showRelease;if(showRelease)void prepareReleaseDocuments();else{releaseSeq++;$('release-documents-list').replaceChildren();}
+  $('release-documents-panel').hidden=!showRelease;if(showRelease)void prepareReleaseDocuments();else{releaseSeq++;$('release-documents-list').replaceChildren();dismissReleaseFeedback();}
   $('release-panel').hidden=tab!=='readiness';$('account-security-panel').hidden=tab!=='security';$('dashboard-security-shortcut').hidden=tab!=='overview';
   const titles={overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status',security:'Account security'};
   const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | KPM Health Care';$('workspace-breadcrumb').textContent=title;
@@ -583,6 +583,10 @@ const releaseBucket='kpm-release-documents';
 const releaseStatus=$('release-documents-status');
 const releaseList=$('release-documents-list');
 const releaseSelect=$('release-documents-hospital');
+let releaseToastTimer;
+function dismissReleaseFeedback(){clearTimeout(releaseToastTimer);$('release-feedback').hidden=true;}
+$('release-feedback-dismiss').addEventListener('click',dismissReleaseFeedback);
+function releaseNotify(message,kind='success'){releaseStatus.textContent=message;clearTimeout(releaseToastTimer);const box=$('release-feedback');box.dataset.kind=kind;$('release-feedback-text').textContent=message;box.hidden=false;if(kind==='success')releaseToastTimer=setTimeout(dismissReleaseFeedback,8000);}
 function releaseNode(tag,value){const el=document.createElement(tag);if(value!==undefined)el.textContent=value;return el;}
 function releaseButton(label,fn,primary=false){const b=releaseNode('button',label);b.type='button';b.className=primary?'primary':'secondary';b.addEventListener('click',fn);return b;}
 function releaseField(parent,label,type,options={}){
@@ -613,7 +617,7 @@ async function refreshReleaseDocuments(){
   try{const data=await releaseRPC(h,'list');if(!clearReleaseOnChange(seq,h))return;
     if(!Array.isArray(data.documents)||data.documents.length!==5)throw Error('Incomplete document list');
     renderReleaseDocuments(h,seq,data);
-  }catch(e){if(clearReleaseOnChange(seq,h))releaseStatus.textContent='Unable to load the secure document workflow. '+e.message;}
+  }catch(e){if(clearReleaseOnChange(seq,h))releaseNotify('Unable to load the secure document workflow. '+e.message,'error');}
 }
 async function uploadReleaseFile(h,file){
   const ext={'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg'}[file?.type];
@@ -629,7 +633,7 @@ async function downloadReleaseFile(path,label,button){
   try{const {data,error}=await client.storage.from(releaseBucket).download(path);
     if(error||!data)throw Error('Attachment access denied or unavailable');
     const url=URL.createObjectURL(data),a=releaseNode('a');a.href=url;a.download=label+'.'+path.split('.').pop();document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
-  }catch(e){releaseStatus.textContent=e.message;}finally{button.disabled=false;}
+  }catch(e){releaseNotify('Download failed: '+e.message,'error');}finally{button.disabled=false;}
 }
 function renderReleaseDocuments(h,seq,data){
   releaseList.replaceChildren();
@@ -657,15 +661,15 @@ function renderReleaseDocuments(h,seq,data){
       const consentLabel=releaseNode('label'),consent=releaseNode('input');consent.type='checkbox';consent.className='release-consent';
       consentLabel.append(consent,document.createTextNode(' I have reviewed this version, am authorized to sign for the hospital and confirm the evidence is accurate.'));form.append(consentLabel);
       const save=releaseButton(d.status==='draft'?'Replace signed draft':'Save signed document',async()=>{
-        if(!consent.checked||signer.value.trim().length<2||ref.value.trim().length<2){releaseStatus.textContent='Enter your authorized signer name and any one verification reference, date or reviewer, then confirm consent. Attachments are optional.';return;}
+        if(!consent.checked||signer.value.trim().length<2||ref.value.trim().length<2){releaseNotify('Enter your authorized signer name and any one verification reference, date or reviewer, then confirm consent. Attachments are optional.','error');return;}
         if(!window.confirm('Save the signed '+d.title+' document for '+data.hospital+'?'))return;
         save.disabled=true;releaseStatus.textContent='Saving signed document…';
         try{
           const signature_path=signature.files?.[0]?await uploadReleaseFile(h,signature.files[0]):null;const evidence_path=evidence.files?.[0]?await uploadReleaseFile(h,evidence.files[0]):null;
           if(!clearReleaseOnChange(seq,h))return;
           await releaseRPC(h,'save',{key:d.key,version:d.version,signer:signer.value,reference:ref.value,signature_path,evidence_path,consent:true});
-          if(clearReleaseOnChange(seq,h)){await refreshReleaseDocuments();if(releaseSelect.value===h&&!$('release-documents-panel').hidden)releaseStatus.textContent=d.title+' saved successfully. '+releaseStatus.textContent;}
-        }catch(e){if(clearReleaseOnChange(seq,h)){releaseStatus.textContent='Could not save: '+e.message;save.disabled=false;}}
+          if(clearReleaseOnChange(seq,h)){await refreshReleaseDocuments();if(releaseSelect.value===h&&!$('release-documents-panel').hidden)releaseNotify(d.title+' saved successfully. '+releaseStatus.textContent);}
+        }catch(e){if(clearReleaseOnChange(seq,h)){releaseNotify('Could not save: '+e.message,'error');save.disabled=false;}}
       },true);
       form.append(save);if(d.status==='draft'){const editor=releaseNode('details'),caption=releaseNode('summary','Edit saved draft (optional)');editor.append(caption,releaseNode('p','Your draft is saved. Leave files blank to keep attachments already uploaded by your account.'),form);card.append(editor);}else card.append(form);
     }
@@ -675,11 +679,11 @@ function renderReleaseDocuments(h,seq,data){
       if(d.evidence_path){const ev=releaseButton('Download verification evidence',()=>downloadReleaseFile(d.evidence_path,d.key+'-verification',ev));card.append(ev);}else card.append(releaseNode('p','No evidence file attached. Independently verify the referenced evidence before approval.'));
       if(!data.released&&d.status==='submitted'){
         const note=releaseField(card,'Independent verification result / correction reason','textarea',{maxLength:1000,required:true});
-        const review=async(op)=>{if(note.value.trim().length<10){releaseStatus.textContent='Enter the actual verification result or reason for correction.';return;}
+        const review=async(op)=>{if(note.value.trim().length<10){releaseNotify('Enter the actual verification result or reason for correction.','error');return;}
           if(!window.confirm((op==='approve'?'Confirm you independently verified the signed document and evidence for ':'Return this document for correction: ')+d.title+'?'))return;
           approve.disabled=true;sendBack.disabled=true;
-          try{await releaseRPC(h,op,{id:d.id,note:note.value});if(clearReleaseOnChange(seq,h))await refreshReleaseDocuments();}
-          catch(e){if(clearReleaseOnChange(seq,h)){releaseStatus.textContent='Review not saved: '+e.message;approve.disabled=false;sendBack.disabled=false;}}};
+          try{await releaseRPC(h,op,{id:d.id,note:note.value});if(clearReleaseOnChange(seq,h)){await refreshReleaseDocuments();if(releaseSelect.value===h&&!$('release-documents-panel').hidden)releaseNotify(d.title+(op==='approve'?' verified and approved successfully.':' returned for correction.'));}}
+          catch(e){if(clearReleaseOnChange(seq,h)){releaseNotify('Review not saved: '+e.message,'error');approve.disabled=false;sendBack.disabled=false;}}};
         const approve=releaseButton('Verify and approve',()=>review('approve'),true),sendBack=releaseButton('Return for correction',()=>review('return'));
         card.append(approve,sendBack);
       }
@@ -690,16 +694,16 @@ function renderReleaseDocuments(h,seq,data){
     const send=releaseButton('Submit all five documents to Super Admin',async()=>{
       if(!window.confirm('Submit the complete clinical release package for '+data.hospital+'? Your attachments will be locked for review.'))return;
       send.disabled=true;
-      try{await releaseRPC(h,'submit');if(clearReleaseOnChange(seq,h))await refreshReleaseDocuments();}
-      catch(e){if(clearReleaseOnChange(seq,h)){releaseStatus.textContent=e.message;send.disabled=false;}}
+      try{await releaseRPC(h,'submit');if(clearReleaseOnChange(seq,h)){await refreshReleaseDocuments();if(releaseSelect.value===h&&!$('release-documents-panel').hidden)releaseNotify('All five documents submitted successfully to Super Admin.');}}
+      catch(e){if(clearReleaseOnChange(seq,h)){releaseNotify('Submission failed: '+e.message,'error');send.disabled=false;}}
     },true);
     send.disabled=!(docs.every(d=>['draft','submitted','approved'].includes(d.status))&&docs.some(d=>d.status==='draft'));releaseList.append(send);
   }else if(!data.released&&!hospital){
     const finalize=releaseButton('Approve release and activate hospital',async()=>{
       if(!window.confirm('Confirm all five independent reviews are complete and verified. This will enable clinical operations for '+data.hospital+' and activate its eligible signing administrators. Continue?'))return;
       finalize.disabled=true;
-      try{await releaseRPC(h,'finalize',{confirm:true});if(clearReleaseOnChange(seq,h)){await refreshReleaseDocuments();releaseStatus.textContent='Clinical release approved and hospital and eligible signing administrators activated.';}}
-      catch(e){if(clearReleaseOnChange(seq,h)){releaseStatus.textContent='Release was not activated: '+e.message;finalize.disabled=false;}}
+      try{await releaseRPC(h,'finalize',{confirm:true});if(clearReleaseOnChange(seq,h)){await refreshReleaseDocuments();if(releaseSelect.value===h&&!$('release-documents-panel').hidden)releaseNotify('Clinical release approved and hospital and eligible signing administrators activated.');}}
+      catch(e){if(clearReleaseOnChange(seq,h)){releaseNotify('Release was not activated: '+e.message,'error');finalize.disabled=false;}}
     },true);
     finalize.disabled=!docs.every(d=>d.status==='approved');releaseList.append(finalize);
   }
