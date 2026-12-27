@@ -1,3 +1,4 @@
+import {setupAppointmentSlots} from './appointment-slots.js?v=slot1';
 // Shared patient hospital selector and review controls. No record data is inferred from names.
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const action=(label,fn,primary=false)=>{const b=el('button',label,primary?'primary':'secondary');b.type='button';b.addEventListener('click',fn);return b;};
@@ -33,16 +34,19 @@ export function createPatientHub(root,api,{onSelect,onRecords,confirm}){
        const send=action('Request hospital connection',async()=>{if(name.value.trim().length<2||phone.value.trim().length<5){notice.textContent='Enter your full name and contact phone.';return;}if(!await confirm('Send your contact details to '+chosen.name+' for identity verification?')||!same())return;send.disabled=true;try{await api(h,'request_link',{name:name.value,phone:phone.value});if(same()){await loadHospital(h);}}catch(e){if(same()){notice.textContent='Connection request failed: '+e.message;send.disabled=false;}}},true);card.append(send);body.append(card);
       }
       if(data.booking_enabled!==false&&(linked||connection==='pending')){
-       const book=el('section',undefined,'panel patient-hub-section');book.append(el('h3','Request an appointment'),el('p','Choose your preferred time. The hospital will confirm the doctor and actual slot. A request is not a confirmed appointment.'));
-       const time=field(book,'Preferred visit date and time (IST)','datetime-local',{min:istInput()});
+       const book=el('section',undefined,'panel patient-hub-section');book.append(el('h3','Request an appointment'),el('p','Choose your preferred doctor and an available time. The hospital will confirm your appointment.'));
+       const doctors=await api(h,'doctors',{});if(!same())return;
+       const doctor=field(book,'Preferred doctor','select');options(doctor,(doctors||[]).map(d=>[d.id,d.name]),'Select doctor');
+       const day=field(book,'Visit date (IST)','date'),time=field(book,'Available time (IST)','select'),slotNotice=el('p',undefined,'muted');slotNotice.setAttribute('role','status');book.append(slotNotice);
        const open=(data.bookings||[]).some(x=>x.status==='requested');
-       const send=action('Request appointment',async()=>{if(!time.value){notice.textContent='Select a preferred visit date and time.';return;}if(!await confirm('Send an appointment request to '+chosen.name+'?')||!same())return;send.disabled=true;try{await api(h,'request_booking',{preferred_at:toIST(time.value)});if(same())await loadHospital(h);}catch(e){if(same()){notice.textContent='Appointment request failed: '+e.message;send.disabled=false;}}},true);
-       send.disabled=open;if(open)book.append(el('p','You already have an appointment request awaiting the hospital.','muted'));book.append(send);body.append(book);
+       const refreshSlots=setupAppointmentSlots({doctor,day,time,notice:slotNotice,fetchSlots:(op,payload)=>api(h,op,payload),isCurrent:same});
+       const send=action('Request appointment',async()=>{if(!doctor.value||!time.value||time.disabled){notice.textContent='Select a doctor and available appointment time.';return;}if(!await confirm('Send an appointment request to '+chosen.name+'?')||!same())return;send.disabled=true;try{await api(h,'request_booking',{doctor_id:doctor.value,preferred_at:time.value});if(same())await loadHospital(h);}catch(e){if(same()){notice.textContent='Appointment request failed: '+e.message;send.disabled=false;await refreshSlots();}}},true);
+       send.disabled=open;if(open){book.append(el('p','You already have an appointment request awaiting the hospital.','muted'));doctor.disabled=day.disabled=true;}book.append(send);body.append(book);
       }
       if(data.booking_enabled===false)body.append(el('p','Online requests are unavailable for this hospital’s current plan. Existing linked records remain accessible. Contact your hospital for appointments.','notice'));
       const history=el('section',undefined,'panel patient-hub-section');history.append(el('h3','Appointment requests'));
       if(!data.bookings?.length)history.append(el('p','No appointment requests for this hospital yet.','muted'));
-      for(const b of data.bookings||[]){const item=el('article',undefined,'patient-booking-row');item.append(el('strong',statusText(b.status)),el('p','Requested: '+displayTime(b.preferred_at)),el('p',b.scheduled_at?'Confirmed: '+displayTime(b.scheduled_at):'Awaiting hospital confirmation'));if(b.review_note)item.append(el('p','Hospital note: '+b.review_note));if(b.status==='requested')item.append(action('Cancel request',async()=>{if(!await confirm('Cancel this pending appointment request?')||!same())return;try{await api(h,'cancel_booking',{id:b.id});if(same())await loadHospital(h);}catch(e){if(same())notice.textContent='Cancellation failed: '+e.message;}}));history.append(item);}body.append(history);
+      for(const b of data.bookings||[]){const item=el('article',undefined,'patient-booking-row');item.append(el('strong',statusText(b.status)),el('p','Requested: '+displayTime(b.preferred_at)),...(b.preferred_doctor?[el('p','Preferred doctor: '+b.preferred_doctor)]:[]),el('p',b.scheduled_at?'Confirmed: '+displayTime(b.scheduled_at):'Awaiting hospital confirmation'));if(b.review_note)item.append(el('p','Hospital note: '+b.review_note));if(b.status==='requested')item.append(action('Cancel request',async()=>{if(!await confirm('Cancel this pending appointment request?')||!same())return;try{await api(h,'cancel_booking',{id:b.id});if(same())await loadHospital(h);}catch(e){if(same())notice.textContent='Cancellation failed: '+e.message;}}));history.append(item);}body.append(history);
       if(linked&&same())await onRecords(chosen,same);
     }catch(e){if(same())notice.textContent='Unable to load hospital status: '+e.message;}
    };
@@ -78,14 +82,14 @@ export async function renderPatientQueue(root,h,api,{isCurrent,confirm,reload,co
   }
   panel.append(el('h3','Appointment requests'));
   if(!data.bookings?.length)panel.append(el('p','No pending appointment requests.','muted'));
-  for(const b of data.bookings||[]){const card=el('article',undefined,'patient-booking-row');card.append(el('strong',b.name||'Patient request'),el('p','Preferred: '+displayTime(b.preferred_at)));
+  for(const b of data.bookings||[]){const card=el('article',undefined,'patient-booking-row');card.append(el('strong',b.name||'Patient request'),el('p','Preferred: '+displayTime(b.preferred_at)+(b.preferred_doctor?' · '+b.preferred_doctor:'')));
    if(!b.patient_id)card.append(el('p','Patient identity must be linked before scheduling. Register or match their patient record first.','muted'));
    const available=Array.isArray(b.eligible_doctors)?b.eligible_doctors:[];const doctor=field(card,'Assigned doctor','select');options(doctor,available.map(d=>[d.id,d.name]),'Choose verified assigned doctor');if(!available.length&&b.patient_id)card.append(el('p','No eligible doctor assigned to this patient. Hospital Admin must use Patients → Assign Staff, then refresh this request.','notice'));
-   const time=field(card,'Confirmed visit date and time (IST)','datetime-local',{min:istInput(),value:new Date(new Date(b.preferred_at).getTime()+5.5*3600000).toISOString().slice(0,16)});
+   const day=field(card,'Confirmed visit date (IST)','date'),time=field(card,'Available time (IST)','select'),slotNotice=el('p',undefined,'muted');card.append(slotNotice);const refreshSlots=setupAppointmentSlots({doctor,day,time,notice:slotNotice,fetchSlots:(op,payload)=>api(h,op,payload),isCurrent,preferredAt:b.preferred_at,preferredDoctor:available.some(d=>d.id===b.preferred_doctor_id)?b.preferred_doctor_id:undefined});
    const note=field(card,'Scheduling note (patient-visible)','textarea',{maxLength:1000});
    const review=async(op)=>{if(note.value.trim().length<10||(op==='schedule'&&(!b.patient_id||!doctor.value||!time.value))){notice.textContent='Record the actual decision and choose assigned doctor/time for scheduling.';return;}
     if(!await confirm(op==='schedule'?'Confirm this hospital appointment for the verified patient?':'Decline the appointment request?')||!isCurrent())return;
-    try{await api(h,op,{id:b.id,doctor_id:doctor.value,scheduled_at:time.value?toIST(time.value):null,note:note.value});if(isCurrent())reload();}catch(e){if(isCurrent())notice.textContent='Booking review failed: '+e.message;}
+    try{await api(h,op,{id:b.id,doctor_id:doctor.value,scheduled_at:time.value||null,note:note.value});if(isCurrent())reload();}catch(e){if(isCurrent()){notice.textContent='Booking review failed: '+e.message;await refreshSlots();}}
    };
    const schedule=action('Confirm appointment',()=>review('schedule'),true);schedule.disabled=!b.patient_id||!available.length;card.append(schedule,action('Decline request',()=>review('decline_booking')));panel.append(card);
   }

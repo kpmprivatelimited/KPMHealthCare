@@ -27,8 +27,9 @@ jobs:
           for file in auth/*.js; do node --input-type=module --check < "$file"; done
           rm -rf dist
           sh deploy/build-static.sh
-          test "$(find dist -type f | wc -l)" -eq 27
+          test "$(find dist -type f | wc -l)" -eq 28
           test -f dist/auth/clinical-workspace.js
+          test -f dist/auth/appointment-slots.js
           test -f dist/auth/upi-qr.js
           test -f dist/auth/qrcode-generator.js
       - name: Upload development portal to Cloudflare Pages

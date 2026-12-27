@@ -1,5 +1,5 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import {createPatientHub} from './patient-hub.js?v=patient-directory4';
+import {createPatientHub} from './patient-hub.js?v=slot-flow1';
 import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=patient-directory4';
 
 const $=id=>document.getElementById(id);
@@ -7,7 +7,7 @@ const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=patient-first2');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=slot-flow1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
@@ -863,7 +863,7 @@ async function saveBranding(){
 brandForm.addEventListener('submit',e=>{e.preventDefault();void saveBranding();});
 
 
-async function patientAPI(h,op,payload={}){const {data,error}=await client.rpc('kpm_patient_portal',{h,op,payload});if(error)throw Error(error.message);return data;}
+async function patientAPI(h,op,payload={}){const {data,error}=await client.rpc(['doctors','slots'].includes(op)?'kpm_appointment_availability':'kpm_patient_portal',{h,op,payload});if(error)throw Error(error.message);return data;}
 patientHub=createPatientHub($('patient-hub'),patientAPI,{
  confirm:message=>kpmConfirm(message,{title:'Patient account',button:'Continue'}),
  onSelect(h){if(workspaceMode!=='patient')return;clinical?.hide();brandLoadSeq++;setWorkspaceBrand(h?.name||'My health account');$('workspace-name').textContent=h?.registered_name||'My hospitals';},
