@@ -168,15 +168,53 @@ async function onboardingRequest(payload){
   const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/hospital-onboarding',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
   return {response,data:await response.json()};
 }
+function displayHospitalControl(h, state, serverActive, version, seq){
+  const button=$('hospital-toggle'),summary=$('access-summary');
+  const hospital=superRows.find(x=>x.id===h);
+  const current=()=>workspaceMode==='super'&&accessVersion===version&&seq===manageVersion&&$('manage-hospital').value===h;
+  button.disabled=true;button.onclick=null;
+  button.textContent=serverActive?'Disable hospital':'Enable hospital';
+  if(!hospital||!state||state.active!==serverActive||typeof state.released!=='boolean'){
+    summary.textContent='Unable to confirm access. Refresh status before making changes.';return;
+  }
+  const reasons=[];
+  if(!state.released)reasons.push('Release pending. Security, privacy, recovery, clinical acceptance and billing sign-off must be recorded.');
+  else reasons.push('Clinical release recorded.');
+  if(!state.permitted)reasons.push('A verified Super Admin session with two-step verification is required to change access.');
+  summary.textContent=hospital.name+' • '+(state.active?'Enabled. ':'Disabled. ')+reasons.join(' ');
+  button.disabled=state.permitted!==true||(!state.active&&!state.released);
+  button.onclick=async()=>{
+    if(button.disabled||!current())return;
+    const desired=!state.active;
+    if(!window.confirm((desired?'Enable clinical access for existing active members at ':'Suspend clinical access for all members at ')+hospital.name+'?'))return;
+    button.disabled=true;$('manage-hospital').disabled=true;$('check-onboarding').disabled=true;
+    summary.textContent='Saving hospital access…';
+    try{
+      const {data,error}=await client.rpc('kpm_hospital_access_control',{h,desired,expected:state.active});
+      if(!current())return;
+      if(error||data?.active!==desired)throw Error();
+      await loadAccess();
+      if(workspaceMode==='super'&&superRows.some(x=>x.id===h)){
+        $('manage-hospital').value=h;setWorkspaceTab('hospitals');
+        status(hospital.name+(desired?' enabled.':' disabled.'));
+      }
+    }catch{
+      if(current())summary.textContent='Could not confirm the change. Refresh status to check the current setting.';
+    }finally{
+      if(current()){$('manage-hospital').disabled=false;$('check-onboarding').disabled=false;}
+    }
+  };
+}
 async function reviewOnboarding(action='status',user_id){
   const hospital_id=$('manage-hospital').value;if(!hospital_id)return;
   const v=accessVersion,seq=++manageVersion;
   $('manage-result').hidden=true;$('manage-list').replaceChildren();$('manage-status').textContent=action==='status'?'Checking administrator onboarding…':'Recording onboarding decision…';
   $('check-onboarding').disabled=true;$('manage-hospital').disabled=true;
   try{
-    const {response,data}=await onboardingRequest({action,hospital_id,user_id});
+    const [{response,data},control]=await Promise.all([onboardingRequest({action,hospital_id,user_id}),client.rpc('kpm_hospital_access_control',{h:hospital_id,desired:null,expected:null}).then(r=>r.error?null:r.data,()=>null)]);
     if(v!==accessVersion||seq!==manageVersion)return;
     if(!response.ok){$('manage-status').textContent=typeof data.error==='string'?data.error:'Unable to review onboarding.';return;}
+    displayHospitalControl(hospital_id,control,data.hospital_active,v,seq);
     for(const m of data.administrators){
       const tr=document.createElement('tr');
       for(const value of [m.email,m.verified?'Verified':'Pending',m.mfa?'Verified':'Pending',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){
@@ -189,7 +227,7 @@ async function reviewOnboarding(action='status',user_id){
         if(window.confirm((m.approved?'Deactivate portal membership for ':'Confirm the authorized identity and activate portal membership for ')+m.email+'? Hospital activation and clinical access are unchanged.'))void reviewOnboarding(next,m.user_id);
       });
       const clinicalBtn=document.createElement('button');clinicalBtn.type='button';clinicalBtn.className='secondary';clinicalBtn.textContent=m.membership_active?'Clinical membership active':'Activate clinical membership';clinicalBtn.disabled=!!m.membership_active||!data.hospital_active||!m.approved||!m.verified||!m.mfa||!sessionClinicalVerified;
-      const reason=document.createElement('p');reason.className='muted';reason.textContent=m.membership_active?'':!data.hospital_active?'Blocked: hospital clinical release pending.':!m.approved||!m.verified?'Complete administrator onboarding first.':!m.mfa||!sessionClinicalVerified?'Administrator and Super Admin must verify their authenticators.':'Requires recorded clinical release evidence.';
+      const reason=document.createElement('p');reason.className='muted';reason.textContent=m.membership_active?'':!data.hospital_active?(control?.released?'Enable this hospital before activating membership.':'Hospital release pending.'):!m.approved||!m.verified?'Complete administrator onboarding first.':!m.mfa||!sessionClinicalVerified?'Administrator and Super Admin must verify their authenticators.':'Requires recorded clinical release evidence.';
       clinicalBtn.addEventListener('click',async()=>{if(!window.confirm('Activate clinical membership for this verified administrator? This does not release an inactive hospital.'))return;clinicalBtn.disabled=true;try{const {error}=await client.rpc('kpm_activate_clinical_admin',{h:hospital_id,target:m.user_id});if(v!==accessVersion||seq!==manageVersion)return;if(error){$('manage-status').textContent='Clinical activation blocked. Verify release approval and authenticators.';clinicalBtn.disabled=false;return;}await reviewOnboarding();$('manage-status').textContent='Clinical administrator membership activated.';}catch{if(v===accessVersion&&seq===manageVersion){$('manage-status').textContent='Clinical activation unavailable.';clinicalBtn.disabled=false;}}});
       td.append(button,clinicalBtn,reason);tr.append(td);$('manage-list').append(tr);
     }
@@ -250,7 +288,7 @@ $('staff-hide').addEventListener('click',()=>{clearStaffLink();$('staff-status')
 function renderSuperRows(){
   const query=$('super-hospital-search').value.trim().toLowerCase();const rows=superRows.filter(h=>(h.name+' '+h.code).toLowerCase().includes(query));const frag=document.createDocumentFragment();
   for(const h of rows){const tr=document.createElement('tr');for(const value of [h.name,h.code,h.active?'Active':'Inactive / onboarding pending']){const td=document.createElement('td');td.textContent=value;tr.append(td);}
-    const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Review';b.addEventListener('click',()=>{if(workspaceMode!=='super')return;$('manage-hospital').value=h.id;setWorkspaceTab('hospitals');});td.append(b);tr.append(td);frag.append(tr);}
+    const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Manage access';b.addEventListener('click',()=>{if(workspaceMode!=='super')return;$('manage-hospital').value=h.id;setWorkspaceTab('hospitals');});td.append(b);tr.append(td);frag.append(tr);}
   if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No matching hospitals found.';tr.append(td);frag.append(tr);}$('hospital-list').replaceChildren(frag);
 }
 $('super-hospital-search').addEventListener('input',renderSuperRows);
