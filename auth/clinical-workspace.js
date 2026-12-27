@@ -3,36 +3,6 @@ import {renderPatientQueue} from './patient-hub.js?v=patient-directory3';
 // Release-gated, role-aware clinical UI. The database authorizes all clinical reads and writes.
 export const modules=[
   {
-    "id": "appointments",
-    "title": "Appointments & queue",
-    "icon": "▣",
-    "roles": [
-      "hospital_admin",
-      "receptionist",
-      "doctor",
-      "nurse"
-    ],
-    "heading": "Appointment schedule",
-    "desc": "Manage bookings, doctor availability and patient queue.",
-    "cols": [
-      "Appointment",
-      "Patient",
-      "Doctor",
-      "Time",
-      "Queue status"
-    ],
-    "actions": [
-      "Book appointment",
-      "Check in patient",
-      "Update queue"
-    ],
-    "checks": [
-      "Doctor schedule and booking rules",
-      "Role-specific queue transitions",
-      "Notification delivery"
-    ]
-  },
-  {
     "id": "patients",
     "title": "Patients",
     "icon": "♙",
@@ -60,6 +30,36 @@ export const modules=[
       "Patient registration and verified identity",
       "Hospital isolation and care assignment",
       "Read/write audit trail"
+    ]
+  },
+  {
+    "id": "appointments",
+    "title": "Appointments & queue",
+    "icon": "▣",
+    "roles": [
+      "hospital_admin",
+      "receptionist",
+      "doctor",
+      "nurse"
+    ],
+    "heading": "Appointment schedule",
+    "desc": "Manage bookings, doctor availability and patient queue.",
+    "cols": [
+      "Appointment",
+      "Patient",
+      "Doctor",
+      "Time",
+      "Queue status"
+    ],
+    "actions": [
+      "Book appointment",
+      "Check in patient",
+      "Update queue"
+    ],
+    "checks": [
+      "Doctor schedule and booking rules",
+      "Role-specific queue transitions",
+      "Notification delivery"
     ]
   },
   {
@@ -518,7 +518,7 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  search.oninput=drawDirectory;drawDirectory();drawPatient();
  }
 
- if(id==='appointments'){const scheduler=has('hospital_admin','receptionist');if(scheduler&&(!workflow.planAllows||workflow.planAllows('patient-app')))await renderPatientQueue(root,h,async(h,op,payload)=>check(await c.rpc('kpm_patient_portal_hospital',{h,op,payload})),{isCurrent,confirm:confirmAction,reload,connections:false});if(!isCurrent())return;const p=panel('Appointments & queue','Start here for a new or returning patient. Choose the patient’s preferred available doctor. New bookings create the patient and automatic MRN before assigning the doctor and saving the appointment.');
+ if(id==='appointments'){const scheduler=has('hospital_admin','receptionist');if(scheduler&&(!workflow.planAllows||workflow.planAllows('patient-app')))await renderPatientQueue(root,h,async(h,op,payload)=>check(await c.rpc('kpm_patient_portal_hospital',{h,op,payload})),{isCurrent,confirm:confirmAction,reload,connections:false});if(!isCurrent())return;const p=panel('Appointments & queue','Register the patient in Patients first, then choose their preferred available doctor and book the appointment. Existing patients keep the same medical record number.');
  const activeDoctors=scheduler?await rpc('kpm_appointment_doctors',{}):doctors;if(!isCurrent())return;
  const bookingHistory=async pid=>check(await c.from('appointments').select('id,patient_id,doctor_id,scheduled_at,status').eq('hospital_id',h).eq('patient_id',pid).order('scheduled_at',{ascending:false}).limit(250));
  const bookingLabels=pid=>{const rows=(d.appointments||[]).filter(a=>a.patient_id===pid);return rows.some(a=>a.status==='scheduled')?'Already booked':rows.some(a=>a.status==='completed')?'Returning patient':rows.length?'Previous booking':'No booking in loaded queue';};
@@ -531,7 +531,7 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
   const existing=el('details');existing.open=true;existing.append(el('summary','Existing / returning patient — verify booking history'));p.append(existing);let selectExisting=null;
   form(existing,'Book existing patient',[bookingPatientField,...contactFields,...visitFields,...assign],'Book appointment',async v=>{const prior=await bookingHistory(v.p);if(!isCurrent())return;if(prior.some(a=>a.status==='scheduled')&&!await confirmAction('This patient already has a scheduled appointment. Confirm that this is an intentional additional visit, not a duplicate booking?'))return false;if(!isCurrent())return;const id=await rpc('kpm_book_routed_appointment',{op:'existing',payload:{patient_id:v.p,doctor_id:v.dr,scheduled_at:time(v.at),phone:v.phone||null,email:v.email||null,reason:v.reason||null,assign_doctor:v.assign==='assign'}});routeBooked(id);},'Book this appointment, save patient contact details and apply any explicitly authorized doctor assignment?',(controls,f)=>{prefillContact(controls,f);if(controls.assign)controls.assign.value='existing';const history=el('div',undefined,'notice');f.insertBefore(history,controls.p.nextSibling);let version=0;const inspect=async()=>{const id=controls.p.value,n=++version;history.replaceChildren();if(!id){history.append(el('p','Select an existing patient to check previous and scheduled appointments.'));return;}history.append(el('p','Checking this patient’s booking history…'));try{const rows=await bookingHistory(id);if(!isCurrent()||n!==version)return;history.replaceChildren();const scheduled=rows.filter(a=>a.status==='scheduled'),completed=rows.filter(a=>a.status==='completed');history.append(el('strong',scheduled.length?'Already booked · '+scheduled.length+' scheduled':completed.length?'Returning patient · '+completed.length+' completed':'Fresh appointment · no completed or scheduled visit'));if(rows.length)table(history,['Doctor','Date (IST)','Status'],rows.slice(0,10).map(a=>[activeDoctors.find(d=>d.user_id===a.doctor_id)?.display_name||sname(a.doctor_id),date(a.scheduled_at),a.status]));if(rows.length>=250)history.append(el('small','Showing up to 250 prior appointments.'));}catch(e){if(isCurrent()&&n===version){history.replaceChildren(el('p','Unable to verify booking history. Try again before booking.'));}}};controls.p.addEventListener('change',inspect);selectExisting=id=>{controls.p.value=id;controls.p.dispatchEvent(new Event('change'));existing.open=true;controls.p.focus();};inspect();});
 
-  if(!workflow.canNavigate||workflow.canNavigate('patients')){const registration=el('details');registration.append(el('summary','New patient — book appointment'),el('p','Enter the patient’s details and preferred doctor. On booking, KPM creates the patient and medical record number automatically, then assigns the chosen doctor.','notice'));p.insertBefore(registration,existing);registration.open=patients.length===0;existing.open=patients.length>0;const normalize=v=>String(v||'').trim().toLowerCase();const normPhone=v=>String(v||'').replace(/\D/g,'');const possible=(v)=>patients.filter(x=>(normalize(v.full_name)&&normalize(x.full_name)===normalize(v.full_name))||(normPhone(v.phone)&&normPhone(x.phone)===normPhone(v.phone))||(normalize(v.email)&&normalize(x.email)===normalize(v.email)));form(registration,'New patient appointment',[['full_name','Patient name','text'],['date_of_birth','Date of birth','date',null,true],...contactFields,...visitFields],'Book appointment & register patient',async v=>{const candidates=possible(v);if(candidates.length&&!await confirmAction('A possible existing patient was found. Only continue if this is a different person. Otherwise select the registered patient and book an existing visit.'))return false;if(!isCurrent())return;const id=await rpc('kpm_book_routed_appointment',{op:'new',payload:{mrn:null,full_name:v.full_name,date_of_birth:v.date_of_birth||null,phone:v.phone||null,email:v.email||null,doctor_id:v.dr,scheduled_at:time(v.at),reason:v.reason||null}});routeBooked(id);},'Confirm this is a new patient, not an existing hospital record. Create the patient and automatic MRN, assign their preferred doctor and book one appointment? The patient portal account will not be linked automatically.',(controls,f)=>{const alert=el('div',undefined,'notice');f.append(alert);const inspect=()=>{alert.replaceChildren();const v=Object.fromEntries(['full_name','phone','email'].map(k=>[k,controls[k].value]));const matches=possible(v);if(!matches.length){alert.append(el('p','No matching patient in the loaded directory. Verify the identity before creating a new record.','muted'));return;}alert.append(el('strong','Possible existing patient — check before registering'));for(const x of matches){const b=el('button',x.full_name+' · '+x.mrn+' · '+bookingLabels(x.id),'secondary');b.type='button';b.onclick=()=>{selectExisting?.(x.id);registration.open=false;};alert.append(b);}};for(const k of ['full_name','phone','email'])controls[k].addEventListener('input',inspect);inspect();});}
+  if(!workflow.canNavigate||workflow.canNavigate('patients')){const registration=el('details');registration.append(el('summary','Walk-in patient — register & book'),el('p','Enter the patient’s details and preferred doctor. On booking, KPM creates the patient and medical record number automatically, then assigns the chosen doctor.','notice'));p.append(registration);registration.open=false;existing.open=true;const normalize=v=>String(v||'').trim().toLowerCase();const normPhone=v=>String(v||'').replace(/\D/g,'');const possible=(v)=>patients.filter(x=>(normalize(v.full_name)&&normalize(x.full_name)===normalize(v.full_name))||(normPhone(v.phone)&&normPhone(x.phone)===normPhone(v.phone))||(normalize(v.email)&&normalize(x.email)===normalize(v.email)));form(registration,'New patient appointment',[['full_name','Patient name','text'],['date_of_birth','Date of birth','date',null,true],...contactFields,...visitFields],'Book appointment & register patient',async v=>{const candidates=possible(v);if(candidates.length&&!await confirmAction('A possible existing patient was found. Only continue if this is a different person. Otherwise select the registered patient and book an existing visit.'))return false;if(!isCurrent())return;const id=await rpc('kpm_book_routed_appointment',{op:'new',payload:{mrn:null,full_name:v.full_name,date_of_birth:v.date_of_birth||null,phone:v.phone||null,email:v.email||null,doctor_id:v.dr,scheduled_at:time(v.at),reason:v.reason||null}});routeBooked(id);},'Confirm this is a new patient, not an existing hospital record. Create the patient and automatic MRN, assign their preferred doctor and book one appointment? The patient portal account will not be linked automatically.',(controls,f)=>{const alert=el('div',undefined,'notice');f.append(alert);const inspect=()=>{alert.replaceChildren();const v=Object.fromEntries(['full_name','phone','email'].map(k=>[k,controls[k].value]));const matches=possible(v);if(!matches.length){alert.append(el('p','No matching patient in the loaded directory. Verify the identity before creating a new record.','muted'));return;}alert.append(el('strong','Possible existing patient — check before registering'));for(const x of matches){const b=el('button',x.full_name+' · '+x.mrn+' · '+bookingLabels(x.id),'secondary');b.type='button';b.onclick=()=>{selectExisting?.(x.id);registration.open=false;};alert.append(b);}};for(const k of ['full_name','phone','email'])controls[k].addEventListener('input',inspect);inspect();});}
  }
  const appointmentRows=rows=>rows.sort((a,b)=>a.scheduled_at.localeCompare(b.scheduled_at)).map(x=>{const can=scheduler||(has('doctor')&&x.doctor_id===uid);const actions=el('div');if(can){if(x.status==='scheduled')actions.append(btn('Complete',()=>update('appointments',x.id,{status:'completed'}),'Complete this appointment?'));const editFields=[['scheduled_at','New visit time (local)','datetime-local']];if(scheduler)editFields.push(['doctor_id','Doctor (assign alternate in Patients first)','select',activeDoctors.map(d=>[d.user_id,d.display_name])]);actions.append(correctionControls('appointments',x,{fields:editFields,amend:x.status==='scheduled',cancel:x.status==='scheduled',history:true,amendLabel:scheduler?'Reschedule / change doctor':'Reschedule',cancelLabel:'Cancel appointment'}));}if(x.status!=='cancelled'&&workflow.canNavigate?.('consultation')){const open=el('button','Open consultation','secondary');open.type='button';open.onclick=()=>workflow.navigate?.('consultation',{appointmentId:x.id});actions.append(open);}return [pname(x.patient_id),patientFor(x.patient_id).phone,patientFor(x.patient_id).email,sname(x.doctor_id),date(x.scheduled_at),x.status,actions,x.status==='scheduled'?whatsappButton(x.patient_id,'appointment'):'—'];});const cols=['Patient','Phone','Email','Doctor','Scheduled time (IST)','Status','Action','WhatsApp'];p.append(el('h3','Scheduled / already booked'));table(p,cols,appointmentRows(d.appointments.filter(a=>a.status==='scheduled')));p.append(el('h3','Previous appointments — completed or cancelled'));table(p,cols,appointmentRows(d.appointments.filter(a=>a.status!=='scheduled'))); }
 
