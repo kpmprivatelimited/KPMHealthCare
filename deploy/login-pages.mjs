@@ -3,7 +3,7 @@ const base=readFileSync('dist/auth/production-setup.html','utf8');
 const pages=[
  ['administrator','Administrator','Hospital administration','Manage your hospital and team','For Super Admin and Hospital Admin accounts.','Administrator email','Use your registered administrator email.','For help with your account, contact your KPM administrator.'],
  ['staff','Staff','Clinical workspace','Care for your patients','For doctors, nurses and other staff invited by email.','Staff email','Use the email on your hospital invitation.','Ask your hospital administrator for help with your invitation or password.'],
- ['patient','Patient','Patient portal','Your health in one place','View your visits, medicines, reports and bills when your hospital enables access.','Patient email','Use the email registered with your hospital.','Contact your hospital to request an invitation or get help with your account.'],
+ ['patient','Patient','Patient portal','Your health in one place','Create one account, connect to hospitals, request appointments and view your own verified health records.','Patient email','Use the email registered with your hospital.','Verify your email to create an account. Each hospital must verify your identity before sharing records.'],
  ['employee','Employee','Employee workspace','Your hospital workday','Use the employee account created by your hospital. No email address is required.','Employee ID or username','Enter the ID or username your hospital assigned.','Ask your hospital administrator for your username or a password reset.']
 ];
 for(const [path,role,section,heading,summary,label,hint,help] of pages){
@@ -19,6 +19,7 @@ for(const [path,role,section,heading,summary,label,hint,help] of pages){
  <input id="login-username" maxlength="48" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Enter your employee ID or username" ${employee?'required':'disabled'}></div>
  <label for="password">Password</label><input id="password" placeholder="Enter password" type="password" required autocomplete="current-password">
  <button class="primary full" type="submit">Sign in as ${role.toLowerCase()}</button>
+ ${path==='patient'?'<button class="secondary full" id="patient-register-start" type="button">Create patient account</button>':''}
  <details><summary>Need help signing in?</summary><p>${help}</p></details>
  <p><a href="/#sign-in">Choose another sign-in page</a></p></form>`;
  const page=base.replace('<title>KPM Health Care | Sign in</title>',`<title>${role} sign in | KPM Health Care</title>`)

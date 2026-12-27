@@ -208,3 +208,22 @@ body{font-family:Inter,system-ui,sans-serif}
 .kpm-dialog-footer button{min-height:44px;border-radius:10px;padding:.6rem 1rem;}
 .kpm-dialog-danger{background:#a72832;color:white;border:1px solid #a72832;font-weight:700;}
 @media(max-width:420px){.kpm-dialog-footer button{flex:1;}.workspace-header-label strong{font-size:.92rem;}}
+.patient-hub-heading {padding:.4rem 0 1rem;}
+.patient-hub-kicker{font-size:.78rem;font-weight:800;letter-spacing:.08em;color:#177a6c;}
+.patient-hub-heading h2{margin:.4rem 0 .5rem;font-size:1.65rem;}
+.patient-hub-heading p{line-height:1.5;color:#476763;}
+.patient-hospital-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:.75rem;margin:.7rem 0;}
+.patient-hospital-card{display:flex;flex-direction:column;align-items:flex-start;gap:.55rem;text-align:left;padding:1rem;border-radius:12px;border:1px solid #c3deda;background:#f6fbfa;color:#183f39;font-size:1rem;font-weight:750;cursor:pointer;}
+.patient-hospital-card.selected{border:2px solid #177e70;background:#e6f5f0;}
+.patient-hub-status{color:#2c665e;font-size:.85rem;font-weight:550;}
+.patient-hub-controls{display:flex;align-items:flex-end;gap:.8rem;flex-wrap:wrap;margin:1rem 0;}
+.patient-hub-controls label{flex:1;min-width:200px;}
+.patient-hub-controls select{display:block;margin-top:.35rem;width:100%;}
+.patient-hub-section{margin:1rem 0;}
+.patient-hub-section label{display:block;margin:.8rem 0;}
+.patient-hub-section label input:not([type=checkbox]),.patient-hub-section select,.patient-hub-section textarea{display:block;width:100%;margin-top:.3rem;}
+.patient-booking-row{border:1px solid #d3e6e1;border-radius:12px;padding:1rem;margin:.8rem 0;background:#f8fcfb;}
+.patient-booking-row p{margin:.35rem 0;line-height:1.5;}
+.patient-booking-row button{margin:.5rem .35rem 0 0;}
+
+.clinical-status-active{border-color:#6bb99c!important;background:#e8f7ef!important;color:#17583e!important;}
