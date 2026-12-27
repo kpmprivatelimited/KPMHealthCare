@@ -17,6 +17,20 @@ function live(root,text=''){const s=el('p',text,'clinic-ops-status');s.setAttrib
 function form(root,title){const f=el('form',undefined,'clinic-ops-form');f.append(el('h3',title));root.append(f);return f;}
 function submit(f,text,fn,notice,isCurrent){const b=el('button',text,'primary');b.type='submit';f.append(b);f.onsubmit=async event=>{event.preventDefault();if(!isCurrent()||!f.reportValidity())return;b.disabled=true;try{await fn();}catch(e){if(isCurrent()){notice.textContent='Unable to complete: '+e.message;notifyClinic(notice.textContent,true);}}finally{if(isCurrent())b.disabled=false;}};return b;}
 
+export function hospitalVerificationWhatsApp(root,hospitalName,isCurrent){
+ const details=el('details'),summary=el('summary','WhatsApp hospital verification reminder');details.append(summary);
+ details.append(el('p','Contact the authorized hospital administrator for '+hospitalName+'. This does not verify or approve any document.'));
+ const phone=input(details,'Verified administrator WhatsApp number','tel',{maxLength:25,placeholder:'+91 98765 43210'}),message='KPM Health Care: Please sign in to the secure Hospital Admin portal to review your hospital verification and approval status: https://kpm-health-care-portal.pages.dev/auth/administrator';
+ const label=el('label'),consent=el('input'),link=el('a','Open WhatsApp to send','secondary');consent.type='checkbox';
+ label.append(consent,document.createTextNode(' I independently verified the administrator’s phone number and permission to receive this reminder.'));
+ link.target='_blank';link.rel='noopener noreferrer';link.setAttribute('aria-disabled','true');link.tabIndex=-1;
+ function sync(){const raw=phone.value.trim().replace(/[\s()-]/g,''),number=/^[6-9]\d{9}$/.test(raw)?'91'+raw:/^\+[1-9]\d{7,14}$/.test(raw)?raw.slice(1):null;
+  if(number&&consent.checked&&isCurrent()){link.href='https://wa.me/'+number+'?text='+encodeURIComponent(message);link.removeAttribute('aria-disabled');link.tabIndex=0;}else{link.removeAttribute('href');link.setAttribute('aria-disabled','true');link.tabIndex=-1;}}
+ phone.oninput=()=>{consent.checked=false;sync();};consent.onchange=sync;
+ link.onclick=e=>{if(!link.hasAttribute('href')||!consent.checked||!isCurrent()){e.preventDefault();return;}setTimeout(()=>{phone.value='';consent.checked=false;sync();details.open=false;},0);};
+ details.append(el('p',message),label,link,el('small','No message is sent automatically. Enter the actual verified contact; no phone number is saved.'));root.append(details);return details;
+}
+
 export async function labCatalog(root,h,c,{admin,isCurrent,reload,confirm}){
  const rows=await rpc(c,'kpm_lab_catalog',{h,op:'list',payload:{}});if(!isCurrent())return [];
  if(admin){

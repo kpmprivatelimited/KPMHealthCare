@@ -1,13 +1,13 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub} from './patient-hub.js?v=patient-hub1';
-import {revenueDashboard} from './clinic-operations.js?v=admin-pharmacy1';
+import {revenueDashboard,hospitalVerificationWhatsApp} from './clinic-operations.js?v=whatsapp-notice1';
 
 const $=id=>document.getElementById(id);
 const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=admin-pharmacy1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=whatsapp-notice1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),()=>{},()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
@@ -418,7 +418,7 @@ async function reviewOnboarding(action='status',user_id){
         });
       });
       actions.append(account,button,clinicalBtn);
-      td.append(actions,reason);tr.append(td);$('manage-list').append(tr);
+      td.append(actions,reason);if(m.verified)hospitalVerificationWhatsApp(td,superRows.find(r=>r.id===hospital_id)?.name||'Selected hospital',()=>workspaceMode==='super'&&v===accessVersion&&seq===manageVersion&&$('manage-hospital').value===hospital_id&&!$('platform-management').hidden&&!!idleRemaining());tr.append(td);$('manage-list').append(tr);
     }
     if(!data.administrators.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='No hospital administrator invited yet.';tr.append(td);$('manage-list').append(tr);}
     $('clinical-state').textContent=data.hospital_active?'Active':'Inactive / production hold';
@@ -806,6 +806,7 @@ function renderReleaseDocuments(h,seq,data){
   releaseStatus.textContent=data.hospital+' · '+docs.filter(d=>d.status==='approved').length+'/5 verified · '+saved+'/5 completed · '+counts+'/5 submitted'+(data.released?' · Clinical release recorded':'');
   const notice=releaseNode('p',hospital?'Read each KPM document, enter your signer name and any one verification reference, date or reviewer, then submit all five. Signature and evidence attachments are optional. Only Super Admin can access your attachments. Do not upload patient records, passwords or private signing keys.':'Independently verify the actual evidence before approving, even if no files were attached. Record the verification result in your review note. An uploaded signature image is not cryptographic signature verification. Return incomplete documents with a reason.');
   notice.className='notice';releaseList.append(notice);
+  if(!hospital&&workspaceMode==='super')hospitalVerificationWhatsApp(releaseList,data.hospital,()=>workspaceMode==='super'&&clearReleaseOnChange(seq,h)&&!!idleRemaining());
   for(const d of docs){
     const card=releaseNode('article');card.className='panel';
     const title=releaseNode('h3',d.title+' · v'+d.version);const state=releaseNode('p','Status: '+({pending:'Awaiting completion',draft:'Saved; not submitted',submitted:'Submitted for verification',approved:'Verified',returned:'Returned for correction'}[d.status]||d.status));
