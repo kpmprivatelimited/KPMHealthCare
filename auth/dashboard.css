@@ -33,3 +33,102 @@
 #readonly-notice p{margin:7px 0 12px}#readonly-notice button{max-width:100%}#security-enable[hidden]{display:none!important}
 
 .topbar-account{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}.topbar-account #top-security{white-space:nowrap;padding:8px 12px;font-size:13px}.production-workspace .dashboard-security-shortcut{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:18px;padding:16px 20px}.dashboard-security-shortcut[hidden]{display:none!important}.dashboard-security-shortcut h2{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 5px;font-size:17px}.dashboard-security-shortcut p{margin:0}.dashboard-security-shortcut button{white-space:nowrap}@media(max-width:600px){.production-workspace .production-topbar{height:auto;min-height:58px;flex-wrap:wrap;padding:9px 0}.topbar-account{flex:1 1 auto}.production-workspace .dashboard-security-shortcut{align-items:flex-start;flex-direction:column}.dashboard-security-shortcut button{width:100%}}
+
+/* KPM design system */
+:root{--bg:#f4f8f7;--dark:#0f2a2e;--teal:#08766d;--ink:#17363a;--muted:#52696c;--line:#dce7e5}
+body{font-family:Inter,system-ui,sans-serif}
+#production-shell{min-height:100svh;overflow-wrap:anywhere}
+#production-shell:not(.production-workspace){grid-template-columns:minmax(0,5fr) minmax(0,7fr);padding:0;align-items:stretch;justify-items:stretch}
+.access-brand{background:var(--dark);color:white;padding:clamp(32px,3.89vw,72px)}
+.access-brand>strong{font-size:clamp(24px,2.1vw,30px)}
+.access-brand h2{font-size:clamp(30px,2.78vw,44px);line-height:1.2;margin:20px 0}
+.access-brand>p{color:#ddf2ed;font-size:17px;line-height:1.35}
+.access-brand>div{background:#ddf2ed;border-radius:12px;padding:18px;color:var(--ink);margin-top:20px}
+.access-brand>div strong,summary{color:var(--teal)}
+.access-brand>div p{margin:6px 0 0;font-size:14px}
+.production-workspace .access-brand,#production-card>.brand{display:none}
+#production-card:not(.production-admin){min-width:0;width:100%;max-width:850px;padding:clamp(32px,5vw,72px);box-shadow:none;background:transparent;border:0}
+#production-card:not(.production-admin) :is(form,#accept-invitation,#limited-account,#enroll,#done):not([hidden]){background:white;border:1px solid var(--line);border-radius:12px;padding:clamp(18px,2vw,30px)}
+#production-card #status{background:transparent;padding:0;color:var(--muted);font-size:14px;line-height:1.5}
+#production-card #setup-description{color:var(--muted);margin-bottom:6px}
+#login h2{font-size:18px;margin-bottom:16px}
+#login p,#login summary,#account-footer{font-size:14px}
+#login p{color:var(--muted)}
+#login summary{font-weight:600;cursor:pointer;padding-block:5px}
+#account-footer{margin-top:20px}
+#production-shell :is(input,select,textarea,button){max-width:100%;min-width:0}
+#production-shell :is(input:not([type=checkbox]),select,textarea){border:1px solid #afc8c5;border-radius:8px;font:inherit;background:white;color:var(--ink);width:100%;padding:10px 12px;min-height:44px}
+#production-shell input[type=checkbox]{min-height:20px;width:20px;vertical-align:middle}
+#production-shell textarea{min-height:116px;resize:vertical}
+#production-shell label{font-size:14px;font-weight:550}
+#production-shell button{min-height:44px;white-space:normal}
+#production-shell .primary:hover{background:#065d56}
+#production-shell .secondary:hover{background:#edf8f6}
+#production-shell :focus-visible{outline:3px solid #339d93;outline-offset:2px}
+.production-workspace .production-admin{padding-inline:clamp(18px,2.09vw,36px)}
+.production-workspace .metrics strong{color:var(--ink)}
+.production-workspace .metrics article,.production-workspace .panel{min-width:0;box-shadow:none}
+.production-workspace .production-sidebar{min-height:0;height:100dvh}
+.production-sidebar .nav{text-align:left;border-radius:8px;line-height:1.35}
+.production-sidebar .nav.active{font-weight:650}
+.production-workspace th{background:var(--bg);color:var(--muted)}
+.production-workspace .table-wrap{max-width:100%;overscroll-behavior-inline:contain}
+#clinical-workspace form{max-width:680px;padding-bottom:22px;margin-bottom:20px;border-bottom:1px solid var(--line)}
+#clinical-workspace form button{margin-top:16px}
+#clinical-workspace td button{margin:3px}
+#clinical-workspace .panel{margin-block:16px}
+.patient-shortcuts{display:flex;flex-wrap:wrap;gap:10px;margin-block:16px}
+#clinical-workspace h2{scroll-margin-top:16px}
+@media(max-width:960px){
+ .production-workspace .metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+ .production-workspace .production-topbar{height:auto;min-height:64px;flex-wrap:wrap}
+}
+@media(max-width:760px){
+ #production-shell:not(.production-workspace){display:block}
+ .access-brand{padding:20px}
+ .access-brand>strong{font-size:20px}
+ .access-brand h2{font-size:25px;margin:12px 0 0}
+ .access-brand>p,.access-brand>div{display:none}
+ #production-card:not(.production-admin){padding:22px 16px}
+ #production-shell h1{font-size:25px;margin-bottom:8px}
+ #production-shell :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+ .production-workspace .production-sidebar{height:auto;overflow:visible;gap:10px}
+ .production-workspace .production-admin{padding:0 14px 28px}
+ .production-sidebar .production-tenant small,.production-sidebar .brand small{display:none}
+ .production-workspace .production-sidebar .brand{margin:0}
+ .production-sidebar .production-tenant{display:flex;justify-content:space-between;align-items:center;gap:8px}
+ .production-sidebar nav.mobile-open{max-height:55dvh;overflow-y:auto}
+ .production-sidebar nav.mobile-open button{flex-shrink:0}
+ .production-workspace .topbar-account{flex:0 1 auto}
+ .production-workspace .topbar-account .pill{display:none}
+ .production-workspace .production-topbar{gap:8px;padding:10px 0}
+ #workspace-breadcrumb{flex:1;font-size:13px}
+ .production-workspace .panel{padding:16px}
+ .patient-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .patient-shortcuts button{padding:10px;font-size:14px}
+ .production-workspace table.care-records,.care-records tbody,.care-records tr{display:block;width:100%;min-width:0}
+ .care-records thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ .care-records tr{border:1px solid var(--line);border-radius:10px;padding:6px 12px;margin-bottom:12px}
+ .care-records tr td{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px;white-space:normal;padding:10px 0;overflow-wrap:anywhere}
+ .care-records td::before{content:attr(data-label);font-size:13px;color:var(--muted);font-weight:600}
+ .care-records td:last-child{border:0}
+ .care-records td>*{min-width:0}
+ .production-workspace .clinical-checks li{flex-wrap:wrap}
+}
+@media(max-width:760px){
+ #production-nav.mobile-open{flex-flow:column nowrap}
+ #production-nav .nav{width:100%;text-align:left}
+ #production-shell .production-sidebar .brand strong{font-size:17px}
+ #production-shell .clinical-context{grid-template-columns:minmax(0,1fr)}
+ #production-shell .topbar-account button{padding-inline:8px}
+ .production-workspace .super-columns,.production-workspace .patient-app-layout{grid-template-columns:minmax(0,1fr)}
+}
+
+.care-home{margin-top:16px}.next-visit{background:var(--teal);color:white;border-radius:16px;padding:24px;margin-bottom:18px}
+.next-visit h2{font-size:23px;margin:12px 0}.next-visit p{color:#ddf2ed;margin:0}
+.care-home .patient-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.care-home .patient-shortcuts button{text-align:left;min-height:62px;border-color:var(--line);border-radius:12px}
+.care-tabs{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:5px 4px calc(5px + env(safe-area-inset-bottom));background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 -4px 14px #0f2a2e0a}
+#production-shell .care-tabs button{font-size:14px;border:0;padding:4px;min-height:48px}
+.care-tabs button[aria-current]{background:#ddf2ed}
+@media(max-width:760px){.care-home .patient-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.next-visit{padding:18px}#production-shell .care-tabs button{font-size:13px}.care-tabs{margin-inline:-4px}}

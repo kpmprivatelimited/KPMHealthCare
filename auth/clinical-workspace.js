@@ -348,7 +348,7 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload){
  const money=v=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(v)/100);
  const btn=(label,fn,confirmText)=>{const b=el('button',label,'secondary');b.type='button';b.onclick=async()=>{if(!isCurrent()||(confirmText&&!window.confirm(confirmText)))return;b.disabled=true;try{await fn();if(isCurrent())reload();}catch{if(isCurrent())status.textContent='Action failed. Check the record, permissions and connection.';}finally{b.disabled=false;}};return b;};
  function panel(title,desc){const p=el('section',undefined,'panel');p.append(el('h2',title));if(desc)p.append(el('p',desc,'muted'));root.append(p);return p;}
- function table(p,headers,rows){if(!rows.length){p.append(el('p','No authorized records found.','muted'));return;}const wrap=el('div',undefined,'table-wrap'),t=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const x of headers){const th=el('th',x);th.scope='col';tr.append(th);}head.append(tr);for(const row of rows){const r=el('tr');for(const value of row){const td=el('td');if(value instanceof Node)td.append(value);else td.textContent=value??'—';r.append(td);}body.append(r);}t.append(head,body);wrap.append(t);p.append(wrap);}
+ function table(p,headers,rows){if(!rows.length){p.append(el('p','No authorized records found.','muted'));return;}const wrap=el('div',undefined,'table-wrap'),t=el('table',undefined,'care-records'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const x of headers){const th=el('th',x);th.scope='col';tr.append(th);}head.append(tr);for(const row of rows){const r=el('tr');for(const value of row){const td=el('td');td.dataset.label=headers[r.children.length];if(value instanceof Node)td.append(value);else td.textContent=value??'—';r.append(td);}body.append(r);}t.append(head,body);wrap.append(t);p.append(wrap);}
  let fi=0;
  function form(p,title,fields,label,fn,confirmText){const f=el('form');f.append(el('h3',title));const controls={};for(const [key,name,type,choices,optional] of fields){let e=el(type==='select'?'select':type==='textarea'?'textarea':'input');if(!['select','textarea'].includes(type))e.type=type;e.id='clinical-input-'+(++fi);e.required=!optional;if(type==='text'||type==='textarea')e.maxLength=type==='text'?150:5000;if(type==='file')e.accept='application/pdf,.pdf';if(type==='number'){e.min='1';e.max='1000000';e.step='1';}if(type==='amount'){e.type='number';e.min='0.01';e.max='1000000';e.step='0.01';}if(type==='select'){const o=el('option','Choose…');o.value='';e.append(o);for(const [value,name] of choices){const o=el('option',name);o.value=value;e.append(o);}}const l=el('label',name);l.htmlFor=e.id;f.append(l,e);controls[key]=e;}const b=el('button',label,'primary');b.type='submit';f.append(b);f.onsubmit=async event=>{event.preventDefault();if(!isCurrent()||(confirmText&&!window.confirm(confirmText)))return;b.disabled=true;try{const v=Object.fromEntries(Object.entries(controls).map(([k,e])=>[k,e.type==='file'?e.files[0]:e.value.trim()]));await fn(v);if(isCurrent())reload();}catch{if(isCurrent())status.textContent='Action failed. Check the details and permissions; no success was confirmed.';}finally{b.disabled=false;}};p.append(f);}
  try{
@@ -371,12 +371,41 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload){
  const own=async(t,extra)=>{let q=c.from(t).select('*').eq('hospital_id',h).in('patient_id',ids).limit(250);if(extra)q=extra(q);return check(await q);};
  const [visits,followups,medicines,reports,invoices,notices]=await Promise.all([own('appointments'),own('followups'),own('prescriptions',q=>q.eq('released',true)),own('reports',q=>q.eq('released',true)),own('invoices',q=>q.eq('status','issued')),own('notifications',q=>q.eq('recipient_id',uid))]);if(!isCurrent())return;
  const invIds=invoices.map(x=>x.id),children=async t=>invIds.length?check(await c.from(t).select('*').eq('hospital_id',h).in('invoice_id',invIds).limit(250)):[];const [lines,pay]=await Promise.all([children('invoice_items'),children('payments')]);if(!isCurrent())return;
- const p=panel('Your healthcare','Your hospital-linked records. Use a private device and sign out when finished.');
+ const p=panel('My appointments','Visit dates and times are shown in India Standard Time.');
  table(p,['Appointment (IST)','Status'],visits.map(x=>[date(x.scheduled_at),x.status]));table(panel('Follow-ups'),['Due','Instructions','Status'],followups.map(x=>[date(x.due_at),x.instructions,x.completed?'Completed':'Open']));
  table(panel('Medicines'),['Medicine','Prescribed instructions','Start','End'],medicines.map(x=>[x.medicine,x.instructions,x.starts_on,x.ends_on]));
  table(panel('My medical reports'),['Report','Date','Download'],reports.map(x=>[x.title,date(x.created_at),btn('Download PDF',async()=>{const blob=check(await c.storage.from('kpm-medical-reports').download(x.object_path));if(!isCurrent())return;const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='medical-report.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);})]));
  const partial=[invoices,lines,pay].some(x=>x.length>=250);table(panel('Bills & payments'),['Invoice','Total','Paid'],invoices.map(x=>[x.invoice_no,partial?'—':money(lines.filter(y=>y.invoice_id===x.id).reduce((a,y)=>a+y.quantity*Number(y.unit_amount_minor),0)),partial?'—':money(pay.filter(y=>y.invoice_id===x.id&&y.status==='confirmed').reduce((a,y)=>a+Number(y.amount_minor),0))]));
  table(panel('Notifications and reminders'),['Reminder','Due'],[...visits.filter(x=>x.status==='scheduled').map(x=>['Appointment',date(x.scheduled_at)]),...followups.filter(x=>!x.completed).map(x=>['Follow-up',date(x.due_at)]),...medicines.map(x=>['Medicine plan · '+x.medicine,x.starts_on]),...notices.map(x=>[x.kind,date(x.due_at)])]);
+ const sections=[...root.querySelectorAll('section.panel')];
+ const home=el('div',undefined,'care-home');
+ const visit=el('section',undefined,'next-visit');
+ const upcoming=visits.filter(x=>x.status==='scheduled'&&Date.parse(x.scheduled_at)>Date.now()).sort((a,b)=>Date.parse(a.scheduled_at)-Date.parse(b.scheduled_at));
+ visit.append(el('strong','Next visit'),el('h2',upcoming.length?date(upcoming[0].scheduled_at)+' IST':'No upcoming visit shown'),el('p',visits.length>=250?'Only the first 250 loaded visits are included.':'Check appointments for your visit history.'));
+ const shortcuts=el('nav',undefined,'patient-shortcuts');shortcuts.setAttribute('aria-label','My care');
+ const bottom=el('nav',undefined,'care-tabs');bottom.setAttribute('aria-label','Patient navigation');
+ function choose(i){
+   if(!isCurrent())return;
+   home.hidden=i!==-1;
+   sections.forEach((s,j)=>s.hidden=j!==i);
+   [...bottom.children].forEach((b,j)=>{if([-1,0,3][j]===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+   const heading=(i===-1?home:sections[i]).querySelector('h2');
+   if(heading){heading.tabIndex=-1;heading.focus();heading.scrollIntoView({block:'start'});}
+ }
+ function jump(parent,label,i){
+   const b=el('button',label,'secondary');b.type='button';
+   b.addEventListener('click',()=>{if(i===-2)document.getElementById('nav-security').click();else choose(i);});
+   parent.append(b);
+ }
+ const labels=['Appointments','Follow-ups','Medicines','Medical records','Bills & payments','Notifications'];
+ sections.forEach((section,i)=>{section.hidden=true;jump(shortcuts,labels[i],i);});
+ ['Home','Visits','Records','Profile'].forEach((name,i)=>jump(bottom,name,[-1,0,3,-2][i]));
+ bottom.children[0].setAttribute('aria-current','page');
+ home.append(visit,el('h2','Your healthcare'),shortcuts);
+ const reminders=el('section',undefined,'panel');
+ reminders.append(el('h2','Reminders'),el('p',followups.filter(x=>!x.completed).length+' open follow-ups in your loaded records.'));
+ jump(reminders,'View notifications',5);home.append(reminders);
+ root.prepend(home);root.append(bottom);
  root.prepend(btn('Refresh records',async()=>{}));status.textContent='Your linked records loaded. Up to 250 per table.';return;
  }
  const needs={
