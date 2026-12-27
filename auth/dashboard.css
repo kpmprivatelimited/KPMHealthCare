@@ -132,3 +132,35 @@ body{font-family:Inter,system-ui,sans-serif}
 #production-shell .care-tabs button{font-size:14px;border:0;padding:4px;min-height:48px}
 .care-tabs button[aria-current]{background:#ddf2ed}
 @media(max-width:760px){.care-home .patient-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.next-visit{padding:18px}#production-shell .care-tabs button{font-size:13px}.care-tabs{margin-inline:-4px}}
+
+/* Super Admin account controls */
+#manage-list .account-actions{display:flex;flex-wrap:wrap;gap:7px}
+#admin-account{width:min(620px,96vw);max-width:96vw;max-height:92dvh;margin:auto;border:1px solid var(--line);border-radius:18px;padding:0 24px 22px;color:var(--ink);box-shadow:0 18px 60px #062b3033;overflow-wrap:anywhere;overscroll-behavior:contain}
+#admin-account::backdrop{background:#06252db0}
+#admin-account .ac-head,#admin-account .ac-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#admin-account .ac-head{padding:20px 0 10px}
+#admin-account h2{margin:5px 0;font-size:19px}
+#admin-account .ac-close{background:var(--bg);border:0;border-radius:50%;flex:0 0 38px;height:38px;font-size:23px;color:var(--dark)}
+#admin-account nav{display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:18px}
+#admin-account nav button{background:white;border:none;border-bottom:3px solid transparent;padding:10px 0;color:var(--muted);font-weight:600}
+#admin-account nav button[aria-pressed=true]{border-color:var(--teal);color:var(--teal)}
+#admin-account .ac-group{border-radius:12px;border:1px solid var(--line)}
+#admin-account .ac-row{padding:14px}
+#admin-account .ac-row+.ac-row{border-top:1px solid var(--line)}
+#admin-account .ac-row span,#admin-account p{display:block;font-size:14px;line-height:1.5;color:var(--muted);margin:4px 0 0}
+#admin-account .ac-row button,#admin-account a{flex-shrink:0;font-size:14px;font-weight:650}
+#admin-account .ac-row button{min-height:38px;padding:8px 12px}
+#admin-account .ac-row button:hover:enabled{background:var(--bg)}
+#admin-account h3{margin:20px 0 0;font-size:17px}
+#admin-account .ac-danger{border-color:#ebc5be;margin-top:12px}
+#admin-account .ac-danger button,#ac-summary h3{color:#9a3026;border-color:#ebc5be}
+#admin-account .ac-danger button:hover{background:#fff1ec}
+#admin-account .ac-danger [data-task=delete]{background:#ad3429;color:white}
+#admin-account .ac-message:not(:empty),#admin-account pre,#ac-task .ac-row{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:12px;color:var(--dark);margin:12px 0}
+#admin-account .ac-note,#admin-account #ac-users{display:block;margin-top:18px}
+@media(max-width:560px){
+  #admin-account{padding:0 16px 18px}
+  #admin-account .ac-row{align-items:stretch;flex-direction:column;gap:9px;padding:12px}
+  #admin-account nav{gap:16px}
+  #admin-account .ac-row button{min-height:42px}
+}

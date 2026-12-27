@@ -1,3 +1,4 @@
+import {openAccountControls,closeAccountControls} from './admin-accounts.js?v=accounts1';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 
 const $=id=>document.getElementById(id);
@@ -82,6 +83,7 @@ function show(id){
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';
 }
 function clearAccess(){
+  closeAccountControls();
   sessionMfa=false;sessionClinicalVerified=false;verifiedClinicalItems=[];clinical?.reset();$('limited-identity').textContent='';$('security-status').textContent='';clearEmployeeSecret();$('staff-username').value='';$('employee-new-password').value='';$('employee-confirm-password').value='';
   for(const id of ['own-count','own-approved','own-active'])$(id).textContent='—';
   accessVersion++;
@@ -206,6 +208,7 @@ function displayHospitalControl(h, state, serverActive, version, seq){
   };
 }
 async function reviewOnboarding(action='status',user_id){
+  closeAccountControls();
   const hospital_id=$('manage-hospital').value;if(!hospital_id)return;
   const v=accessVersion,seq=++manageVersion;
   $('manage-result').hidden=true;$('manage-list').replaceChildren();$('manage-status').textContent=action==='status'?'Checking administrator onboarding…':'Recording onboarding decision…';
@@ -229,7 +232,23 @@ async function reviewOnboarding(action='status',user_id){
       const clinicalBtn=document.createElement('button');clinicalBtn.type='button';clinicalBtn.className='secondary';clinicalBtn.textContent=m.membership_active?'Clinical membership active':'Activate clinical membership';clinicalBtn.disabled=!!m.membership_active||!data.hospital_active||!m.approved||!m.verified||control?.released!==true||control?.permitted!==true;
       const reason=document.createElement('p');reason.className='muted';reason.textContent=m.membership_active?'':!data.hospital_active?(control?.released?'Enable this hospital before activating membership.':'Hospital release pending.'):!m.approved||!m.verified?'Complete administrator onboarding first.':!control?.released?'Clinical release approval required.':!control.permitted?'Sign in again with your Super Admin account.':'Ready for activation.';
       clinicalBtn.addEventListener('click',async()=>{if(!window.confirm('Activate clinical membership for this verified administrator? This does not release an inactive hospital.'))return;clinicalBtn.disabled=true;try{const {error}=await client.rpc('kpm_activate_clinical_admin',{h:hospital_id,target:m.user_id});if(v!==accessVersion||seq!==manageVersion)return;if(error){$('manage-status').textContent='Clinical activation blocked. Check release approval, account setup and your session.';clinicalBtn.disabled=false;return;}await reviewOnboarding();$('manage-status').textContent='Clinical administrator membership activated.';}catch{if(v===accessVersion&&seq===manageVersion){$('manage-status').textContent='Clinical activation unavailable.';clinicalBtn.disabled=false;}}});
-      td.append(button,clinicalBtn,reason);tr.append(td);$('manage-list').append(tr);
+      const account=document.createElement('button'),actions=document.createElement('div');
+      actions.className='account-actions';
+      account.type='button';account.className='secondary';account.textContent='Account controls';
+      account.setAttribute('aria-haspopup','dialog');
+      account.addEventListener('click',()=>{
+        const current=()=>workspaceMode==='super'&&v===accessVersion&&seq===manageVersion&&$('manage-hospital').value===hospital_id&&!!idleRemaining();
+        if(!current())return;
+        openAccountControls({
+          member:m,hospital:$('manage-hospital').selectedOptions[0].textContent,current,auth:client.auth,
+          review:async()=>{
+            const check=await onboardingRequest({action:'status',hospital_id});
+            return check.response.ok?check.data.administrators:null;
+          }
+        });
+      });
+      actions.append(account,button,clinicalBtn);
+      td.append(actions,reason);tr.append(td);$('manage-list').append(tr);
     }
     if(!data.administrators.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='No hospital administrator invited yet.';tr.append(td);$('manage-list').append(tr);}
     $('clinical-state').textContent=data.hospital_active?'Active':'Inactive / production hold';
@@ -408,10 +427,15 @@ async function advance(){
   const {data,error}=await client.auth.mfa.getAuthenticatorAssuranceLevel();
   if(error)throw error;
   $('signout').hidden=false;
-  if(data.currentLevel==='aal2'&&data.nextLevel==='aal2'){await loadAccess();return;}
+  const verified=data.currentLevel==='aal2'&&data.nextLevel==='aal2';
+  if(passwordSetupPending()&&(verified||data.nextLevel==='aal1')){
+    show('password-setup');status('Set your account password.');return;
+  }
+  if(verified){await loadAccess();return;}
   const {data:f,error:e}=await client.auth.mfa.listFactors();if(e)throw e;
   const active=f.totp.find(x=>x.status==='verified');
   if(active){factorId=active.id;show('verify');status('Enter the code from your enrolled authenticator.');}
+  else if(passwordSetupPending()){throw Error('Verification required');}
   else{factorId=null;await showLimitedAccount();}
 }
 async function run(button,action){button.disabled=true;try{await action();}catch{status('Unable to complete this step. Check the details and try again.');}finally{button.disabled=false;}}
@@ -421,4 +445,4 @@ $('employee-password-change').addEventListener('submit',e=>{e.preventDefault();r
 $('start-enrollment').addEventListener('click',e=>run(e.currentTarget,async()=>{const {data,error}=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'KPM Health Care'});if(error)throw error;factorId=data.id;show('verify');if(data.totp.qr_code.startsWith('data:image/svg+xml'))$('qr-image').src=data.totp.qr_code;$('setup-key').textContent=data.totp.secret;$('qr').hidden=false;status('Scan the QR code and verify the six-digit code.');}));
 $('verify').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{if(!factorId)throw Error();const code=$('factor').value;$('factor').value='';const {error}=await client.auth.mfa.challengeAndVerify({factorId,code});if(error)throw error;await advance();});});
 $('signout').addEventListener('click',e=>run(e.currentTarget,async()=>{stopIdle(true);resetLocal('Signing out…');show('none');const {error}=await client.auth.signOut({scope:'local'});if(error){status('Sign-out could not be confirmed. Close this tab.');return;}resetLocal('Signed out.');}));
-(async()=>{try{if(inviteToken){show('accept-invitation');status('Invitation received. Accept it to set up your account.');return;}const {data,error}=await client.auth.getSession();if(error)throw error; if(location.hash||location.search)history.replaceState(null,'',location.pathname);if(data.session){const freshLink=invite&&!!fragment.get('access_token')&&fragment.get('access_token')===data.session.access_token;if(!startIdle(data.session,freshLink))return;$('signout').hidden=false;if(freshLink)markPasswordSetup(true);if(passwordSetupPending()){show('password-setup');status('Set your account password.');}else await advance();}else{show('login');status(loginTitle?'':'Use the account your hospital or KPM administrator invited.');}}catch{clearSecret();show('login');status('Unable to validate the setup link. Use your invited account or contact your administrator.');}})();
+(async()=>{try{if(inviteToken){show('accept-invitation');status('Invitation received. Accept it to set up your account.');return;}const {data,error}=await client.auth.getSession();if(error)throw error; if(location.hash||location.search)history.replaceState(null,'',location.pathname);if(data.session){const freshLink=(invite||type==='magiclink')&&!!fragment.get('access_token')&&fragment.get('access_token')===data.session.access_token;if(!startIdle(data.session,freshLink))return;$('signout').hidden=false;if(freshLink&&invite)markPasswordSetup(true);await advance();}else{show('login');status(loginTitle?'':'Use the account your hospital or KPM administrator invited.');}}catch{clearSecret();show('login');status('Unable to validate the setup link. Use your invited account or contact your administrator.');}})();
