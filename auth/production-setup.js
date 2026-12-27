@@ -1,13 +1,13 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub} from './patient-hub.js?v=patient-hub1';
-import {revenueDashboard} from './clinic-operations.js?v=clinic-ops1';
+import {revenueDashboard} from './clinic-operations.js?v=admin-pharmacy1';
 
 const $=id=>document.getElementById(id);
 const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=clinic-ops1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=admin-pharmacy1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),()=>{},()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
@@ -516,6 +516,21 @@ async function refreshDashboardClinicalStatus(){
  else{title.textContent='Clinical operations unavailable';description.textContent='The current session, hospital release or clinical membership could not be verified. Refresh after activation; do not enter real patient information until access is confirmed.';}
 }
 
+let readinessSeq=0;
+async function refreshReadiness(){
+ const seq=++readinessSeq,version=accessVersion,mode=workspaceMode,out=$('release-access-status');
+ out.textContent='Checking current hospital access…';
+ if(mode==='super'){
+  const active=superRows.filter(h=>h.active),pending=superRows.filter(h=>!h.active);
+  out.textContent='Platform modules are deployed. Active hospitals: '+(active.map(h=>h.name).join(', ')||'None')+'. Inactive or onboarding: '+(pending.map(h=>h.name).join(', ')||'None')+'. Review hospital-specific clinical approvals below.';
+  return;
+ }
+ const eligible=[...new Map(verifiedClinicalItems.filter(h=>h.hospital_active&&h.membership_active).map(h=>[h.id,h])).values()];
+ const results=await Promise.all(eligible.map(async h=>{try{const {data,error}=await client.rpc('kpm_clinical_ready',{h:h.id});return {name:h.name,ready:sessionClinicalVerified&&!error&&data===true};}catch{return {name:h.name,ready:false};}}));
+ if(seq!==readinessSeq||version!==accessVersion||workspaceMode!==mode||$('release-panel').hidden)return;
+ const active=results.filter(h=>h.ready);
+ out.textContent=active.length?'Clinical operations enabled for '+active.map(h=>h.name).join(', ')+'. Available modules follow your assigned role; other hospital memberships may still be pending.':'Clinical access is not verified for your current membership. Modules are deployed, but the hospital release and session must be active before use.';
+}
 function configureNavigation(){
   clinical.configure(workspaceMode,verifiedClinicalItems);
   const patientMode=workspaceMode==='patient';$('nav-patient-connect').hidden=!patientMode;$('nav-overview').hidden=patientMode;$('nav-readiness').hidden=patientMode;if(patientMode)$('clinical-nav').hidden=true;
@@ -546,7 +561,7 @@ function setWorkspaceTab(tab){
   const showBrand=tab==='security'&&workspaceMode==='hospital';$('hospital-branding-panel').hidden=!showBrand;if(showBrand)void prepareBranding();else brandVersion++;
   const showRelease=(tab==='security'&&['hospital','super'].includes(workspaceMode))||(tab==='readiness'&&workspaceMode==='super');
   $('release-documents-panel').hidden=!showRelease;if(showRelease)void prepareReleaseDocuments();else{releaseSeq++;$('release-documents-list').replaceChildren();dismissReleaseFeedback();}
-  $('release-panel').hidden=tab!=='readiness';$('account-security-panel').hidden=tab!=='security';$('dashboard-security-shortcut').hidden=tab!=='overview';
+  $('release-panel').hidden=tab!=='readiness';if(tab==='readiness')void refreshReadiness();else readinessSeq++;$('account-security-panel').hidden=tab!=='security';$('dashboard-security-shortcut').hidden=tab!=='overview';
   const titles={'patient-connect':'My hospitals & appointments',overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status',security:'Account security'};
   const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | '+workspaceBrandName;$('workspace-breadcrumb').textContent=title;
   if(clinical.allowed().includes(tab))clinical.show(tab);
