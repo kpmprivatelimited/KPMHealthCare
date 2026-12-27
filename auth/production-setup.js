@@ -68,6 +68,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&idleKey)s
 window.addEventListener('focus',()=>{if(idleKey)scheduleIdle();});
 function passwordSetupPending(){try{return !!idleKey&&localStorage.getItem(idleKey+':password-setup')==='1';}catch{return false;}}
 function markPasswordSetup(pending){if(!idleKey)return;if(pending)localStorage.setItem(idleKey+':password-setup','1');else localStorage.removeItem(idleKey+':password-setup');}
+let releaseSeq=0;
 let workspaceMode=null, canManageStaff=false, superRows=[],sessionMfa=false,sessionClinicalVerified=false;
 function show(id){
   for(const x of ['login','accept-invitation','password-setup','employee-password-change','limited-account','enroll','qr','verify','done','hospital-admin','admin'])$(x).hidden=x!==id;
@@ -75,13 +76,14 @@ function show(id){
   $('production-card').classList.toggle('production-admin',dashboard);
   $('production-shell').classList.toggle('production-workspace',dashboard);
   $('production-sidebar').hidden=!dashboard;$('production-topbar').hidden=!dashboard;
-  $('release-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;$('dashboard-security-shortcut').hidden=true;
+  $('release-panel').hidden=true;$('release-documents-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;$('dashboard-security-shortcut').hidden=true;
   if(!dashboard){document.title=loginTitle?loginTitle+' | KPM Health Care':'KPM Health Care | Sign in';clinical?.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
   $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':id==='login'?(loginTitle||'Welcome back'):'Secure your hospital account';
   $('setup-description').hidden=id==='admin'||id==='hospital-admin'||id==='limited-account';
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';
 }
 function clearAccess(){
+  releaseSeq++;$('release-documents-list').replaceChildren();$('release-documents-hospital').replaceChildren();$('release-documents-status').textContent='';
   closeAccountControls();
   sessionMfa=false;sessionClinicalVerified=false;verifiedClinicalItems=[];clinical?.reset();$('limited-identity').textContent='';$('security-status').textContent='';clearEmployeeSecret();$('staff-username').value='';$('employee-new-password').value='';$('employee-confirm-password').value='';
   for(const id of ['own-count','own-approved','own-active'])$(id).textContent='—';
@@ -481,6 +483,8 @@ function setWorkspaceTab(tab){
   $('platform-management').hidden=!(tab==='hospitals'&&workspaceMode==='super');
   $('platform-invite').hidden=!(tab==='invite'&&workspaceMode==='super');
   $('hospital-hold').hidden=tab!=='overview';$('platform-hold').hidden=tab!=='overview';
+  const showRelease=(tab==='security'&&['hospital','super'].includes(workspaceMode))||(tab==='readiness'&&workspaceMode==='super');
+  $('release-documents-panel').hidden=!showRelease;if(showRelease)void prepareReleaseDocuments();else{releaseSeq++;$('release-documents-list').replaceChildren();}
   $('release-panel').hidden=tab!=='readiness';$('account-security-panel').hidden=tab!=='security';$('dashboard-security-shortcut').hidden=tab!=='overview';
   const titles={overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status',security:'Account security'};
   const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | KPM Health Care';$('workspace-breadcrumb').textContent=title;
@@ -574,4 +578,130 @@ $('employee-password-change').addEventListener('submit',e=>{e.preventDefault();r
 $('start-enrollment').addEventListener('click',e=>run(e.currentTarget,async()=>{const {data,error}=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'KPM Health Care'});if(error)throw error;factorId=data.id;show('verify');if(data.totp.qr_code.startsWith('data:image/svg+xml'))$('qr-image').src=data.totp.qr_code;$('setup-key').textContent=data.totp.secret;$('qr').hidden=false;status('Scan the QR code and verify the six-digit code.');}));
 $('verify').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{if(!factorId)throw Error();const code=$('factor').value;$('factor').value='';const {error}=await client.auth.mfa.challengeAndVerify({factorId,code});if(error)throw error;await advance();});});
 $('signout').addEventListener('click',e=>run(e.currentTarget,async()=>{stopIdle(true);resetLocal('Signing out…');show('none');const {error}=await client.auth.signOut({scope:'local'});if(error){status('Sign-out could not be confirmed. Close this tab.');return;}resetLocal('Signed out.');}));
+
+const releaseBucket='kpm-release-documents';
+const releaseStatus=$('release-documents-status');
+const releaseList=$('release-documents-list');
+const releaseSelect=$('release-documents-hospital');
+function releaseNode(tag,value){const el=document.createElement(tag);if(value!==undefined)el.textContent=value;return el;}
+function releaseButton(label,fn,primary=false){const b=releaseNode('button',label);b.type='button';b.className=primary?'primary':'secondary';b.addEventListener('click',fn);return b;}
+function releaseField(parent,label,type,options={}){
+  const wrap=releaseNode('label',label),field=releaseNode(type==='textarea'?'textarea':'input');
+  if(type!=='textarea')field.type=type;for(const [key,val] of Object.entries(options))field[key]=val;
+  wrap.append(field);parent.append(wrap);return field;
+}
+async function releaseRPC(h,op,payload={}){
+  const {data,error}=await client.rpc('kpm_release_document_workflow',{h,op,payload});
+  if(error)throw Error(error.message||'Request failed');return data;
+}
+function clearReleaseOnChange(seq,h){return seq===releaseSeq&&h===releaseSelect.value&&!$('release-documents-panel').hidden;}
+async function prepareReleaseDocuments(){
+  const previous=releaseSelect.value;
+  const options=workspaceMode==='super'?superRows:verifiedClinicalItems.filter(h=>h.role==='hospital_admin'&&h.approved);
+  const unique=[...new Map(options.map(h=>[h.id,h])).values()];
+  releaseSelect.replaceChildren(...unique.map(h=>{const o=releaseNode('option',h.name);o.value=h.id;return o;}));
+  if(unique.some(h=>h.id===previous))releaseSelect.value=previous;
+  await refreshReleaseDocuments();
+}
+releaseSelect.addEventListener('change',refreshReleaseDocuments);
+async function refreshReleaseDocuments(){
+  const seq=++releaseSeq,h=releaseSelect.value;
+  releaseList.replaceChildren();
+  if(!h){releaseStatus.textContent='No approved hospital administrator onboarding is available.';return;}
+  if(!sessionClinicalVerified){releaseStatus.textContent='Sign in again using your verified account to access release documents.';return;}
+  releaseStatus.textContent='Loading secure release documents…';
+  try{const data=await releaseRPC(h,'list');if(!clearReleaseOnChange(seq,h))return;
+    if(!Array.isArray(data.documents)||data.documents.length!==5)throw Error('Incomplete document list');
+    renderReleaseDocuments(h,seq,data);
+  }catch(e){if(clearReleaseOnChange(seq,h))releaseStatus.textContent='Unable to load the secure document workflow. '+e.message;}
+}
+async function uploadReleaseFile(h,file){
+  const ext={'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg'}[file?.type];
+  if(!ext||file.size<1||file.size>5*1024*1024)throw Error('Each attachment must be PDF, PNG or JPG, up to 5 MB.');
+  const {data,error}=await client.auth.getUser();if(error||!data.user)throw Error('Session unavailable. Sign in again.');
+  const path=h+'/'+data.user.id+'/'+crypto.randomUUID()+'.'+ext;
+  const result=await client.storage.from(releaseBucket).upload(path,file,{contentType:file.type,upsert:false,cacheControl:'0'});
+  if(result.error)throw Error('Attachment upload failed. '+result.error.message);return path;
+}
+async function downloadReleaseFile(path,label,button){
+  if(workspaceMode!=='super'||!path)return;
+  button.disabled=true;
+  try{const {data,error}=await client.storage.from(releaseBucket).download(path);
+    if(error||!data)throw Error('Attachment access denied or unavailable');
+    const url=URL.createObjectURL(data),a=releaseNode('a');a.href=url;a.download=label+'.'+path.split('.').pop();document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }catch(e){releaseStatus.textContent=e.message;}finally{button.disabled=false;}
+}
+function renderReleaseDocuments(h,seq,data){
+  releaseList.replaceChildren();
+  const hospital=data.mode==='hospital',docs=data.documents;
+  const counts=docs.filter(d=>['submitted','approved'].includes(d.status)).length;
+  releaseStatus.textContent=data.hospital+' · '+docs.filter(d=>d.status==='approved').length+'/5 verified · '+counts+'/5 submitted'+(data.released?' · Clinical release recorded':'');
+  const notice=releaseNode('p',hospital?'Read each KPM document here, upload your signature and verification evidence, then submit all five together. Only Super Admin can access your attachments. Do not upload patient records, passwords or private signing keys.':'Check both uploaded attachments and the actual evidence independently before approving. An uploaded signature image is not cryptographic signature verification. Return incomplete documents with a reason.');
+  notice.className='notice';releaseList.append(notice);
+  for(const d of docs){
+    const card=releaseNode('article');card.className='panel';
+    const title=releaseNode('h3',d.title+' · v'+d.version);const state=releaseNode('p','Status: '+({pending:'Awaiting attachments',draft:'Saved; not submitted',submitted:'Submitted for verification',approved:'Verified',returned:'Returned for correction'}[d.status]||d.status));
+    card.append(title,state);
+    const details=releaseNode('details'),summary=releaseNode('summary','Read KPM document');details.append(summary);
+    for(const paragraph of (d.signed_body||d.body).split('\n'))details.append(releaseNode('p',paragraph));
+    card.append(details);
+    if(d.review_note){card.append(releaseNode('p','Reviewer note: '+d.review_note));}
+    if(d.signer&&d.signed_at){card.append(releaseNode('p','Signed by '+d.signer+(d.signer_email?' ('+d.signer_email+')':'')+' · '+new Date(d.signed_at).toLocaleString()));}
+    if(!data.released&&hospital&&['pending','returned','draft'].includes(d.status)){
+      const form=releaseNode('div');form.className='form-grid';
+      const signer=releaseField(form,'Authorized signer name','text',{maxLength:120,required:true});
+      const ref=releaseField(form,'Verification reference / date / reviewer (no patient data)','textarea',{maxLength:1000,required:true});
+      const signature=releaseField(form,'Signature attachment (PDF, PNG or JPG)','file',{accept:'.pdf,.png,.jpg,.jpeg',required:true});
+      const evidence=releaseField(form,'Verification evidence (PDF, PNG or JPG)','file',{accept:'.pdf,.png,.jpg,.jpeg',required:true});
+      const consentLabel=releaseNode('label'),consent=releaseNode('input');consent.type='checkbox';consent.className='release-consent';
+      consentLabel.append(consent,document.createTextNode(' I have reviewed this version, am authorized to sign for the hospital and confirm the evidence is accurate.'));form.append(consentLabel);
+      const save=releaseButton(d.status==='draft'?'Replace signed draft':'Save signed document',async()=>{
+        if(!consent.checked||signer.value.trim().length<3||ref.value.trim().length<10||!signature.files?.[0]||!evidence.files?.[0]){releaseStatus.textContent='Review the document, enter signer and evidence reference, attach both files, and confirm consent.';return;}
+        if(!window.confirm('Save the signed '+d.title+' document for '+data.hospital+'?'))return;
+        save.disabled=true;releaseStatus.textContent='Uploading private attachments…';
+        try{
+          const signature_path=await uploadReleaseFile(h,signature.files[0]);const evidence_path=await uploadReleaseFile(h,evidence.files[0]);
+          if(!clearReleaseOnChange(seq,h))return;
+          await releaseRPC(h,'save',{key:d.key,version:d.version,signer:signer.value,reference:ref.value,signature_path,evidence_path,consent:true});
+          if(clearReleaseOnChange(seq,h))await refreshReleaseDocuments();
+        }catch(e){if(clearReleaseOnChange(seq,h)){releaseStatus.textContent='Could not save: '+e.message;save.disabled=false;}}
+      },true);
+      form.append(save);card.append(form);
+    }
+    if(!hospital&&d.signature_path&&d.evidence_path){
+      card.append(releaseNode('p','Evidence reference: '+d.evidence_reference));
+      const sig=releaseButton('Download signature',()=>downloadReleaseFile(d.signature_path,d.key+'-signature',sig));
+      const ev=releaseButton('Download verification evidence',()=>downloadReleaseFile(d.evidence_path,d.key+'-verification',ev));card.append(sig,ev);
+      if(!data.released&&d.status==='submitted'){
+        const note=releaseField(card,'Independent verification result / correction reason','textarea',{maxLength:1000,required:true});
+        const review=async(op)=>{if(note.value.trim().length<10){releaseStatus.textContent='Enter the actual verification result or reason for correction.';return;}
+          if(!window.confirm((op==='approve'?'Confirm you independently verified the signed document and evidence for ':'Return this document for correction: ')+d.title+'?'))return;
+          approve.disabled=true;sendBack.disabled=true;
+          try{await releaseRPC(h,op,{id:d.id,note:note.value});if(clearReleaseOnChange(seq,h))await refreshReleaseDocuments();}
+          catch(e){if(clearReleaseOnChange(seq,h)){releaseStatus.textContent='Review not saved: '+e.message;approve.disabled=false;sendBack.disabled=false;}}};
+        const approve=releaseButton('Verify and approve',()=>review('approve'),true),sendBack=releaseButton('Return for correction',()=>review('return'));
+        card.append(approve,sendBack);
+      }
+    }
+    releaseList.append(card);
+  }
+  if(!data.released&&hospital){
+    const send=releaseButton('Submit all five documents to Super Admin',async()=>{
+      if(!window.confirm('Submit the complete clinical release package for '+data.hospital+'? Your attachments will be locked for review.'))return;
+      send.disabled=true;
+      try{await releaseRPC(h,'submit');if(clearReleaseOnChange(seq,h))await refreshReleaseDocuments();}
+      catch(e){if(clearReleaseOnChange(seq,h)){releaseStatus.textContent=e.message;send.disabled=false;}}
+    },true);
+    send.disabled=!(docs.every(d=>['draft','submitted','approved'].includes(d.status))&&docs.some(d=>d.status==='draft'));releaseList.append(send);
+  }else if(!data.released&&!hospital){
+    const finalize=releaseButton('Approve release and activate hospital',async()=>{
+      if(!window.confirm('Confirm all five independent reviews are complete and verified. This will enable clinical operations for '+data.hospital+' and activate its eligible signing administrators. Continue?'))return;
+      finalize.disabled=true;
+      try{await releaseRPC(h,'finalize',{confirm:true});if(clearReleaseOnChange(seq,h)){await refreshReleaseDocuments();releaseStatus.textContent='Clinical release approved and hospital and eligible signing administrators activated.';}}
+      catch(e){if(clearReleaseOnChange(seq,h)){releaseStatus.textContent='Release was not activated: '+e.message;finalize.disabled=false;}}
+    },true);
+    finalize.disabled=!docs.every(d=>d.status==='approved');releaseList.append(finalize);
+  }
+}
+
 (async()=>{try{if(inviteToken){show('accept-invitation');status('Invitation received. Accept it to set up your account.');return;}const {data,error}=await client.auth.getSession();if(error)throw error; if(location.hash||location.search)history.replaceState(null,'',location.pathname);if(data.session){const freshLink=(invite||type==='magiclink')&&!!fragment.get('access_token')&&fragment.get('access_token')===data.session.access_token;if(!startIdle(data.session,freshLink))return;$('signout').hidden=false;if(freshLink&&invite)markPasswordSetup(true);await advance();}else{show('login');status(loginTitle?'':'Use the account your hospital or KPM administrator invited.');}}catch{clearSecret();show('login');status('Unable to validate the setup link. Use your invited account or contact your administrator.');}})();

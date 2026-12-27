@@ -164,3 +164,12 @@ body{font-family:Inter,system-ui,sans-serif}
   #admin-account nav{gap:16px}
   #admin-account .ac-row button{min-height:42px}
 }
+#release-documents-list {display:grid;gap:1rem;}
+#release-documents-list article {padding:1rem;border:1px solid #cbdedc;border-radius:12px;box-shadow:none;}
+#release-documents-list details {margin:0.75rem 0;}
+#release-documents-list details p {white-space:pre-wrap;line-height:1.55;}
+#release-documents-list label {display:block;margin:.7rem 0;}
+#release-documents-list label textarea,#release-documents-list label input:not([type=checkbox]) {display:block;width:100%;margin-top:.25rem;}
+#release-documents-list textarea {min-height:5rem;}
+#release-documents-list input[type=checkbox] {width:auto;margin-right:.35rem;}
+#release-documents-list button {margin:.35rem .35rem .35rem 0;}
