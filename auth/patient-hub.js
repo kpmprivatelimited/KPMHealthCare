@@ -80,14 +80,14 @@ export async function renderPatientQueue(root,h,api,{isCurrent,confirm,reload,co
   if(!data.bookings?.length)panel.append(el('p','No pending appointment requests.','muted'));
   for(const b of data.bookings||[]){const card=el('article',undefined,'patient-booking-row');card.append(el('strong',b.name||'Patient request'),el('p','Preferred: '+displayTime(b.preferred_at)));
    if(!b.patient_id)card.append(el('p','Patient identity must be linked before scheduling. Register or match their patient record first.','muted'));
-   const doctor=field(card,'Assigned doctor','select');options(doctor,(data.doctors||[]).map(d=>[d.id,d.name]),'Choose doctor');
+   const available=Array.isArray(b.eligible_doctors)?b.eligible_doctors:[];const doctor=field(card,'Assigned doctor','select');options(doctor,available.map(d=>[d.id,d.name]),'Choose verified assigned doctor');if(!available.length&&b.patient_id)card.append(el('p','No eligible doctor assigned to this patient. Hospital Admin must use Patients → Assign Staff, then refresh this request.','notice'));
    const time=field(card,'Confirmed visit date and time (IST)','datetime-local',{min:istInput(),value:new Date(new Date(b.preferred_at).getTime()+5.5*3600000).toISOString().slice(0,16)});
    const note=field(card,'Scheduling note (patient-visible)','textarea',{maxLength:1000});
    const review=async(op)=>{if(note.value.trim().length<10||(op==='schedule'&&(!b.patient_id||!doctor.value||!time.value))){notice.textContent='Record the actual decision and choose assigned doctor/time for scheduling.';return;}
     if(!await confirm(op==='schedule'?'Confirm this hospital appointment for the verified patient?':'Decline the appointment request?')||!isCurrent())return;
     try{await api(h,op,{id:b.id,doctor_id:doctor.value,scheduled_at:time.value?toIST(time.value):null,note:note.value});if(isCurrent())reload();}catch(e){if(isCurrent())notice.textContent='Booking review failed: '+e.message;}
    };
-   const schedule=action('Confirm appointment',()=>review('schedule'),true);schedule.disabled=!b.patient_id;card.append(schedule,action('Decline request',()=>review('decline_booking')));panel.append(card);
+   const schedule=action('Confirm appointment',()=>review('schedule'),true);schedule.disabled=!b.patient_id||!available.length;card.append(schedule,action('Decline request',()=>review('decline_booking')));panel.append(card);
   }
  }catch(e){if(isCurrent())notice.textContent='Unable to load patient requests: '+e.message;}
 }

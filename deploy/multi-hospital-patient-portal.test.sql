@@ -25,6 +25,7 @@ insert into public.patients(hospital_id,id,mrn,full_name) values
 ('00000000-0000-4c00-8a00-000000000031','00000000-0000-4c00-8a00-000000000053','FIX-OTHER','Synthetic Other Patient');
 insert into public.care_assignments(hospital_id,patient_id,user_id) values('00000000-0000-4c00-8a00-000000000031','00000000-0000-4c00-8a00-000000000051','00000000-0000-4c00-8a00-000000000045');
 insert into public.staff_profiles(hospital_id,user_id,role,display_name) values('00000000-0000-4c00-8a00-000000000031','00000000-0000-4c00-8a00-000000000045','doctor','Synthetic doctor');
+insert into public.audit_events(hospital_id,actor_id,entity,operation,record_id) values('00000000-0000-4c00-8a00-000000000031','00000000-0000-4c00-8a00-000000000043','staff_onboarding_doctor','APPROVE','00000000-0000-4c00-8a00-000000000045');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000041","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000041"}',true);
 do $t$declare a uuid:='00000000-0000-4c00-8a00-000000000031';b uuid:='00000000-0000-4c00-8a00-000000000032';held uuid:='00000000-0000-4c00-8a00-000000000033';d jsonb;begin
@@ -51,6 +52,8 @@ do $t$declare a uuid:='00000000-0000-4c00-8a00-000000000031';b uuid:='00000000-0
  begin perform public.kpm_patient_portal_hospital(a,'link','{"user_id":"00000000-0000-4c00-8a00-000000000041","patient_id":"00000000-0000-4c00-8a00-000000000052","verified":true,"note":"Synthetic verification"}');raise exception 'cross hospital patient linked';exception when insufficient_privilege then null;end;
  begin perform public.kpm_patient_portal_hospital(a,'schedule',jsonb_build_object('id',request,'doctor_id','00000000-0000-4c00-8a00-000000000045','scheduled_at',now()+interval '2 days','note','Synthetic decision'));raise exception 'unlinked booking scheduled';exception when raise_exception then if sqlerrm='unlinked booking scheduled' then raise;end if;end;
  perform public.kpm_patient_portal_hospital(a,'link','{"user_id":"00000000-0000-4c00-8a00-000000000041","patient_id":"00000000-0000-4c00-8a00-000000000051","verified":true,"note":"Synthetic verification"}');
+ d:=public.kpm_patient_portal_hospital(a,'list','{}');
+ if jsonb_array_length(d->'bookings'->0->'eligible_doctors')<>1 or d->'bookings'->0->'eligible_doctors'->0->>'id'<>'00000000-0000-4c00-8a00-000000000045' then raise exception 'Assigned doctor availability incorrect';end if;
  perform public.kpm_patient_portal_hospital(a,'schedule',jsonb_build_object('id',request,'doctor_id','00000000-0000-4c00-8a00-000000000045','scheduled_at',now()+interval '2 days','note','Synthetic confirmed slot'));
 end;$t$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000041","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000041"}',true);
