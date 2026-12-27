@@ -10,15 +10,15 @@ end;$t$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000028","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000028"}',true);
 do $t$declare h uuid:='00000000-0000-4c00-8a00-000000000011';h2 uuid:='00000000-0000-4c00-8a00-000000000012';d jsonb;r jsonb;begin
  d:=public.kpm_plan_management(null,'list','{}');if jsonb_array_length(d->'plans')<>4 or exists(select 1 from jsonb_array_elements(d->'plans') x where x->>'plan_key'='standard') then raise exception 'Incorrect plan list';end if;
- r:=public.kpm_plan_management(h,'assign','{"plan_key":"basic","expected_revision":0,"template_revision":1}');
+ r:=public.kpm_plan_management(h,'assign','{"billing_period":"monthly","payment_confirmed":true,"plan_key":"basic","expected_revision":0,"template_revision":1}');
  if r->>'monthly_minor'<>'200000' or r->'modules'?'lab' or r->'modules'?'pharmacy' then raise exception 'Invalid Basic assignment';end if;
  r:=public.kpm_plan_management(null,'save_template','{"plan_key":"basic","expected_revision":1,"monthly_minor":250000,"modules":["patients","appointments","consultation","prescriptions","billing"]}');
  if r->>'monthly_minor'<>'250000' or r->>'revision'<>'2' then raise exception 'Template edit failed';end if;
  if public.kpm_plan_access(h)->>'monthly_minor'<>'200000' then raise exception 'Existing client snapshot changed';end if;
- begin perform public.kpm_plan_management(h,'assign','{"plan_key":"basic","expected_revision":0,"template_revision":2}');raise exception 'Stale assignment accepted';exception when raise_exception then if sqlerrm='Stale assignment accepted' then raise;end if;end;
- r:=public.kpm_plan_management(h2,'assign','{"plan_key":"custom","expected_revision":0,"template_revision":1,"monthly_minor":375000,"modules":["patients","appointments","lab","reports","billing"]}');
+ begin perform public.kpm_plan_management(h,'assign','{"billing_period":"monthly","payment_confirmed":true,"plan_key":"basic","expected_revision":0,"template_revision":2}');raise exception 'Stale assignment accepted';exception when raise_exception then if sqlerrm='Stale assignment accepted' then raise;end if;end;
+ r:=public.kpm_plan_management(h2,'assign','{"billing_period":"monthly","payment_confirmed":true,"plan_key":"custom","expected_revision":0,"template_revision":1,"monthly_minor":375000,"modules":["patients","appointments","lab","reports","billing"]}');
  if r->>'monthly_minor'<>'375000' or not r->'modules'?'lab' or r->'modules'?'pharmacy' then raise exception 'Custom assignment incorrect';end if;
- begin perform public.kpm_plan_management(h2,'assign','{"plan_key":"custom","expected_revision":1,"template_revision":1,"monthly_minor":375000,"modules":["patients","pharmacy"]}');raise exception 'Invalid pharmacy dependencies accepted';exception when raise_exception then if sqlerrm='Invalid pharmacy dependencies accepted' then raise;end if;end;
+ begin perform public.kpm_plan_management(h2,'assign','{"billing_period":"monthly","payment_confirmed":true,"plan_key":"custom","expected_revision":1,"template_revision":1,"monthly_minor":375000,"modules":["patients","pharmacy"]}');raise exception 'Invalid pharmacy dependencies accepted';exception when raise_exception then if sqlerrm='Invalid pharmacy dependencies accepted' then raise;end if;end;
 end;$t$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000021","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000021"}',true);
 do $t$declare h uuid:='00000000-0000-4c00-8a00-000000000011';begin
