@@ -1,4 +1,4 @@
-import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic} from './clinic-operations.js?v=doctor-admin1';
+import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic} from './clinic-operations.js?v=stock-artwork1';
 import {renderPatientQueue} from './patient-hub.js?v=patient-hub1';
 // Release-gated, role-aware clinical UI. The database authorizes all clinical reads and writes.
 export const modules=[

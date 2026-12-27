@@ -1,13 +1,13 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub} from './patient-hub.js?v=patient-hub1';
-import {revenueDashboard,hospitalVerificationWhatsApp} from './clinic-operations.js?v=doctor-admin1';
+import {revenueDashboard,hospitalVerificationWhatsApp} from './clinic-operations.js?v=stock-artwork1';
 
 const $=id=>document.getElementById(id);
 const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=doctor-admin1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=stock-artwork1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),()=>{},()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
@@ -751,7 +751,7 @@ function workspaceIconKind(name,platform=false){
 function renderWorkspaceIcon(name,platform=false){
  const mark=$('workspace-brand-mark');if(!mark)return;const kind=workspaceIconKind(name,platform);mark.dataset.specialty=kind;mark.replaceChildren();if(kind==='platform'){mark.textContent='+';return;}
  const paths={
-  physio:['M14 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0','m10.5 8 3 2.5 3.5-1.5','M11 8 8 13l4 2-2 6','m13 10 1.5 5 4.5 3','M8 9 5 12','M3 17h3'],
+  physio:['M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z','M4 21v-3a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v3','M8 14v3a2.5 2.5 0 0 0 5 0v-3','M13 17v1a3 3 0 0 0 6 0','M19 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4','M10 13l2 3 2-3'],
   dental:['M6.5 3.5C9 2 11 4 12 4s3-2 5.5-.5C23 6 18 13 17 17c-.7 3-2.5 4-3 0s-3.5-4-4 0-2.5 3-3 0C6 13 1 6 6.5 3.5z','M9 6c1 .5 4 .5 6 0'],
   eye:['M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z','M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
   heart:['M12 21 4 13C-1 7 6 1 12 7c6-6 13 0 8 6z','M3 12h5l2-3 2 6 2-3h7'],

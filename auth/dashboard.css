@@ -268,3 +268,10 @@ body{font-family:Inter,system-ui,sans-serif}
 .pharmacy-category-icon{flex:0 0 auto;width:1.45rem;height:1.45rem;color:#19776b;}
 .pharmacy-category-preview{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:2rem;padding:.5rem .65rem;border-radius:8px;border:1px dashed #b6d9cd;background:#edf7f3;margin:.6rem 0;}
 .pharmacy-category-preview small{color:#42665f;}
+
+/* Illustrative item thumbnails; pharmacy category grid stays compact. */
+.pharmacy-stock-artwork{flex:0 0 auto;width:48px;height:48px;border-radius:9px;object-fit:cover;background:#eff7f6;border:1px solid #d2e5e1;}
+.pharmacy-category-grid .pharmacy-stock-artwork{width:30px;height:30px;object-fit:contain;}
+.pharmacy-category-preview .pharmacy-stock-artwork{width:54px;height:54px;}
+.pharmacy-item-label{gap:.7rem;align-items:center;}
+.pharmacy-art-credit{margin:.7rem 0 0;font-size:.75rem;line-height:1.3;}
