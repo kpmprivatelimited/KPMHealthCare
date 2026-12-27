@@ -635,12 +635,13 @@ function renderReleaseDocuments(h,seq,data){
   releaseList.replaceChildren();
   const hospital=data.mode==='hospital',docs=data.documents;
   const counts=docs.filter(d=>['submitted','approved'].includes(d.status)).length;
-  releaseStatus.textContent=data.hospital+' · '+docs.filter(d=>d.status==='approved').length+'/5 verified · '+counts+'/5 submitted'+(data.released?' · Clinical release recorded':'');
-  const notice=releaseNode('p',hospital?'Read each KPM document here, upload your signature and verification evidence, then submit all five together. Only Super Admin can access your attachments. Do not upload patient records, passwords or private signing keys.':'Check both uploaded attachments and the actual evidence independently before approving. An uploaded signature image is not cryptographic signature verification. Return incomplete documents with a reason.');
+  const saved=docs.filter(d=>['draft','submitted','approved'].includes(d.status)).length;
+  releaseStatus.textContent=data.hospital+' · '+docs.filter(d=>d.status==='approved').length+'/5 verified · '+saved+'/5 completed · '+counts+'/5 submitted'+(data.released?' · Clinical release recorded':'');
+  const notice=releaseNode('p',hospital?'Read each KPM document, enter your signer name and any one verification reference, date or reviewer, then submit all five. Signature and evidence attachments are optional. Only Super Admin can access your attachments. Do not upload patient records, passwords or private signing keys.':'Independently verify the actual evidence before approving, even if no files were attached. Record the verification result in your review note. An uploaded signature image is not cryptographic signature verification. Return incomplete documents with a reason.');
   notice.className='notice';releaseList.append(notice);
   for(const d of docs){
     const card=releaseNode('article');card.className='panel';
-    const title=releaseNode('h3',d.title+' · v'+d.version);const state=releaseNode('p','Status: '+({pending:'Awaiting attachments',draft:'Saved; not submitted',submitted:'Submitted for verification',approved:'Verified',returned:'Returned for correction'}[d.status]||d.status));
+    const title=releaseNode('h3',d.title+' · v'+d.version);const state=releaseNode('p','Status: '+({pending:'Awaiting completion',draft:'Saved; not submitted',submitted:'Submitted for verification',approved:'Verified',returned:'Returned for correction'}[d.status]||d.status));
     card.append(title,state);
     const details=releaseNode('details'),summary=releaseNode('summary','Read KPM document');details.append(summary);
     for(const paragraph of (d.signed_body||d.body).split('\n'))details.append(releaseNode('p',paragraph));
@@ -649,29 +650,29 @@ function renderReleaseDocuments(h,seq,data){
     if(d.signer&&d.signed_at){card.append(releaseNode('p','Signed by '+d.signer+(d.signer_email?' ('+d.signer_email+')':'')+' · '+new Date(d.signed_at).toLocaleString()));}
     if(!data.released&&hospital&&['pending','returned','draft'].includes(d.status)){
       const form=releaseNode('div');form.className='form-grid';
-      const signer=releaseField(form,'Authorized signer name','text',{maxLength:120,required:true});
-      const ref=releaseField(form,'Verification reference / date / reviewer (no patient data)','textarea',{maxLength:1000,required:true});
-      const signature=releaseField(form,'Signature attachment (PDF, PNG or JPG)','file',{accept:'.pdf,.png,.jpg,.jpeg',required:true});
-      const evidence=releaseField(form,'Verification evidence (PDF, PNG or JPG)','file',{accept:'.pdf,.png,.jpg,.jpeg',required:true});
+      const signer=releaseField(form,'Authorized signer name','text',{maxLength:120,required:true,value:d.status==='draft'?d.signer||'':''});
+      const ref=releaseField(form,'Verification reference, date OR reviewer (any one; no patient data)','text',{maxLength:1000,required:true,value:d.status==='draft'?d.evidence_reference||'':''});
+      const signature=releaseField(form,'Signature attachment (optional; PDF, PNG or JPG)'+(d.status==='draft'&&d.has_signature?' · Already attached':''),'file',{accept:'.pdf,.png,.jpg,.jpeg'});
+      const evidence=releaseField(form,'Verification evidence (optional; PDF, PNG or JPG)'+(d.status==='draft'&&d.has_evidence?' · Already attached':''),'file',{accept:'.pdf,.png,.jpg,.jpeg'});
       const consentLabel=releaseNode('label'),consent=releaseNode('input');consent.type='checkbox';consent.className='release-consent';
       consentLabel.append(consent,document.createTextNode(' I have reviewed this version, am authorized to sign for the hospital and confirm the evidence is accurate.'));form.append(consentLabel);
       const save=releaseButton(d.status==='draft'?'Replace signed draft':'Save signed document',async()=>{
-        if(!consent.checked||signer.value.trim().length<3||ref.value.trim().length<10||!signature.files?.[0]||!evidence.files?.[0]){releaseStatus.textContent='Review the document, enter signer and evidence reference, attach both files, and confirm consent.';return;}
+        if(!consent.checked||signer.value.trim().length<2||ref.value.trim().length<2){releaseStatus.textContent='Enter your authorized signer name and any one verification reference, date or reviewer, then confirm consent. Attachments are optional.';return;}
         if(!window.confirm('Save the signed '+d.title+' document for '+data.hospital+'?'))return;
-        save.disabled=true;releaseStatus.textContent='Uploading private attachments…';
+        save.disabled=true;releaseStatus.textContent='Saving signed document…';
         try{
-          const signature_path=await uploadReleaseFile(h,signature.files[0]);const evidence_path=await uploadReleaseFile(h,evidence.files[0]);
+          const signature_path=signature.files?.[0]?await uploadReleaseFile(h,signature.files[0]):null;const evidence_path=evidence.files?.[0]?await uploadReleaseFile(h,evidence.files[0]):null;
           if(!clearReleaseOnChange(seq,h))return;
           await releaseRPC(h,'save',{key:d.key,version:d.version,signer:signer.value,reference:ref.value,signature_path,evidence_path,consent:true});
-          if(clearReleaseOnChange(seq,h))await refreshReleaseDocuments();
+          if(clearReleaseOnChange(seq,h)){await refreshReleaseDocuments();if(releaseSelect.value===h&&!$('release-documents-panel').hidden)releaseStatus.textContent=d.title+' saved successfully. '+releaseStatus.textContent;}
         }catch(e){if(clearReleaseOnChange(seq,h)){releaseStatus.textContent='Could not save: '+e.message;save.disabled=false;}}
       },true);
-      form.append(save);card.append(form);
+      form.append(save);if(d.status==='draft'){const editor=releaseNode('details'),caption=releaseNode('summary','Edit saved draft (optional)');editor.append(caption,releaseNode('p','Your draft is saved. Leave files blank to keep attachments already uploaded by your account.'),form);card.append(editor);}else card.append(form);
     }
-    if(!hospital&&d.signature_path&&d.evidence_path){
+    if(!hospital&&d.id&&d.submitted_at){
       card.append(releaseNode('p','Evidence reference: '+d.evidence_reference));
-      const sig=releaseButton('Download signature',()=>downloadReleaseFile(d.signature_path,d.key+'-signature',sig));
-      const ev=releaseButton('Download verification evidence',()=>downloadReleaseFile(d.evidence_path,d.key+'-verification',ev));card.append(sig,ev);
+      if(d.signature_path){const sig=releaseButton('Download signature',()=>downloadReleaseFile(d.signature_path,d.key+'-signature',sig));card.append(sig);}else card.append(releaseNode('p','Signature attachment: not provided (authenticated in-portal attestation).'));
+      if(d.evidence_path){const ev=releaseButton('Download verification evidence',()=>downloadReleaseFile(d.evidence_path,d.key+'-verification',ev));card.append(ev);}else card.append(releaseNode('p','No evidence file attached. Independently verify the referenced evidence before approval.'));
       if(!data.released&&d.status==='submitted'){
         const note=releaseField(card,'Independent verification result / correction reason','textarea',{maxLength:1000,required:true});
         const review=async(op)=>{if(note.value.trim().length<10){releaseStatus.textContent='Enter the actual verification result or reason for correction.';return;}
