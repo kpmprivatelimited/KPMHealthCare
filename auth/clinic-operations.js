@@ -123,15 +123,90 @@ function parseCSV(value){
  if(quoted)throw Error('Unclosed CSV quote');line.push(field);if(line.some(v=>v.trim()))lines.push(line);return lines;
 }
 function paise(v){if(!/^\d+(\.\d{1,2})?$/.test(String(v).trim()))throw Error('Enter INR amounts with at most two decimals');return Math.round(Number(v)*100);}
-const inventoryCategories=['Medicine — tablet','Medicine — capsule','Medicine — liquid','Injection','IV fluid / glucose','Medical kit','Dressing / consumable','Surgical supply','Equipment / disposable','Other'];
+const inventoryCategories=[
+ ['Medicine — tablet','tablet'],['Medicine — capsule','capsule'],['Medicine — liquid','liquid'],['Injection','injection'],['IV fluid / glucose','iv'],['Medical kit','kit'],['Dressing / consumable','dressing'],['Surgical supply','surgery'],['Equipment / disposable','equipment'],['Other','other']
+];
+// Original line drawings on a 24px grid. Only trusted, predefined SVG path data
+// is rendered, never category names or server-supplied SVG markup.
+const pharmacyIconPaths={
+ tablet:['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z','m6 18 12-12'],
+ capsule:['M6 18a5 5 0 0 1 0-7l5-5a5 5 0 0 1 7 7l-5 5a5 5 0 0 1-7 0Z','m8.5 8.5 7 7'],
+ liquid:['M9 3h6v3H9zM9 6v3L6 12v7a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-7l-3-3V6','M6 14h12','M12 10v1'],
+ injection:['m4 20 4-4m-1-3 4 4m-3-3 8-8 4 4-8 8m-2-7 2 2m1-5 2 2m1-5 1-1m-2-2 4 4m-1-1 3-3'],
+ iv:['M12 2v3M9 5h6M7 7h10v12H7zM9 19v2h6v-2M9 14h6','M12 9c-2 2-2 4 0 4s2-2 0-4Z'],
+ kit:['M3 8h18v12H3zM8 8V5h8v3','M10 11h4v2h2v3h-2v2h-4v-2H8v-3h2z'],
+ dressing:['M4 20a3 3 0 0 1 0-4l12-12a3 3 0 1 1 4 4L8 20a3 3 0 0 1-4 0Z','m8 12 4 4m0-8 4 4','m10 12 .01 0m2-2 .01 0m0 4 .01 0m2-2 .01 0'],
+ surgery:['m3 19 3 2 9-9-3-3-9 10Z','m12 9 5-6 4 1-2 5-4 3'],
+ equipment:['M3 5h18v12H3zM9 21h6m-3-4v4','M5 11h4l2-3 2 6 2-3h4'],
+ stethoscope:['M5 3v6a5 5 0 0 0 10 0V3M4 3h2m8 0h2','M10 14v2a4 4 0 0 0 8 0v-1','M18 11a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z'],
+ other:['M4 7h16v13H4zM3 4h18v3H3z','M9 13h6m-3-3v6']
+};
+const iconChoices=[['tablet','Tablet'],['capsule','Capsule'],['liquid','Liquid medicine'],['injection','Injection / syringe'],['iv','IV fluid / glucose'],['kit','Medical kit'],['dressing','Dressing / bandage'],['surgery','Surgical supplies'],['equipment','Medical equipment'],['stethoscope','Stethoscope'],['other','Medical supply / other']];
+function normalizedCategory(value){return String(value??'').trim().toLowerCase();}
+export function suggestPharmacyIcon(value){
+ const label=normalizedCategory(value);
+ if(/\bstethoscop|auscultation/.test(label))return 'stethoscope';
+ if(/\biv\b|intravenous|glucose|saline|infusion|dextrose/.test(label))return 'iv';
+ if(/\bcapsule|\bcaplet|softgel/.test(label))return 'capsule';
+ if(/\btablet|\bpill|\bchewable/.test(label))return 'tablet';
+ if(/injection|injectable|syringe|needle|ampoule|ampule/.test(label))return 'injection';
+ if(/liquid|syrup|suspension|elixir|drops|solution/.test(label))return 'liquid';
+ if(/\bkit\b|\bkits\b|first aid|first-aid/.test(label))return 'kit';
+ if(/dressings?|bandage|gauze|wound|plaster|consumable/.test(label))return 'dressing';
+ if(/surgery|surgical|scalpel|suture|forceps/.test(label))return 'surgery';
+ if(/equipment|disposable|device|monitor|instrument/.test(label))return 'equipment';
+ return 'other';
+}
+function pharmacyIcon(key){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','24');svg.setAttribute('height','24');
+ svg.setAttribute('class','pharmacy-category-icon');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+ const safeKey=Object.hasOwn(pharmacyIconPaths,key)?key:'other';svg.setAttribute('data-icon',safeKey);
+ for(const d of pharmacyIconPaths[safeKey]){const p=document.createElementNS(ns,'path');p.setAttribute('d',d);svg.append(p);}
+ return svg;
+}
+function iconLabel(text,key){const span=el('span',undefined,'pharmacy-icon-label');span.append(pharmacyIcon(key),el('span',String(text??'Other')));return span;}
+function categoryList(saved,batches){
+ const rows=new Map(inventoryCategories.map(([name,icon])=>[normalizedCategory(name),{name,icon}]));
+ for(const r of saved||[])if(r?.name&&Object.hasOwn(pharmacyIconPaths,r.icon))rows.set(normalizedCategory(r.name),{name:r.name,icon:r.icon});
+ for(const b of batches||[])if(b.item_category&&!rows.has(normalizedCategory(b.item_category)))rows.set(normalizedCategory(b.item_category),{name:b.item_category,icon:suggestPharmacyIcon(b.item_category)});
+ return [...rows.values()];
+}
 export async function pharmacyWorkspace(root,h,c,{isCurrent,confirm,reload,prescriptions=[],patients=[],admin=false}){
  const data=await rpc(c,'kpm_pharmacy_inventory',{h,op:'summary',payload:{}});if(!isCurrent())return;
  if(admin&&Array.isArray(data.eligible_prescriptions))prescriptions=data.eligible_prescriptions;
  const p=panel(root,'Pharmacy stock & billing',data.can_manage?'Receive stock, price batches, create pharmacy bills and record actual dispensing.':'Read-only monitoring of stock, patient-linked dispensing, invoices and payments.');
  const s=live(p);
+ let saved=[],categoriesReady=false;
+ try{saved=await rpc(c,'kpm_pharmacy_categories',{h,op:'list',payload:{}});categoriesReady=true;}
+ catch(e){if(isCurrent())s.textContent='Saved categories are unavailable; standard and existing stock categories remain selectable.';}
+ if(!isCurrent())return;
+ let categories=categoryList(saved,data.batches);
+ const iconFor=name=>categories.find(x=>normalizedCategory(x.name)===normalizedCategory(name))?.icon||suggestPharmacyIcon(name);
+ const categoryPanel=el('div',undefined,'pharmacy-category-panel');categoryPanel.append(el('h3','Stock categories'));
+ const categoryGrid=el('div',undefined,'pharmacy-category-grid');categoryPanel.append(categoryGrid);p.append(categoryPanel);
+ function renderCategoryGrid(){categoryGrid.replaceChildren(...categories.map(x=>iconLabel(x.name,x.icon)));}
+ renderCategoryGrid();
  if(data.can_manage){
+  let category,categoryPreview;const fillCategoryOptions=value=>{options(category,categories.map(x=>[x.name,x.name]));if(value&&categories.some(x=>x.name===value))category.value=value;categoryPreview.replaceChildren(iconLabel(category.value||'Choose a category',category.value?iconFor(category.value):'other'));};
+  if(categoriesReady){
+   const add=form(p,'Add Category'),newName=input(add,'New category name','text',{required:true,maxLength:80}),iconSelect=input(add,'Category icon (optional)','select');
+   options(iconSelect,iconChoices,'Automatic — match category name');const preview=el('div',undefined,'pharmacy-category-preview');preview.setAttribute('aria-live','polite');add.append(preview);
+   const showSuggestion=()=>{const key=iconSelect.value||suggestPharmacyIcon(newName.value);preview.replaceChildren(iconLabel(newName.value.trim()||'Category preview',key),el('small',iconSelect.value?'Selected icon':'Suggested icon: '+iconChoices.find(x=>x[0]===key)?.[1]));};
+   newName.addEventListener('input',showSuggestion);iconSelect.addEventListener('change',showSuggestion);showSuggestion();
+   submit(add,'Save category',async()=>{
+    const name=newName.value.trim(),icon=iconSelect.value||suggestPharmacyIcon(name);
+    if(!name||name.length>80)throw Error('Enter a category name (1–80 characters).');
+    if(!await confirm('Add “'+name+'” to this hospital’s pharmacy categories?')||!isCurrent())return;
+    const result=await rpc(c,'kpm_pharmacy_categories',{h,op:'add',payload:{name,icon}});
+    if(!isCurrent())return;
+    saved=[...saved.filter(x=>x.id!==result.id),result];categories=categoryList(saved,data.batches);renderCategoryGrid();fillCategoryOptions(result.name);
+    category.dispatchEvent(new Event('input',{bubbles:true}));newName.value='';iconSelect.value='';showSuggestion();
+    notifyClinic(result.already_exists?'Existing category selected.':'Category added to this hospital.');
+   },s,isCurrent);
+  }
   const f=form(p,'Receive stock');let receiveKey=crypto.randomUUID();f.addEventListener('input',()=>{receiveKey=crypto.randomUUID();});
-  const medicine=input(f,'Medicine or supply name','text',{required:true,maxLength:150}),category=input(f,'Category','select',{required:true});options(category,inventoryCategories.map(x=>[x,x]));
+  const medicine=input(f,'Medicine or supply name','text',{required:true,maxLength:150});category=input(f,'Category','select',{required:true});categoryPreview=el('div',undefined,'pharmacy-category-preview');f.append(categoryPreview);fillCategoryOptions('');category.addEventListener('change',()=>categoryPreview.replaceChildren(iconLabel(category.value||'Choose a category',category.value?iconFor(category.value):'other')));
   const unit=input(f,'Unit (tablet, vial, kit, bottle, etc.)','text',{required:true,maxLength:40}),batch=input(f,'Batch / lot number','text',{required:true,maxLength:100}),expiry=input(f,'Expiry date','date',{required:true});
   const quantity=input(f,'Quantity received','number',{required:true,min:'1',max:'1000000',step:'1'}),cost=input(f,'Unit purchase cost (₹)','number',{required:true,min:'0',step:'0.01'}),price=input(f,'Unit sale price (₹)','number',{required:true,min:'0',step:'0.01'}),reorder=input(f,'Low-stock threshold','number',{required:true,min:'0',step:'1',value:'0'});
   submit(f,'Record stock receipt',async()=>{const row={medicine:medicine.value,category:category.value,unit:unit.value,batch_no:batch.value,expiry_date:expiry.value,quantity:Number(quantity.value),cost_minor:paise(cost.value),sale_minor:paise(price.value),reorder_level:Number(reorder.value)};if(!await confirm('Record '+row.quantity+' units received into this hospital stock ledger?')||!isCurrent())return;await rpc(c,'kpm_pharmacy_inventory',{h,op:'receive',payload:{request_id:receiveKey,rows:[row]}});if(isCurrent()){notifyClinic('Change saved successfully.');reload();}},s,isCurrent);
@@ -159,18 +234,18 @@ export async function pharmacyWorkspace(root,h,c,{isCurrent,confirm,reload,presc
    try{if(!await confirm('Confirm actual dispensing of '+cart.length+' prescription item(s) for this patient? The stock quantities and invoice will be recorded together.')||!isCurrent())return;
     const result=await rpc(c,'kpm_pharmacy_bill',{h,request_key:key,lines:cart.map(x=>({prescription_id:x.rx.id,batch_id:x.batch.id,quantity:x.quantity}))});s.textContent='Pharmacy bill issued and stock deducted once. Invoice '+result;if(isCurrent()){notifyClinic('Change saved successfully.');reload();}
    }catch(e){s.textContent='Pharmacy sale not completed: '+e.message;notifyClinic(s.textContent,true);}finally{if(isCurrent())invoiceButton.disabled=false;}},true);invoiceButton.disabled=true;
-  function renderCart(){cartBox.replaceChildren();table(cartBox,['Medicine','Batch','Quantity','Unit price','Total','Action'],cart.map(x=>[x.rx.medicine,x.batch.batch_no,x.quantity,fmt(x.batch.unit_sale_minor),fmt(x.quantity*x.batch.unit_sale_minor),button('Remove',()=>{cart.splice(cart.indexOf(x),1);selectedBills.delete(x.rx.id);if(!cart.length)selectedPatient='';key=crypto.randomUUID();updateRx();updateBatch();renderCart();})]));cartBox.append(el('p','Bill total: '+fmt(cart.reduce((n,x)=>n+x.quantity*x.batch.unit_sale_minor,0))));invoiceButton.disabled=cart.length===0;cartBox.append(invoiceButton);}
+  function renderCart(){cartBox.replaceChildren();table(cartBox,['Medicine','Batch','Quantity','Unit price','Total','Action'],cart.map(x=>[iconLabel(x.rx.medicine,iconFor(x.batch.item_category)),x.batch.batch_no,x.quantity,fmt(x.batch.unit_sale_minor),fmt(x.quantity*x.batch.unit_sale_minor),button('Remove',()=>{cart.splice(cart.indexOf(x),1);selectedBills.delete(x.rx.id);if(!cart.length)selectedPatient='';key=crypto.randomUUID();updateRx();updateBatch();renderCart();})]));cartBox.append(el('p','Bill total: '+fmt(cart.reduce((n,x)=>n+x.quantity*x.batch.unit_sale_minor,0))));invoiceButton.disabled=cart.length===0;cartBox.append(invoiceButton);}
   submit(order,'Add medicine to bill',async()=>{const x=prescriptions.find(z=>z.id===rx.value),b=data.batches.find(z=>z.id===stock.value),q=Number(count.value);if(!x||!b||!Number.isInteger(q)||q<1||(x.quantity_prescribed&&q!==x.quantity_prescribed)||b.quantity<q+cart.filter(y=>y.batch.id===b.id).reduce((n,y)=>n+y.quantity,0))throw Error('Choose matching stock and exact prescribed quantity.');if(cart.some(y=>y.rx.id===x.id))throw Error('Prescription already added');selectedPatient=x.patient_id;cart.push({rx:x,batch:b,quantity:q});selectedBills.add(x.id);key=crypto.randomUUID();updateRx();updateBatch();renderCart();},s,isCurrent);p.append(cartBox);renderCart();
   await billingCounter(p,h,c,{isCurrent,confirm,reload,scope:'pharmacy'});
  }
  const inv=panel(root,'Stock inventory','Current batches with quantities, costs, prices, expiry and low-stock indicators.');
- table(inv,['Category','Item','Batch','Expiry','On hand','Unit cost','Unit sale','Stock signal'],data.batches.map(b=>[b.item_category,b.medicine,b.batch_no,b.expiry_date,b.quantity+' '+b.unit_label,b.unit_cost_minor==null?'Not set':fmt(b.unit_cost_minor),b.unit_sale_minor==null?'Not set':fmt(b.unit_sale_minor),b.expiry_date<new Date().toISOString().slice(0,10)?'Expired':b.quantity<=b.reorder_level?'Low stock':'In stock']));
+ table(inv,['Category','Item','Batch','Expiry','On hand','Unit cost','Unit sale','Stock signal'],data.batches.map(b=>[iconLabel(b.item_category||'Other',iconFor(b.item_category)),iconLabel(b.medicine,iconFor(b.item_category)),b.batch_no,b.expiry_date,b.quantity+' '+b.unit_label,b.unit_cost_minor==null?'Not set':fmt(b.unit_cost_minor),b.unit_sale_minor==null?'Not set':fmt(b.unit_sale_minor),b.expiry_date<new Date().toISOString().slice(0,10)?'Expired':b.quantity<=b.reorder_level?'Low stock':'In stock']));
  const hist=panel(root,'Stock movement history','Latest 500 movements, including recorded receipts, baseline balances, confirmed sales, quantity corrections and price changes. Opening balances are snapshots, not reconstructed receipts.');
- table(hist,['Date','Action','Item / batch','Before','Change','After','Unit cost','Unit sale','Patient','Invoice','Staff','Details'],data.movements.map(m=>[dt(m.at),m.event,m.medicine+' / '+m.batch,m.before,m.delta,m.after,m.cost==null?'—':fmt(m.cost),m.price==null?'—':fmt(m.price),m.patient||'—',m.invoice||'—',m.actor,m.details||'—']));
+ table(hist,['Date','Action','Item / batch','Before','Change','After','Unit cost','Unit sale','Patient','Invoice','Staff','Details'],data.movements.map(m=>[dt(m.at),m.event,iconLabel(m.medicine+' / '+m.batch,iconFor(data.batches.find(b=>b.medicine===m.medicine&&b.batch_no===m.batch)?.item_category)),m.before,m.delta,m.after,m.cost==null?'—':fmt(m.cost),m.price==null?'—':fmt(m.price),m.patient||'—',m.invoice||'—',m.actor,m.details||'—']));
  const bills=panel(root,'Pharmacy invoices & payment history','Amounts received are manually verified; outstanding is total less confirmed payments.');
  table(bills,['Invoice','Patient','Date','Billed','Received','Outstanding'],data.bills.map(b=>[b.number,b.patient,dt(b.date),fmt(b.total),fmt(b.paid),fmt(Number(b.total)-Number(b.paid))]));
  const receipts=panel(root,'Verified pharmacy receipts','Cash and UPI payments recorded against pharmacy bills.');table(receipts,['Invoice','Patient','Method','Amount received','Reference','Date'],(data.payment_history||[]).map(x=>[x.invoice,x.patient,x.method.toUpperCase(),fmt(x.amount),x.reference||'—',dt(x.at)]));
- if(data.legacy_dispensing?.length){const old=panel(root,'Earlier dispensing','Dispensing recorded before the linked billing workflow. No unstated historic invoice amounts are invented.');table(old,['Item','Batch','Quantity','Patient','Date'],data.legacy_dispensing.map(x=>[x.medicine,x.batch,x.qty,x.patient,dt(x.at)]));}
+ if(data.legacy_dispensing?.length){const old=panel(root,'Earlier dispensing','Dispensing recorded before the linked billing workflow. No unstated historic invoice amounts are invented.');table(old,['Item','Batch','Quantity','Patient','Date'],data.legacy_dispensing.map(x=>[iconLabel(x.medicine,iconFor(data.batches.find(b=>b.medicine===x.medicine&&b.batch_no===x.batch)?.item_category)),x.batch,x.qty,x.patient,dt(x.at)]));}
 }
 export async function revenueDashboard(root,h,c,isCurrent){
  const d=await rpc(c,'kpm_hospital_dashboard_metrics',{h});if(!isCurrent())return;

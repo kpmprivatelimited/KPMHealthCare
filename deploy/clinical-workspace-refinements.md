@@ -18,6 +18,11 @@ Authorized staff can open a prefilled WhatsApp message from scheduled appointmen
 ## Custom Role staff setup
 Hospital Admin can select Custom Role in Staff Management and choose module checkboxes in the permission dialog. Clinical modules require independent qualification verification and a credential reference. Custom staff accounts are staged inactive; after initial account verification the authorized Hospital Admin activates or revokes the complete set as one audited action. The server enforces selected modules in addition to existing hospital, role and patient-assignment restrictions; protected roles cannot be granted by choosing a module without verification. No platform or hospital administrator privileges are assignable through this dialog.
 
+## Verified doctor-administrator access and audited corrections
+Super Admin can independently verify an existing active Hospital Admin's doctor credentials and additional authorized responsibilities, then enable one account for a small hospital. Whole-hospital patient scope requires explicit verification; normal roles and hospital separation still apply. Managed roles are revoked as a group without deleting the original administrator or independently granted roles. Laboratory result entry and verification must be performed by different qualified accounts. Clinical corrections keep the previous and corrected values, reason and actor in private history. Patient identity/contact amendments preserve MRN/account linkage. Appointment and follow-up reschedule/cancel, original treating doctor consultation amendments, unperformed order corrections and private draft report/prescription cancellation are available. Issued prescriptions, released reports, completed records, stock movements and verified payments are not hard-deleted.
+
+Pharmacy category names automatically suggest original medical line icons, with a generic fallback and optional override. Hospital-local reusable categories are managed by pharmacy staff or Hospital Admin. The workspace symbol matches the display name locally (physiotherapy, dental, eye, heart, pediatric or hospital fallback); no patient or hospital data is sent to an external image service.
+
 ## Reference sources
 Catalog benchmark examples:
 - [AIIMS Laboratory Medicine hospital services](https://www.aiims.edu/index.php/en/lab_hospital)

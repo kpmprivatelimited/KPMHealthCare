@@ -258,3 +258,13 @@ body{font-family:Inter,system-ui,sans-serif}
 .kpm-custom-role-attest{padding:.8rem;background:#fff8e8;border:1px solid #e9d7a9;border-radius:12px;margin-top:1rem;}
 .kpm-custom-role-attest label:last-of-type{display:flex;align-items:flex-start;gap:.55rem;margin-top:.7rem;}
 @media(max-width:470px){.kpm-custom-role-grid{grid-template-columns:1fr;}}
+
+/* Hospital-local pharmacy category line icons: text stays visible for accessibility. */
+.pharmacy-category-panel{border:1px solid #c4ded7;background:#f5faf8;border-radius:12px;padding:1rem;margin:.8rem 0 1.2rem;}
+.pharmacy-category-panel h3{margin:0 0 .65rem;color:#22645a;}
+.pharmacy-category-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:.45rem .8rem;}
+.pharmacy-icon-label{display:inline-flex;align-items:center;gap:.5rem;line-height:1.35;max-width:100%;vertical-align:middle;}
+.pharmacy-icon-label>span{overflow-wrap:anywhere;min-width:0;}
+.pharmacy-category-icon{flex:0 0 auto;width:1.45rem;height:1.45rem;color:#19776b;}
+.pharmacy-category-preview{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:2rem;padding:.5rem .65rem;border-radius:8px;border:1px dashed #b6d9cd;background:#edf7f3;margin:.6rem 0;}
+.pharmacy-category-preview small{color:#42665f;}

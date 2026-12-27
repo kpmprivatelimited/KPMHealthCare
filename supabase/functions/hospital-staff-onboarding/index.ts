@@ -71,6 +71,8 @@ Deno.serve(async(req:Request)=>{
   const {data:custom,error:ce}=await admin.from("custom_staff_roles").select("user_id,modules").eq("hospital_id",id).limit(50);
   if(ce)throw ce;
   const customBy=new Map(custom.map(x=>[x.user_id,x.modules]));
+  const {data:combined,error:de}=await admin.from("doctor_admin_grants").select("user_id,enabled,roles,managed_roles").eq("hospital_id",id).limit(50);
+  if(de)throw de;const combinedBy=new Map(combined.map(x=>[x.user_id,x]));
   const customRequested=b.role==="custom";
   const selection=customRequested&&["create_employee","invite"].includes(b.action)?customSelection(b):null;
   if(customRequested&&["create_employee","invite"].includes(b.action)&&(!selection||!h.active))return reply(400,{error:"Select modules and verify clinical qualifications. Custom Role requires an active hospital."});
@@ -122,7 +124,7 @@ Deno.serve(async(req:Request)=>{
     if(a)return reply(503,{error:"Invitation audit incomplete. Contact KPM."});
     return reply(200,{link:setup+"#"+new URLSearchParams({type:"invite",token_hash:i.properties.hashed_token})});
   }
-  if(b.action!=="list"&&(customBy.has(b.user_id)||!roles.includes(b.role)||!uuid.test(String(b.user_id))||!members.some(m=>m.user_id===b.user_id&&m.role===b.role&&(h.active||!m.active))))return reply(409,{error:"Only staged staff can be reviewed"});
+  if(b.action!=="list"&&(customBy.has(b.user_id)||combinedBy.get(b.user_id)?.managed_roles.includes(b.role)||!roles.includes(b.role)||!uuid.test(String(b.user_id))||!members.some(m=>m.user_id===b.user_id&&m.role===b.role&&(h.active||!m.active))))return reply(409,{error:"Only staged staff can be reviewed"});
   const list=[];
   for(const m of members){
     const {data:a,error:ae}=await admin.auth.admin.getUserById(m.user_id);
@@ -145,6 +147,12 @@ Deno.serve(async(req:Request)=>{
   const grouped=[];
   const seen=new Set<string>();
   for(const row of list){
+   const dual=combinedBy.get(row.user_id);
+   if(dual&&dual.managed_roles.includes(row.role)){
+    const key="dual:"+row.user_id;if(seen.has(key))continue;seen.add(key);
+    const all=list.filter(x=>x.user_id===row.user_id&&dual.managed_roles.includes(x.role)&&dual.roles.includes(x.role));
+    grouped.push({...row,role:"doctor_admin",qualified_roles:dual.roles,verified:row.verified,approved:dual.enabled&&all.length>0&&all.every(x=>x.approved),membership_active:dual.enabled&&all.length>0&&all.every(x=>x.membership_active)});continue;
+   }
    const selected=customBy.get(row.user_id);
    if(!selected){grouped.push(row);continue;}
    if(seen.has(row.user_id))continue;
