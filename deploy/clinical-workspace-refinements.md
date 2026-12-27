@@ -1,0 +1,30 @@
+# Clinical workspace, pharmacy and billing refinements
+
+This additive release maintains existing hospital tenant separation, individualized clinical access and recorded clinical release requirements. No real patients, payment destinations or amounts are created by installation.
+
+## Workflow
+- Patient master: optional email; Hospital Admin/receptionist can update contact information. Booking uses current contact details and atomically records the appointment and any contact change. Contact details never automatically link a patient account.
+- Consultations: clinician-entered presenting concern, examination, assessment and care plan; original clinical note remains. Assigned doctors can attach a private PDF to their own recorded consultation.
+- Laboratory: category and test selector, searchable through the category menu, with a one-off Other test checkbox and custom input. The initial reference catalog has 166 named test options, drawn from representative hospital and laboratory menus rather than claiming that each is available at every hospital. Hospital Admin alone can add reusable local categories/tests and enable/disable local entries. Technicians select and record performed test details on an authorized order; the original physician order remains unchanged and a physician verifies the actual result. Units/reference ranges are recorded as supplied by the lab; no clinical interpretations or reference values are generated.
+- Reports: central registry by patient, report category, date, source visit/order, and release state. The lab report cannot be released until the associated lab order is verified. Consultation files are excluded from lab-only access. A linked patient sees released reports only; no emailed report attachments or public links. PDF retry is available for the uploader if a private draft was saved without an object.
+- Prescriptions: only the original doctor edits their unreleased draft. Quantity is captured for new orders. Released prescriptions are not silently changed. Pharmacists and other authorized non-prescribers see released prescriptions read-only.
+- Pharmacy: medicine/supply batches (tablets, capsules, injections, IV fluids, kits, dressings, other supplies); receipt or CSV upload, unit cost/sale price, expiry, reorder level; pharmacist-only edits. Multi-line bills create invoices, dispensing records and exact stock debits atomically. Identical retry does not debit twice; insufficient or expired stock, mismatched medication, duplicate prescription or mixed patients are rejected. The legacy direct stock insert and direct dispensing route are disabled for authenticated clients. Existing stock has an explicit baseline snapshot; historical dispensing is not fabricated. Admin ledger is read-only with quantity before/after, staff, patient/invoice linkage and confirmed payment amounts. Single-batch, single-fulfillment per released prescription remains; exact prescribed quantity must be used for new orders.
+- UPI and cash: Hospital Admin uploads their original bank-issued UPI merchant QR, verifies the hospital's actual receiving account and records the payee/UPI ID. A payment screen shows the QR and amount due only when UPI is selected; QR is not embedded in invoices. No QR is generated from an invented payment address. Static merchant QR requires the payer to enter the amount. Authorized staff verify actual receipts manually, with a UPI reference or cash confirmation. No payment gateway or automatic bank settlement verification. Hospital must ensure its bank-issued QR and usage comply with its acquiring bank's terms; see https://www.npci.org.in/what-we-do/upi/faqs.
+- Billing: medicine bills automatically feed existing invoices. Newly completed consultations, verified lab results, and released standalone reports automatically appear as eligible service charges. Billing staff enter the actual approved charge before issuing an invoice; historical services or linked lab/consultation attachments are not automatically re-billed. Invoice service category is Pharmacy, Laboratory, Consultation, Medical reports, General or Other. Existing unclassified invoices remain General. Payments are split by service and Cash/UPI/other; dashboard reports today (IST) and all-time confirmed amounts and outstanding balances. Existing invoice/receipt records are internal billing records, not a claim of statutory tax invoice or refund support.
+
+## Reference sources
+Catalog benchmark examples:
+- [AIIMS Laboratory Medicine hospital services](https://www.aiims.edu/index.php/en/lab_hospital)
+- [CMC Vellore diagnostic services](https://www.cmch-vellore.edu/medical-services-diagonstic-services/)
+- [Apollo Diagnostics test menu](https://apollodiagnostics.in/search-results/)
+- [Mayo Clinic Laboratories test catalog](https://www.mayocliniclabs.com/test-catalog)
+- [Sheffield pathology A–Z tests](https://www.sybpathology.nhs.uk/laboratory-tests.html)
+- [University Hospitals of Derby and Burton pathology test database](https://www.uhdb.nhs.uk/pathology-test-database/)
+
+For report workflow, see [NHS test results](https://www.nhs.uk/nhs-app/help/test-results/) and [NHS medical documents](https://www.nhs.uk/nhs-app/help/documents/), which illustrate a clinician-reviewed private record and distinct test result/document views.
+
+## Checks
+- Run all JavaScript syntax checks and build the static portal allowlist (25 files).
+- Run `clinical-workspace-refinements.sql` and `clinical-workspace-refinements.test.sql` together inside a single transaction and roll back. Tests use synthetic identities and verify patient/role isolation, linked report release, local catalog rights, immutable released prescriptions, 10 stock units received then 5 billed once, correct payment balances, verified QR access, and separated service totals.
+- Browser/UI module acceptance tests use synthetic adapters; no production patient accounts or actual payments are used.
+- A real signed-in walkthrough and the hospital's own UPI QR configuration/scan verification remain operator acceptance steps. Do not claim successful live payment without independent bank receipt verification.

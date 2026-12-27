@@ -227,3 +227,23 @@ body{font-family:Inter,system-ui,sans-serif}
 .patient-booking-row button{margin:.5rem .35rem 0 0;}
 
 .clinical-status-active{border-color:#6bb99c!important;background:#e8f7ef!important;color:#17583e!important;}
+.clinic-ops-panel{margin:1rem 0}
+.clinic-ops-form{margin:.9rem 0 1.4rem;padding:1rem;border:1px solid #cbdedb;border-radius:12px;background:#f9fcfb;}
+.clinic-ops-form h3{margin-top:0;}
+.clinic-ops-form label,.clinic-ops-picker label{display:block;margin:.7rem 0;}
+.clinic-ops-form label input:not([type=checkbox]),.clinic-ops-form label select,.clinic-ops-form label textarea,.clinic-ops-picker input:not([type=checkbox]),.clinic-ops-picker select{display:block;width:100%;margin-top:.3rem;}
+.clinic-ops-picker{border:1px solid #cce4df;background:#eef8f5;border-radius:12px;padding:.9rem;margin:1rem 0;}
+.clinic-ops-picker [hidden]{display:none!important;}
+.clinic-ops-picker input[type=checkbox],.clinic-ops-form input[type=checkbox]{width:auto;margin-left:.45rem;}
+.clinic-payment-qr{border:1px solid #b6d9cd;border-radius:14px;background:#f0fbf5;padding:1rem;margin:1rem 0;display:grid;justify-items:center;text-align:center;gap:.5rem;}
+.clinic-payment-qr[hidden]{display:none;}
+.clinic-payment-qr img{max-width:min(240px,100%);max-height:300px;object-fit:contain;background:white;padding:.65rem;}
+.clinic-payment-qr p{margin:.3rem 0;}
+.clinic-ops-status{line-height:1.5;color:#235e53;}
+.clinic-revenue-metrics{grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));}
+#hospital-revenue-panel .panel{box-shadow:none;margin-top:1rem;}
+.clinic-service-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:.8rem;margin-top:.9rem;}
+.clinic-service-card{border:1px solid #c4ded7;background:#f4faf7;border-radius:12px;padding:.9rem;}
+.clinic-service-card h3{margin:.2rem 0 .7rem;color:#22645a;}
+.clinic-service-card dl{display:grid;grid-template-columns:1fr auto;gap:.45rem;margin:0;}
+.clinic-service-card dt{color:#42665f;}.clinic-service-card dd{margin:0;font-weight:700;}
