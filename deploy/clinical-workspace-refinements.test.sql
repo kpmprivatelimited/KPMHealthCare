@@ -44,6 +44,10 @@ do $t$ declare h uuid:='00000000-0000-4c00-8a00-000000000011';other uuid:='00000
  if not (public.kpm_pharmacy_inventory(h,'summary','{}')->>'can_manage')::boolean then raise exception 'admin stock management unavailable';end if;
  insert into storage.objects(bucket_id,name,owner_id) values('kpm-hospital-upi-qr',path,auth.uid()::text);
  perform public.kpm_hospital_upi(h,'save',jsonb_build_object('upi_id','synthetic@invalid','payee_name','Synthetic Test Payee','qr_path',path,'verified',true));
+ if (public.kpm_hospital_upi(h,'get','{}')->>'dynamic_enabled')::boolean then raise exception 'legacy QR improperly marked dynamic';end if;
+ begin perform public.kpm_hospital_upi(h,'save_dynamic','{"upi_id":"synthetic@invalid","payee_name":"Synthetic Test Payee","verified":false}');raise exception 'unverified UPI accepted';exception when raise_exception then if sqlerrm='unverified UPI accepted' then raise;end if;end;
+ perform public.kpm_hospital_upi(h,'save_dynamic','{"upi_id":"synthetic@invalid","payee_name":"Synthetic Test Payee","verified":true}');
+ if not (public.kpm_hospital_upi(h,'get','{}')->>'dynamic_enabled')::boolean or public.kpm_hospital_upi(h,'get','{}')->>'qr_path' is not null then raise exception 'dynamic UPI requires image';end if;
 end;$t$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000022","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000022"}',true);
 do $t$ declare h uuid:='00000000-0000-4c00-8a00-000000000011';p uuid:='00000000-0000-4c00-8a00-000000000013';enc uuid:='00000000-0000-4c00-8a00-000000000051';report uuid:='00000000-0000-4c00-8a00-000000000052';rx uuid:='00000000-0000-4c00-8a00-000000000053';lab uuid;begin
@@ -84,10 +88,16 @@ do $t$ declare h uuid:='00000000-0000-4c00-8a00-000000000011';p uuid:='00000000-
  if (select quantity from public.pharmacy_batches where hospital_id=h and id=b)<>10 then raise exception 'double stock receipt';end if;
  lines:=jsonb_build_array(jsonb_build_object('prescription_id',rx,'batch_id',b,'quantity',5));
  i:=public.kpm_pharmacy_bill(h,key,lines);
+ if (public.kpm_hospital_upi(h,'quote',jsonb_build_object('invoice_id',i))->>'amount_minor')::bigint<>10000 then raise exception 'pharmacy QR amount wrong';end if;
+ perform public.kpm_billing_counter(h,'state',jsonb_build_object('invoice_id',i,'state','hold','method','upi'));
+ if not exists(select 1 from jsonb_array_elements(public.kpm_billing_counter(h,'list','{"search":"REF-A","scope":"pharmacy"}')) x where x->>'id'=i::text and x->>'collection_state'='hold' and (x->>'paid_minor')::bigint=0) then raise exception 'hold state incorrectly records receipt';end if;
+ perform public.kpm_billing_counter(h,'state',jsonb_build_object('invoice_id',i,'state','pending','method','cash'));
  if public.kpm_pharmacy_bill(h,key,lines)<>i then raise exception 'retry did not return same invoice';end if;
  if (select quantity from public.pharmacy_batches where hospital_id=h and id=b)<>5 then raise exception 'stock not deducted once';end if;
  perform public.kpm_pharmacy_payment(h,i,4000,'cash',null);
+ if (public.kpm_hospital_upi(h,'quote',jsonb_build_object('invoice_id',i))->>'amount_minor')::bigint<>6000 then raise exception 'remaining amount wrong';end if;
  perform public.kpm_pharmacy_payment(h,i,6000,'upi','SYNTHETIC123456');
+ begin perform public.kpm_hospital_upi(h,'quote',jsonb_build_object('invoice_id',i));raise exception 'paid invoice still has QR';exception when raise_exception then if sqlerrm='paid invoice still has QR' then raise;end if;end;
  if (select quantity from public.pharmacy_batches where hospital_id=h and id=b)<>5 then raise exception 'payment deducted stock again';end if;
  summary:=public.kpm_pharmacy_inventory(h,'summary','{}');
  if (summary->'bills'->0->>'total')::numeric<>10000 or (summary->'bills'->0->>'paid')::numeric<>10000 then raise exception 'invoice amounts incorrect';end if;
@@ -100,8 +110,20 @@ do $t$ declare h uuid:='00000000-0000-4c00-8a00-000000000011';lab uuid:=current_
  res:=public.kpm_clinical_charges(h,'list','{}');
  if jsonb_array_length(res)<>2 then raise exception 'eligible consultation/lab charges missing or linked report double counted';end if;
  res:=public.kpm_clinical_charges(h,'issue',jsonb_build_object('source_type','laboratory','source_id',lab,'amount_minor',20000));i:=(res->>'invoice_id')::uuid;
+ if (public.kpm_hospital_upi(h,'quote',jsonb_build_object('invoice_id',i))->>'amount_minor')::bigint<>20000 then raise exception 'lab QR amount wrong';end if;
+ if not exists(select 1 from jsonb_array_elements(public.kpm_billing_counter(h,'list','{"search":"0000000001"}')) x where x->>'id'=i::text and x->>'service_category'='laboratory' and x->>'can_collect'='true') then raise exception 'billing counter phone search missing';end if;
+ perform public.kpm_billing_counter(h,'state',jsonb_build_object('invoice_id',i,'state','hold','method','upi'));
  perform public.kpm_confirm_payment(h,i,20000,'upi','SYNTHETIC-LAB-123');
+ if not exists(select 1 from jsonb_array_elements(public.kpm_billing_counter(h,'list','{"search":"REF-A"}')) x where x->>'id'=i::text and x->>'collection_state'='received' and (x->>'paid_minor')::bigint=20000) then raise exception 'verified lab receipt not reconciled';end if;
  begin perform public.kpm_clinical_charges(h,'issue',jsonb_build_object('source_type','laboratory','source_id',lab,'amount_minor',20000));raise exception 'double clinical invoice accepted';exception when raise_exception then if sqlerrm='double clinical invoice accepted' then raise;end if;end;
+ res:=public.kpm_clinical_charges(h,'issue',jsonb_build_object('source_type','consultation','source_id','00000000-0000-4c00-8a00-000000000051','amount_minor',15000));i:=(res->>'invoice_id')::uuid;
+ if (public.kpm_hospital_upi(h,'quote',jsonb_build_object('invoice_id',i))->>'amount_minor')::bigint<>15000 then raise exception 'consultation QR amount wrong';end if;
+ perform set_config('kpm.test.consult_invoice',i::text,true);
+end;$t$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000024","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000024"}',true);
+do $t$declare h uuid:='00000000-0000-4c00-8a00-000000000011';i uuid:=current_setting('kpm.test.consult_invoice')::uuid;begin
+ begin perform public.kpm_hospital_upi(h,'quote',jsonb_build_object('invoice_id',i));raise exception 'pharmacist saw consultation QR';exception when insufficient_privilege then null;end;
+ if exists(select 1 from jsonb_array_elements(public.kpm_billing_counter(h,'list','{}')) x where x->>'id'=i::text) then raise exception 'pharmacist saw consultation invoice';end if;
 end;$t$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000021","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000021"}',true);
 do $t$ declare h uuid:='00000000-0000-4c00-8a00-000000000011';d jsonb;ph jsonb;lab jsonb;begin
@@ -139,6 +161,8 @@ do $t$declare h uuid:='00000000-0000-4c00-8a00-000000000011';begin
  begin perform public.kpm_pharmacy_payment(h,gen_random_uuid(),100,'cash',null);raise exception 'cross tenant payment mutation';exception when insufficient_privilege then null;end;
  begin perform public.kpm_hospital_dashboard_metrics(h);raise exception 'cross tenant payments leak';exception when insufficient_privilege then null;end;
  begin perform public.kpm_hospital_upi(h,'get','{}');raise exception 'cross tenant QR leak';exception when insufficient_privilege then null;end;
+ begin perform public.kpm_hospital_upi(h,'quote',jsonb_build_object('invoice_id',gen_random_uuid()));raise exception 'cross tenant QR quote leak';exception when insufficient_privilege then null;end;
+ begin perform public.kpm_billing_counter(h,'list','{}');raise exception 'cross tenant billing counter leak';exception when insufficient_privilege then null;end;
 end;$t$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000027","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000027"}',true);
 do $t$declare h uuid:='00000000-0000-4c00-8a00-000000000011';begin

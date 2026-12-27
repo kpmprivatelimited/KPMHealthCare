@@ -3,7 +3,7 @@ set -eu
 # Publish only the frontend allowlist. Never publish SQL migrations, repository metadata or backups.
 mkdir -p dist/auth
 cp index.html dist/index.html
-for f in index.html config.js app.js dashboard.css patients.js staff.js workflows.js integrations.js setup.js manifest.webmanifest icon.svg sw.js print.css production-setup.html production-setup.js clinical-workspace.js patient-hub.js clinic-operations.js lab-catalog.js; do
+for f in index.html config.js app.js dashboard.css patients.js staff.js workflows.js integrations.js setup.js manifest.webmanifest icon.svg sw.js print.css production-setup.html production-setup.js clinical-workspace.js patient-hub.js clinic-operations.js lab-catalog.js upi-qr.js qrcode-generator.js; do
   cp "auth/$f" "dist/auth/$f"
 done
 cp deploy/cloudflare-headers dist/_headers

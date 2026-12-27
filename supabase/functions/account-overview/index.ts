@@ -33,6 +33,9 @@ Deno.serve(async(req:Request)=>{
   const ids=[...new Set(own.map(m=>m.hospital_id))];
   const {data:hs,error:he}=await admin.from("hospitals").select("id,name,code,active").in("id",ids);
   if(he)throw he;
+  const {data:custom,error:ce}=await admin.from("custom_staff_roles").select("hospital_id,modules").eq("user_id",actor);
+  if(ce)throw ce;
+  const customBy=new Map(custom.map(x=>[x.hospital_id,x.modules]));
   const items=[];
   for(const m of own){
    const h=hs.find(x=>x.id===m.hospital_id);if(!h)continue;
@@ -44,7 +47,7 @@ Deno.serve(async(req:Request)=>{
    const entity=m.role==="hospital_admin"?"hospital_admin_onboarding":"staff_onboarding_"+m.role;
    const {data:a,error:ae}=await admin.from("audit_events").select("operation").eq("hospital_id",h.id).eq("record_id",actor).eq("entity",entity).order("id",{ascending:false}).limit(1);
    if(ae)throw ae;
-   items.push({id:h.id,name:h.name,code:h.code,role:m.role,approved:a[0]?.operation==="APPROVE",hospital_active:h.active,membership_active:m.active,can_manage:m.role==="hospital_admin"&&a[0]?.operation==="APPROVE"&&h.active===m.active});
+   items.push({id:h.id,name:h.name,code:h.code,role:m.role,approved:a[0]?.operation==="APPROVE",hospital_active:h.active,membership_active:m.active,can_manage:m.role==="hospital_admin"&&a[0]?.operation==="APPROVE"&&h.active===m.active,custom_modules:customBy.get(h.id)||null});
   }
   return reply(200,{mode:"staff",items});
  }catch{return reply(500,{error:"Account overview unavailable"})}

@@ -5,6 +5,15 @@ const reply=(status:number,body:Record<string,unknown>)=>new Response(JSON.strin
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const roles=["doctor","nurse","receptionist","accountant","pharmacist","lab_technician"];
+const customModules=["patients","appointments","consultation","lab","reports","prescriptions","pharmacy","followups","billing","notifications"];
+const qualifiedModules=["consultation","lab","reports","prescriptions","pharmacy","followups"];
+function customSelection(b:any){
+ const modules=Array.isArray(b.modules)?[...new Set<string>(b.modules)]:[];
+ const qualification=typeof b.qualification_reference==="string"?b.qualification_reference.trim():"";
+ if(!modules.length||modules.length>10||modules.some(x=>typeof x!=="string"||!customModules.includes(x)))return null;
+ if(modules.some(x=>qualifiedModules.includes(x))&&(b.qualification_verified!==true||qualification.length<5||qualification.length>240||/[\x00-\x1f\x7f]/.test(qualification)))return null;
+ return {modules,qualification,verified:b.qualification_verified===true};
+}
 const usernamePattern=/^[a-z0-9][a-z0-9._-]{2,47}$/;
 const validPassword=(v:unknown)=>typeof v==="string"&&v.length>=8&&v.length<=72&&new TextEncoder().encode(v).length<=72;
 const internalEmail=(username:string)=>username+"@staff.kpm.invalid";
@@ -40,13 +49,14 @@ Deno.serve(async(req:Request)=>{
     return reply(200,{changed:true});
   }
   if(b.action==="self"){
+    const {data:custom,error:ce}=await admin.from("custom_staff_roles").select("hospital_id,modules").eq("user_id",actor);if(ce)throw ce;const customBy=new Map(custom.map(x=>[x.hospital_id,x.modules]));
     if(isEmployee(u.user)&&initialPending(u.user))return reply(200,{password_change_required:true});
     const items=[];
     for(const m of own){
       const {data:h,error}=await admin.from("hospitals").select("id,name,code,active").eq("id",m.hospital_id).maybeSingle();
       if(error)throw error;if(!h)continue;
       const reviewed=await approved(h.id,actor,m.role==="hospital_admin"?"hospital_admin_onboarding":"staff_onboarding_"+m.role);
-      items.push({id:h.id,name:h.name,code:h.code,role:m.role,approved:reviewed,hospital_active:h.active,membership_active:m.active,can_manage:m.role==="hospital_admin"&&reviewed&&h.active===m.active});
+      items.push({id:h.id,name:h.name,code:h.code,role:m.role,approved:reviewed,hospital_active:h.active,membership_active:m.active,can_manage:m.role==="hospital_admin"&&reviewed&&h.active===m.active,custom_modules:customBy.get(h.id)||null});
     }
     return reply(200,{items});
   }
@@ -58,17 +68,36 @@ Deno.serve(async(req:Request)=>{
   if(h.active){const {data:ready,error:re}=await scoped.rpc("kpm_clinical_ready",{h:id});if(re||ready!==true)return reply(403,{error:"A released hospital and a verified sign-in are required"});}
   const {data:members,error:me}=await admin.from("memberships").select("user_id,role,active").eq("hospital_id",id).in("role",roles).order("role").limit(51);
   if(me)throw me;if(members.length>50)return reply(409,{error:"Staff onboarding directory limit reached; contact KPM"});
+  const {data:custom,error:ce}=await admin.from("custom_staff_roles").select("user_id,modules").eq("hospital_id",id).limit(50);
+  if(ce)throw ce;
+  const customBy=new Map(custom.map(x=>[x.user_id,x.modules]));
+  const customRequested=b.role==="custom";
+  const selection=customRequested&&["create_employee","invite"].includes(b.action)?customSelection(b):null;
+  if(customRequested&&["create_employee","invite"].includes(b.action)&&(!selection||!h.active))return reply(400,{error:"Select modules and verify clinical qualifications. Custom Role requires an active hospital."});
+  async function stage(uid:string,role:string){
+    if(role==="custom"&&selection)return await admin.rpc("kpm_stage_custom_staff",{h:id,target:uid,actor,requested:selection.modules,qualification:selection.qualification,verified:selection.verified});
+    return await admin.from("memberships").insert({hospital_id:id,user_id:uid,role,active:false});
+  }
+  if(customRequested&&["approve","revoke"].includes(b.action)){
+    const target=String(b.user_id);
+    if(!h.active||!uuid.test(target)||!customBy.has(target))return reply(409,{error:"Custom role account unavailable."});
+    const {error}=await scoped.rpc("kpm_review_custom_staff",{h:id,target,activate:b.action==="approve",display:typeof b.display_name==="string"?b.display_name:null});
+    if(error)return reply(409,{error:"Custom staff review failed. Verify account setup and clinical qualification."});
+    b.action="list";
+    const {data:updated,error:updatedError}=await admin.from("memberships").select("user_id,role,active").eq("hospital_id",id).in("role",roles).order("role").limit(51);
+    if(updatedError)throw updatedError;members.splice(0,members.length,...updated);
+  }
   if(b.action==="create_employee"){
     const role=String(b.role),username=typeof b.username==="string"?b.username.trim().toLowerCase():"";
     const loginType=b.login_type;
-    if(!roles.includes(role)||!usernamePattern.test(username)||(username.includes("..")||username.endsWith("."))||!["employee_id","employee_name"].includes(loginType)||!validPassword(b.password))return reply(400,{error:"Enter a unique username (3–48 letters, numbers, dots, underscores or hyphens), staff role and strong temporary password (8–72 bytes)."});
+    if((!roles.includes(role)&&!(role==="custom"&&selection))||!usernamePattern.test(username)||(username.includes("..")||username.endsWith("."))||!["employee_id","employee_name"].includes(loginType)||!validPassword(b.password))return reply(400,{error:"Enter a unique username (3–48 letters, numbers, dots, underscores or hyphens), staff role and strong temporary password (8–72 bytes)."});
     if(members.length>=50)return reply(409,{error:"Staff onboarding limit reached"});
     const email=internalEmail(username);
     // Reserved internal login only; not a real mailbox. The administrator verifies employee identity.
     const {data:i,error:ie}=await admin.auth.admin.createUser({email,password:b.password,email_confirm:true,app_metadata:{kpm_employee:true,kpm_username:username,kpm_login_type:loginType,kpm_hospital_id:id,kpm_password_pending:true}});
     if(ie||!i?.user?.id||i.user.email?.toLowerCase()!==email)return reply(409,{error:"Unable to create employee. Username may already exist or password may be invalid."});
     const uid=i.user.id;
-    const {error:e}=await admin.from("memberships").insert({hospital_id:id,user_id:uid,role,active:false});
+    const {error:e}=await stage(uid,role);
     if(e){const {error:cleanup}=await admin.auth.admin.deleteUser(uid);return reply(503,{error:cleanup?"Account staging incomplete; contact KPM before retrying.":"Could not stage employee; retry."});}
     const {error:a}=await admin.from("audit_events").insert({hospital_id:id,actor_id:actor,entity:"staff_employee_"+role,operation:"INSERT",record_id:uid});
     if(a)return reply(503,{error:"Employee staged inactive, but audit incomplete. Contact KPM before retrying."});
@@ -76,7 +105,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(b.action==="invite"){
     const role=String(b.role),email=typeof b.email==="string"?b.email.trim().toLowerCase():"";
-    if(!roles.includes(role)||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||email.split("@").length!==2||email.endsWith(".kpm.invalid")||email.endsWith("@kpm.invalid"))return reply(400,{error:"Invalid email or staff role"});
+    if((!roles.includes(role)&&!(role==="custom"&&selection))||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||email.split("@").length!==2||email.endsWith(".kpm.invalid")||email.endsWith("@kpm.invalid"))return reply(400,{error:"Invalid email or staff role"});
     if(members.length>=50)return reply(409,{error:"Staff onboarding limit reached"});
     let scanned=false;
     for(let page=1;page<=10;page++){
@@ -87,13 +116,13 @@ Deno.serve(async(req:Request)=>{
     if(!scanned)return reply(503,{error:"Account check requires a trusted operator"});
     const {data:i,error:ie}=await admin.auth.admin.generateLink({type:"invite",email,options:{redirectTo:setup}});
     if(ie||!i?.user?.id||!i.properties?.hashed_token||i.user.email?.toLowerCase()!==email||i.user.email_confirmed_at)return reply(409,{error:"Unable to generate a new staff invitation"});
-    const {error:e}=await admin.from("memberships").insert({hospital_id:id,user_id:i.user.id,role,active:false});
+    const {error:e}=await stage(i.user.id,role);
     if(e)return reply(503,{error:"Invitation incomplete. Contact KPM before retrying."});
     const {error:a}=await admin.from("audit_events").insert({hospital_id:id,actor_id:actor,entity:"staff_invitation_"+role,operation:"INSERT",record_id:i.user.id});
     if(a)return reply(503,{error:"Invitation audit incomplete. Contact KPM."});
     return reply(200,{link:setup+"#"+new URLSearchParams({type:"invite",token_hash:i.properties.hashed_token})});
   }
-  if(b.action!=="list"&&(!roles.includes(b.role)||!uuid.test(String(b.user_id))||!members.some(m=>m.user_id===b.user_id&&m.role===b.role&&(h.active||!m.active))))return reply(409,{error:"Only staged staff can be reviewed"});
+  if(b.action!=="list"&&(customBy.has(b.user_id)||!roles.includes(b.role)||!uuid.test(String(b.user_id))||!members.some(m=>m.user_id===b.user_id&&m.role===b.role&&(h.active||!m.active))))return reply(409,{error:"Only staged staff can be reviewed"});
   const list=[];
   for(const m of members){
     const {data:a,error:ae}=await admin.auth.admin.getUserById(m.user_id);
@@ -113,6 +142,16 @@ Deno.serve(async(req:Request)=>{
     }
     list.push({user_id:m.user_id,role:m.role,email:employee?null:a.user?.email||"Unknown",username:employee?a.user.app_metadata.kpm_username:null,account_type:employee?"employee":"email",verified,mfa,approved:reviewed,membership_active:m.active});
   }
-  return reply(200,{staff:list,hospital_active:h.active});
+  const grouped=[];
+  const seen=new Set<string>();
+  for(const row of list){
+   const selected=customBy.get(row.user_id);
+   if(!selected){grouped.push(row);continue;}
+   if(seen.has(row.user_id))continue;
+   seen.add(row.user_id);
+   const all=list.filter(x=>x.user_id===row.user_id);
+   grouped.push({...row,role:"custom",modules:selected,qualified_roles:all.map(x=>x.role),verified:all.every(x=>x.verified),approved:all.every(x=>x.approved),membership_active:all.every(x=>x.membership_active)});
+  }
+  return reply(200,{staff:grouped,hospital_active:h.active});
  }catch{return reply(500,{error:"Staff onboarding unavailable. Contact KPM if retry fails."})}
 });

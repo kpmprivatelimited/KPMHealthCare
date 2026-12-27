@@ -1,3 +1,4 @@
+import {upiQrDataUrl} from './upi-qr.js?v=dynamic-upi1';
 import {labChoices} from './lab-catalog.js?v=clinic-ops1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(name,fn,primary=false)=>{const b=el('button',name,primary?'primary':'secondary');b.type='button';b.onclick=fn;return b;};
@@ -61,30 +62,59 @@ export function labPicker(formRoot,local,label='Laboratory test'){
  };
 }
 export async function upiSettings(root,h,c,{isCurrent,confirm,reload}){
- const p=panel(root,'Hospital UPI payment QR','Upload the hospital’s original bank-issued merchant QR. It is shown on the payment screen only, with the amount due. Never upload a personal QR or share payment PINs.');
+ const p=panel(root,'Hospital UPI payment QR','Enter the verified hospital merchant UPI ID. KPM creates the exact-amount QR locally on the payment screen only. No QR upload or payment gateway is required.');
  const r=await rpc(c,'kpm_hospital_upi',{h,op:'get',payload:{}});if(!isCurrent()||!r.editable)return;
- const s=live(p,r.enabled?'Verified hospital QR configured.':'UPI QR not configured.');
- const f=form(p,'Configure verified receiving account'),vpa=input(f,'Hospital UPI ID','text',{required:true,value:r.upi_id||'',maxLength:128}),payee=input(f,'Bank-verified payee name','text',{required:true,value:r.payee_name||'',maxLength:100}),file=input(f,'Bank-issued QR image (PNG or JPEG, max 1 MB)','file',{required:true,accept:'image/png,image/jpeg'}),verified=input(f,'I checked the QR and payee against the hospital’s authorized bank account','checkbox',{required:true});
- submit(f,'Save verified UPI QR',async()=>{const qr=file.files?.[0];if(!qr||!['image/png','image/jpeg'].includes(qr.type)||qr.size>1048576||!verified.checked)throw Error('Upload a valid bank-issued QR and verify the recipient account.');
-  if(!await confirm('Set the hospital payment QR for '+payee.value.trim()+' ('+vpa.value.trim()+')? Verify the receiving account: changing it affects all UPI collections.')||!isCurrent())return;
-  const path=h+'/'+crypto.randomUUID()+'.'+(qr.type==='image/png'?'png':'jpg');check(await c.storage.from('kpm-hospital-upi-qr').upload(path,qr,{contentType:qr.type,upsert:false,cacheControl:'0'}));
-  if(!isCurrent())return;await rpc(c,'kpm_hospital_upi',{h,op:'save',payload:{upi_id:vpa.value,payee_name:payee.value,qr_path:path,verified:true}});if(isCurrent()){notifyClinic('Change saved successfully.');reload();}},s,isCurrent);
- if(r.enabled)p.append(button('Disable displayed UPI QR',async()=>{try{if(await confirm('Disable the current hospital UPI QR?')&&isCurrent()){await rpc(c,'kpm_hospital_upi',{h,op:'disable',payload:{}});notifyClinic('Change saved successfully.');reload();}}catch(e){s.textContent=e.message;notifyClinic(e.message,true);}}));
+ const s=live(p,r.enabled&&r.dynamic_enabled?'Verified hospital UPI ID configured.':r.enabled?'Existing static QR configured; verify and save the UPI ID to enable exact-amount QR.':'Hospital UPI ID not configured.');
+ const f=form(p,'Configure verified receiving account'),vpa=input(f,'Hospital merchant UPI ID','text',{required:true,value:r.upi_id||'',maxLength:128,placeholder:'hospital@bank'}),payee=input(f,'Bank-verified payee name','text',{required:true,value:r.payee_name||r.workspace_name||'',maxLength:100}),verified=input(f,'I independently verified the hospital receiving account, payee and its support for amount-specific UPI QR payments','checkbox',{required:true});
+ f.append(el('p','Workspace: '+(r.workspace_name||'Selected hospital')+'. The payment app displays its bank-verified recipient name; neither KPM nor a QR can override it. Do not use an unrelated personal account.','muted'));
+ submit(f,'Save verified UPI ID',async()=>{if(!verified.checked||!/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,64}$/.test(vpa.value.trim()))throw Error('Enter valid UPI ID and verify the receiving account.');
+  if(!await confirm('Set the UPI receiving address for '+payee.value.trim()+' ('+vpa.value.trim()+')? Check the actual merchant bank account and beneficiary name first. This affects hospital UPI collections.')||!isCurrent())return;
+  await rpc(c,'kpm_hospital_upi',{h,op:'save_dynamic',payload:{upi_id:vpa.value,payee_name:payee.value,verified:true}});if(isCurrent()){notifyClinic('Verified UPI ID saved. Test a scan in your own UPI app before accepting live payments.');reload();}},s,isCurrent);
+ if(r.enabled)p.append(button('Disable UPI QR',async()=>{try{if(await confirm('Disable hospital UPI QR collection?')&&isCurrent()){await rpc(c,'kpm_hospital_upi',{h,op:'disable',payload:{}});notifyClinic('Change saved successfully.');reload();}}catch(e){s.textContent=e.message;notifyClinic(e.message,true);}}));
 }
-// Payment QR remains only in payment form; raw bank-issued image served privately, no external service.
+// QR uses a fresh, server-calculated outstanding amount, not an arbitrary client-entered amount.
 export function bindPaymentQR(root,h,c,controls,isCurrent){
- const box=el('div',undefined,'clinic-payment-qr');box.hidden=true;const method=controls.method,amount=controls.amount,ref=controls.ref;
- root.append(box);let seq=0,url=null;
- function clear(){box.replaceChildren();if(url){URL.revokeObjectURL(url);url=null;}}
- async function refresh(){const token=++seq;clear();box.hidden=method.value!=='upi';if(ref)ref.required=method.value==='upi';if(box.hidden)return;
-  box.append(el('strong','Pay by any UPI app'),el('p','Loading verified hospital payment QR…'));
-  try{const q=await rpc(c,'kpm_hospital_upi',{h,op:'get',payload:{}});if(token!==seq||!isCurrent())return;clear();
-   if(!q.enabled||!q.qr_path){box.append(el('p','No verified hospital QR is configured. Ask Hospital Admin to upload the bank-issued QR; do not pay an unverified address.'));return;}
-   const blob=check(await c.storage.from('kpm-hospital-upi-qr').download(q.qr_path));if(token!==seq||!isCurrent())return;
-   url=URL.createObjectURL(blob);const img=el('img');img.src=url;img.alt='Hospital bank-issued UPI payment QR';box.append(el('strong','Scan & pay with any UPI app'),img,el('p',q.payee_name+' · '+q.upi_id),el('p','Amount to pay: '+fmt(Math.round(Number(amount.value||0)*100))),el('p','Confirm payee and enter the exact amount in your payment app. The invoice remains unpaid until staff verifies the actual receipt.'));
-  }catch(e){if(token===seq&&isCurrent()){clear();box.append(el('p','Unable to display verified QR: '+e.message));}}
+ const box=el('div',undefined,'clinic-payment-qr');box.hidden=true;const {method,amount,ref,invoice,verified,state}=controls;root.append(box);let seq=0;
+ function required(){if(ref)ref.required=method.value==='upi'&&(!state||state.value==='received');}
+ async function refresh(){const token=++seq;box.replaceChildren();required();box.hidden=method.value!=='upi'||!invoice?.value||(verified&&!verified.checked)||state?.value==='hold';if(box.hidden)return;
+  box.append(el('strong','Pay by any UPI app'),el('p','Checking the current amount due…'));
+  try{const q=await rpc(c,'kpm_hospital_upi',{h,op:'quote',payload:{invoice_id:invoice.value}});if(token!==seq||!isCurrent()||q.invoice_id!==invoice.value)return;
+   const minor=Number(q.amount_minor);if(!Number.isSafeInteger(minor)||minor<=0)throw Error('Invalid outstanding amount');
+   amount.value=(minor/100).toFixed(2);box.replaceChildren();const img=el('img');img.src=upiQrDataUrl(q);img.alt='Amount-specific hospital UPI payment QR';img.width=320;img.height=320;
+   box.append(el('strong',q.workspace_name||q.payee_name),el('strong','Scan & pay '+fmt(minor)+' with any UPI app'),img,el('p','Bank-verified payee: '+q.payee_name+' · '+q.upi_id),el('p','Review the recipient and amount in the app. This is a payment request only; staff must verify the actual receipt. If another payment occurred, refresh before scanning.'),button('Refresh exact amount',refresh));
+  }catch(e){if(token===seq&&isCurrent()){box.replaceChildren();box.append(el('p','Unable to generate verified QR: '+e.message));}}
  }
- method.addEventListener('change',refresh);amount.addEventListener('change',refresh);void refresh();
+ method.addEventListener('change',refresh);invoice?.addEventListener('change',refresh);verified?.addEventListener('change',refresh);let previous=state?.value;state?.addEventListener('change',()=>{required();if(state.value==='hold'||previous==='hold')void refresh();previous=state.value;});void refresh();return refresh;
+}
+
+// Shared billing counter: server-side patient and invoice search, explicit identity check, and audited collection decision.
+export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='all',accounts=false}){
+ const p=panel(root,scope==='pharmacy'?'Pharmacy payment counter':'Billing counter','Find the patient by name, medical record/patient ID, phone or invoice. Choose a specific service invoice, verify identity and collect its outstanding balance.');
+ const search=form(p,'Find patient or invoice'),term=input(search,'Patient name, phone, MRN / ID or invoice number','text',{maxLength:120});
+ const list=el('div'),status=live(p);p.append(list);let selected=null,searchSeq=0;
+ const pay=form(p,'Collect or update payment status');pay.hidden=true;const summary=el('div');pay.append(summary);
+ const invoice=el('input');invoice.type='hidden';pay.append(invoice);
+ const verified=input(pay,'I checked the patient’s phone or medical record number against the selected record','checkbox',{required:true});
+ const method=input(pay,'Payment method','select',{required:true});options(method,[['cash','Cash'],['upi','UPI / QR']]);
+ const state=input(pay,'Payment status','select',{required:true});options(state,[['pending','Pending'],['hold','Hold'],['received','Received']]);state.value='pending';
+ const amount=input(pay,'Actual amount received (₹)','number',{min:'0.01',step:'0.01',required:true}),ref=input(pay,'Verified bank UPI transaction reference','text',{maxLength:100});
+ const refreshQR=bindPaymentQR(pay,h,c,{method,amount,ref,invoice,verified,state},isCurrent);
+ function toggle(){amount.readOnly=state.value!=='received';ref.required=state.value==='received'&&method.value==='upi';ref.disabled=method.value!=='upi'||state.value!=='received';}
+ method.addEventListener('change',toggle);state.addEventListener('change',toggle);
+ function choose(row){if(!row.can_collect||Number(row.balance_minor)<=0)return;selected=row;invoice.value=row.id;pay.hidden=false;summary.replaceChildren(el('h3',row.full_name+' · '+row.mrn),el('p','Phone: '+(row.phone||'Not recorded')+' · Patient ID: '+row.patient_id),el('p',(serviceLabels[row.service_category]||'General')+' · '+row.invoice_no),el('strong','Total '+fmt(row.total_minor)+' · Received '+fmt(row.paid_minor)+' · Outstanding '+fmt(row.balance_minor)));
+  verified.checked=false;method.value=row.method_name||'';state.value=row.collection_state==='hold'?'hold':'pending';amount.value=(Number(row.balance_minor)/100).toFixed(2);ref.value='';toggle();void refreshQR();pay.scrollIntoView?.({block:'nearest'});}
+ async function load(){const token=++searchSeq;status.textContent='Loading hospital invoices…';const rows=await rpc(c,'kpm_billing_counter',{h,op:'list',payload:{search:term.value.trim(),scope}});if(!isCurrent()||token!==searchSeq)return;
+  list.replaceChildren();selected=null;invoice.value='';pay.hidden=true;verified.checked=false;void refreshQR();
+  table(list,['Patient','Phone','MRN / ID','Service','Invoice','Total','Received','Outstanding','Status','Action'],rows.map(r=>[r.full_name,r.phone||'—',r.mrn||r.patient_id,serviceLabels[r.service_category]||'General',r.invoice_no,fmt(r.total_minor),fmt(r.paid_minor),fmt(r.balance_minor),r.collection_state==='received'?'Received':(Number(r.paid_minor)>0?'Partially received · ':'')+(r.collection_state==='hold'?'Hold':'Pending'),r.can_collect&&Number(r.balance_minor)>0?button('Select bill',()=>choose(r)):'View only']));
+  status.textContent=rows.length+' matching invoices (up to 100; newest outstanding first).';}
+ submit(search,'Search / refresh invoices',load,status,isCurrent);
+ submit(pay,'Save payment status',async()=>{const row=selected;if(!row||!verified.checked||row.id!==invoice.value)throw Error('Select the invoice and verify the patient identity first.');
+  if(state.value==='received'){const received=paise(amount.value);if(received<1||received>Number(row.balance_minor))throw Error('Enter the amount actually received, within the outstanding balance.');if(method.value==='upi'&&!/^[A-Za-z0-9-]{6,100}$/.test(ref.value.trim()))throw Error('Enter the verified UPI transaction reference.');if(!await confirm('Confirm actual '+method.value.toUpperCase()+' funds received: '+fmt(received)+' for this invoice? Verify the bank transaction or physical cash first.')||!isCurrent())return;
+   await rpc(c,accounts&&scope==='all'?'kpm_confirm_payment':'kpm_pharmacy_payment',{h,i:row.id,amount:received,method_name:method.value,bank_reference:ref.value.trim()||null});
+  }else{if(!await confirm('Mark this bill '+state.value.toUpperCase()+'? No money will be recorded.')||!isCurrent())return;
+   await rpc(c,'kpm_billing_counter',{h,op:'state',payload:{invoice_id:row.id,state:state.value,method:method.value}});}
+  if(isCurrent()){notifyClinic(state.value==='received'?'Verified receipt recorded.':'Collection status saved; no payment recorded.');await load();}},status,isCurrent);
+ toggle();await load();
 }
 
 function parseCSV(value){
@@ -131,11 +161,7 @@ export async function pharmacyWorkspace(root,h,c,{isCurrent,confirm,reload,presc
    }catch(e){s.textContent='Pharmacy sale not completed: '+e.message;notifyClinic(s.textContent,true);}finally{if(isCurrent())invoiceButton.disabled=false;}},true);invoiceButton.disabled=true;
   function renderCart(){cartBox.replaceChildren();table(cartBox,['Medicine','Batch','Quantity','Unit price','Total','Action'],cart.map(x=>[x.rx.medicine,x.batch.batch_no,x.quantity,fmt(x.batch.unit_sale_minor),fmt(x.quantity*x.batch.unit_sale_minor),button('Remove',()=>{cart.splice(cart.indexOf(x),1);selectedBills.delete(x.rx.id);if(!cart.length)selectedPatient='';key=crypto.randomUUID();updateRx();updateBatch();renderCart();})]));cartBox.append(el('p','Bill total: '+fmt(cart.reduce((n,x)=>n+x.quantity*x.batch.unit_sale_minor,0))));invoiceButton.disabled=cart.length===0;cartBox.append(invoiceButton);}
   submit(order,'Add medicine to bill',async()=>{const x=prescriptions.find(z=>z.id===rx.value),b=data.batches.find(z=>z.id===stock.value),q=Number(count.value);if(!x||!b||!Number.isInteger(q)||q<1||(x.quantity_prescribed&&q!==x.quantity_prescribed)||b.quantity<q+cart.filter(y=>y.batch.id===b.id).reduce((n,y)=>n+y.quantity,0))throw Error('Choose matching stock and exact prescribed quantity.');if(cart.some(y=>y.rx.id===x.id))throw Error('Prescription already added');selectedPatient=x.patient_id;cart.push({rx:x,batch:b,quantity:q});selectedBills.add(x.id);key=crypto.randomUUID();updateRx();updateBatch();renderCart();},s,isCurrent);p.append(cartBox);renderCart();
-  const pay=form(p,'Verify pharmacy payment'),invoice=input(pay,'Outstanding pharmacy invoice','select',{required:true});options(invoice,data.bills.filter(i=>Number(i.total)>Number(i.paid)).map(i=>[i.id,i.number+' · '+fmt(i.total-i.paid)]));
-  const amount=input(pay,'Amount actually received (₹)','number',{required:true,min:'0.01',step:'0.01'}),method=input(pay,'Method','select',{required:true});options(method,[['cash','Cash'],['upi','UPI']]);const ref=input(pay,'Verified UPI transaction reference','text',{maxLength:100});
-  invoice.onchange=()=>{const i=data.bills.find(x=>x.id===invoice.value);amount.value=i?(Number(i.total)-Number(i.paid))/100:'';amount.dispatchEvent(new Event('change'));};
-  bindPaymentQR(pay,h,c,{method,amount,ref},isCurrent);
-  submit(pay,'Mark verified payment received',async()=>{if(!await confirm('Confirm the actual '+method.value.toUpperCase()+' amount received, ₹'+amount.value+'? This records payment but does not change stock again.')||!isCurrent())return;await rpc(c,'kpm_pharmacy_payment',{h,i:invoice.value,amount:paise(amount.value),method_name:method.value,bank_reference:ref.value||null});if(isCurrent()){notifyClinic('Change saved successfully.');reload();}},s,isCurrent);
+  await billingCounter(p,h,c,{isCurrent,confirm,reload,scope:'pharmacy'});
  }
  const inv=panel(root,'Stock inventory','Current batches with quantities, costs, prices, expiry and low-stock indicators.');
  table(inv,['Category','Item','Batch','Expiry','On hand','Unit cost','Unit sale','Stock signal'],data.batches.map(b=>[b.item_category,b.medicine,b.batch_no,b.expiry_date,b.quantity+' '+b.unit_label,b.unit_cost_minor==null?'Not set':fmt(b.unit_cost_minor),b.unit_sale_minor==null?'Not set':fmt(b.unit_sale_minor),b.expiry_date<new Date().toISOString().slice(0,10)?'Expired':b.quantity<=b.reorder_level?'Low stock':'In stock']));
