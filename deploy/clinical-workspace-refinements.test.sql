@@ -32,6 +32,8 @@ insert into public.care_assignments(hospital_id,patient_id,user_id) values
 ('00000000-0000-4c00-8a00-000000000011','00000000-0000-4c00-8a00-000000000013','00000000-0000-4c00-8a00-000000000022'),
 ('00000000-0000-4c00-8a00-000000000011','00000000-0000-4c00-8a00-000000000013','00000000-0000-4c00-8a00-000000000023'),
 ('00000000-0000-4c00-8a00-000000000011','00000000-0000-4c00-8a00-000000000013','00000000-0000-4c00-8a00-000000000024');
+insert into public.staff_profiles(hospital_id,user_id,role,display_name) values('00000000-0000-4c00-8a00-000000000011','00000000-0000-4c00-8a00-000000000022','doctor','Synthetic verified doctor');
+insert into public.audit_events(hospital_id,actor_id,entity,operation,record_id) values('00000000-0000-4c00-8a00-000000000011','00000000-0000-4c00-8a00-000000000021','staff_onboarding_doctor','APPROVE','00000000-0000-4c00-8a00-000000000022');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000021","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000021"}',true);
 do $t$ declare h uuid:='00000000-0000-4c00-8a00-000000000011';other uuid:='00000000-0000-4c00-8a00-000000000012';p uuid:='00000000-0000-4c00-8a00-000000000013';path text:=h::text||'/00000000-0000-4c00-8a00-000000000099.png';begin

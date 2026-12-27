@@ -1,14 +1,14 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub} from './patient-hub.js?v=patient-hub1';
-import {revenueDashboard,hospitalVerificationWhatsApp} from './clinic-operations.js?v=stock-artwork1';
+import {revenueDashboard,hospitalVerificationWhatsApp} from './clinic-operations.js?v=workflow-handoff1';
 
 const $=id=>document.getElementById(id);
 const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=stock-artwork1');
-  clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),()=>{},()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=workflow-handoff1');
+  clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
 
@@ -626,7 +626,7 @@ function configureNavigation(){
   $('dashboard-mfa-state').className='security-state '+(sessionMfa?'on':'off');$('dashboard-mfa-state').textContent=sessionMfa?'Enabled':'Off';$('dashboard-mfa-summary').textContent=sessionMfa?'Your account uses a second sign-in step.':'2FA is already off. You can turn it on at any time.';$('dashboard-mfa-action').textContent=sessionMfa?'Turn off 2FA':'Turn on 2FA';
   setWorkspaceTab(patientMode?'patient-connect':'overview');
 }
-function setWorkspaceTab(tab){
+function setWorkspaceTab(tab,context={}){
   if(!workspaceMode)return;
   const allowed=workspaceMode==='patient'?['patient-connect','security']:workspaceMode==='super'?['overview','create','hospitals','invite','readiness','security']:canManageStaff?['overview','staff','readiness','security']:['overview','readiness','security'];
   if(!allowed.includes(tab)&&(workspaceMode==='patient'||!clinical.allowed().includes(tab)))return;
@@ -646,7 +646,7 @@ function setWorkspaceTab(tab){
   $('release-panel').hidden=tab!=='readiness';if(tab==='readiness')void refreshReadiness();else readinessSeq++;$('account-security-panel').hidden=tab!=='security';$('dashboard-security-shortcut').hidden=tab!=='overview';
   const titles={'patient-connect':'My hospitals & appointments',overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status',security:'Account security'};
   const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | '+workspaceBrandName;$('workspace-breadcrumb').textContent=title;
-  if(clinical.allowed().includes(tab))clinical.show(tab);
+  if(clinical.allowed().includes(tab))clinical.show(tab,context.hospitalId||'',false,context);
   if($('production-nav').classList.contains('mobile-open')){
     $('page-heading').tabIndex=-1;
     $('page-heading').focus();

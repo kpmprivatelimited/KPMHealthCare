@@ -275,3 +275,9 @@ body{font-family:Inter,system-ui,sans-serif}
 .pharmacy-category-preview .pharmacy-stock-artwork{width:54px;height:54px;}
 .pharmacy-item-label{gap:.7rem;align-items:center;}
 .pharmacy-art-credit{margin:.7rem 0 0;font-size:.75rem;line-height:1.3;}
+
+.pharmacy-billing-handoff{border:2px solid #3b9682!important;background:#effaf5!important;}
+.pharmacy-billing-handoff strong{display:block;overflow-wrap:anywhere;margin:.5rem 0;color:#195f50;}
+.pharmacy-billing-handoff button,.invoice-copy-box button,.invoice-copy-box a{margin:.6rem .5rem .2rem 0;white-space:normal;}
+.invoice-copy-box{background:#f3faf6!important;}
+.invoice-copy-box a[aria-disabled=true]{pointer-events:none;opacity:.45;}
