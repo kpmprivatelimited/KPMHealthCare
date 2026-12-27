@@ -315,3 +315,10 @@ body{font-family:Inter,system-ui,sans-serif}
 .plan-request-list{margin:16px 0}.plan-request-row{border:1px solid #cce2dc;border-radius:12px;padding:14px;margin:10px 0;background:#f8fcfb;display:grid;gap:8px}.plan-request-row h3,.plan-request-row p{margin:0}.plan-request-row button{justify-self:start}
 .plan-term-details{display:grid;gap:16px;margin-top:12px}.plan-term-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.plan-term-grid>div{border:1px solid #d7e6e3;border-radius:12px;padding:12px;display:grid;gap:5px}.plan-term-grid strong{font-size:1.03rem;color:#13665b}.plan-term-grid span{font-size:.85rem}
 @media(max-width:740px){.plan-term-grid{grid-template-columns:1fr}#plan-upgrade-banner{align-items:flex-start;flex-direction:column}}
+
+.hospital-profile-preview{display:flex;align-items:center;gap:14px;padding:16px;background:#f1f8f6;border:1px solid #c9e3db;border-radius:12px;margin:1rem 0}
+.hospital-profile-preview>div{display:grid;gap:.3rem;min-width:0;overflow-wrap:anywhere}
+.hospital-profile-mark{display:grid;place-items:center;flex:0 0 64px;height:64px;background:#fff;border:1px solid #c9e3db;border-radius:12px;color:#08766d;font-size:30px}
+.hospital-custom-logo{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;padding:3px}
+#workspace-brand-mark{overflow:hidden;flex-shrink:0}
+#branding-form{margin-top:1rem}

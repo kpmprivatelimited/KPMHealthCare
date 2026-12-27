@@ -487,11 +487,31 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  const reportCorrections=x=>x.uploaded_by===uid&&has('doctor','lab_technician')?correctionControls('reports',x,{amend:!x.released&&!x.cancelled_at,cancel:!x.released&&!x.cancelled_at,history:true,amendLabel:'Edit draft report',cancelLabel:'Cancel draft report'}):'—';
  const reportFields=[['title','Report title','text'],['report_date','Report date','date',null,true],['file','PDF file (max 5 MB)','file']];
  if(id==='patients'){
- const p=panel('Patient directory','Register verified patient identities and maintain hospital-specific contact details.');
- if(has('hospital_admin','receptionist')){form(p,'Register patient',[['mrn','Medical record number','text'],['name','Patient name','text'],['dob','Date of birth','date',null,true],...contactFields],'Register patient',v=>insert('patients',{mrn:v.mrn,full_name:v.name,date_of_birth:v.dob||null,phone:v.phone||null,email:v.email||null}));
- p.append(el('p','Use Edit demographics on a patient row to correct their name, date of birth or contact details. Medical record numbers and portal ownership remain unchanged.','muted'));}
- if(has('hospital_admin')){form(p,'Assign care team',[pfield,['staff','Care team member','select',staff.filter(x=>['doctor','nurse','lab_technician','pharmacist'].includes(x.role)).map(x=>[x.user_id,x.display_name+' · '+x.role])]],'Assign staff',v=>insert('care_assignments',{patient_id:v.p,user_id:v.staff,active:true}));table(p,['Patient','Care team','Status'],(d.care_assignments||[]).map(x=>[pname(x.patient_id),sname(x.user_id),x.active?'Active':'Inactive']));}
- table(p,['MRN','Name','Date of birth','Phone','Email','Correction'],patients.map(x=>[x.mrn,x.full_name,x.date_of_birth,x.phone,x.email,has('hospital_admin','receptionist')?correctionControls('patients',x,{amend:true,history:true,amendLabel:'Edit demographics'}):'—']));}
+ const p=panel('Patient directory','Register a patient, select a hospital record, and assign the eligible treating doctor. Record numbers are generated automatically; registration does not link a portal account.');
+ const canRegister=has('hospital_admin','receptionist'),admin=has('hospital_admin');
+ const eligibleDoctors=admin?await rpc('kpm_patient_directory',{op:'doctors',payload:{}}):[];if(!isCurrent())return;
+ const requested=workflow.context?.patientId||'';
+ if(requested&&!patients.some(x=>x.id===requested)){const matches=check(await c.from('patients').select('*').eq('hospital_id',h).eq('id',requested).limit(1));if(!isCurrent())return;patients.push(...matches);}
+ const picker=el('select'),label=el('label','Registered patient'),details=el('div');picker.id='patient-directory-selector';label.htmlFor=picker.id;
+ const blank=el('option','Select a patient');blank.value='';picker.append(blank);for(const x of [...patients].sort((a,b)=>a.full_name.localeCompare(b.full_name)||a.mrn.localeCompare(b.mrn))){const o=el('option',x.full_name+' · '+x.mrn);o.value=x.id;picker.append(o);}picker.value=patients.some(x=>x.id===requested)?requested:'';
+ if(canRegister){const registration=el('details');registration.append(el('summary','Register new patient'));registration.open=patients.length===0;p.append(registration);
+ form(registration,'New patient',[['name','Patient name','text'],['dob','Date of birth','date',null,true],...contactFields],'Register patient',async v=>{const r=await rpc('kpm_patient_directory',{op:'register',payload:{full_name:v.name,date_of_birth:v.dob||null,phone:v.phone||null,email:v.email||null}});if(!isCurrent())return;notifyClinic('Patient registered. Medical record number: '+r.mrn);workflow.navigate?.('patients',{patientId:r.id});},'Confirm this is a new patient, not an existing record. KPM will generate the hospital record number; no patient portal account will be linked.');}
+ p.append(label,picker,details);
+ function drawPatient(){details.replaceChildren();const x=patients.find(y=>y.id===picker.value);if(!x){details.append(el('p','Select a registered patient to display their details and actions.','muted'));return;}
+ const selected=el('section',undefined,'panel');selected.append(el('h3',x.full_name+' · '+x.mrn));
+ table(selected,['Medical record number','Name','Date of birth','Phone','Email'],[[x.mrn,x.full_name,x.date_of_birth,x.phone,x.email]]);
+ if(canRegister)selected.append(correctionControls('patients',x,{amend:true,history:true,amendLabel:'Edit demographics'}));
+ if(admin){const assignments=(d.care_assignments||[]).filter(a=>a.patient_id===x.id);
+  const current=assignments.filter(a=>a.active);selected.append(el('h3','Assigned care team'));table(selected,['Team member','Status'],assignments.map(a=>[eligibleDoctors.find(z=>z.user_id===a.user_id)?.display_name||sname(a.user_id),a.active?'Active':'Inactive']));
+  const available=eligibleDoctors.filter(z=>!current.some(a=>a.user_id===z.user_id));
+  if(available.length){form(selected,'Assign treating doctor',[['doctor','Eligible doctor','select',available.map(z=>[z.user_id,z.display_name])]],'Assign doctor',async v=>{await rpc('kpm_patient_directory',{op:'assign',payload:{patient_id:x.id,doctor_id:v.doctor}});if(isCurrent()){notifyClinic('Doctor assigned to '+x.full_name+'.');workflow.navigate?.('patients',{patientId:x.id});}},'Authorize the selected verified doctor to care for '+x.full_name+'?');}else selected.append(el('p','No additional eligible doctors are available for this patient.','muted'));
+  const others=staff.filter(z=>['nurse','lab_technician','pharmacist'].includes(z.role)&&!current.some(a=>a.user_id===z.user_id));
+  if(others.length){const extra=el('details');extra.append(el('summary','Additional care team (optional)'));form(extra,'Assign other care team member',[['staff','Care team member','select',others.map(z=>[z.user_id,z.display_name+' · '+z.role])]],'Assign staff',v=>insert('care_assignments',{patient_id:x.id,user_id:v.staff,active:true}),'Authorize this care team member for '+x.full_name+'?');selected.append(extra);}
+ }
+ details.append(selected);}
+ picker.onchange=drawPatient;drawPatient();
+ }
+
  if(id==='appointments'){const scheduler=has('hospital_admin','receptionist');if(scheduler&&(!workflow.planAllows||workflow.planAllows('patient-app')))await renderPatientQueue(root,h,async(h,op,payload)=>check(await c.rpc('kpm_patient_portal_hospital',{h,op,payload})),{isCurrent,confirm:confirmAction,reload,connections:false});if(!isCurrent())return;const p=panel('Appointments & queue','Choose the patient and active consultation doctor. The appointment is automatically routed to that doctor; authorized users may open the consultation worklist.');
  const activeDoctors=scheduler?await rpc('kpm_appointment_doctors',{}):doctors;if(!isCurrent())return;
  const doctorField=['dr','Active consultation doctor','select',activeDoctors.map(x=>[x.user_id,x.display_name])],visitFields=[doctorField,['at','Visit date and time (local)','datetime-local'],['reason','Visit reason','text',null,true]];

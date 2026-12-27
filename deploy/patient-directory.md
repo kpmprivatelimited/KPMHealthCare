@@ -1,0 +1,7 @@
+# Patient Directory and automatic record numbers
+
+Patients now opens a single Registered patient selector and a collapsible New patient registration form. New registrations automatically receive a unique hospital-scoped KPM medical record number; existing MRNs are unchanged. The server locks the hospital when generating the identifier and rejects duplicate explicit legacy/import MRNs case-insensitively. It does not auto-link patient portal accounts. After registration, the current patient is preselected.
+
+Only authorized hospital administrators and receptionists can register patients under an enabled Patients module. Selecting an existing record shows that patient's demographics and available actions. Hospital Admin can assign an independently verified eligible treating doctor through the new guarded RPC, with existing other clinical care-team assignments available in an optional collapsed section. All existing patient-specific role and hospital isolation controls remain active. Registration never creates an appointment or clinical signature. The current Appointments screen is unchanged; the owner will guide its next refinement separately.
+
+Apply `patient-directory.sql`, then run `clinical-workspace-refinements.test.sql` and `patient-directory.test.sql` in a single rollback. The synthetic tests cover generated unique MRNs, existing identity, eligible and idempotent doctor assignment, cross-hospital rejection and unauthorized registration.

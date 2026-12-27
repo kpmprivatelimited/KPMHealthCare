@@ -1,13 +1,13 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import {createPatientHub} from './patient-hub.js?v=subscription-term1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=subscription-term1';
+import {createPatientHub} from './patient-hub.js?v=patient-directory1';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=patient-directory1';
 
 const $=id=>document.getElementById(id);
 const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=subscription-term1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=patient-directory1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
@@ -153,7 +153,7 @@ function clearAccess(){
   planLoadSeq++;subscriptionSeq++;planNotificationSeq++;clearInterval(planNotificationTimer);$('plan-upgrade-badge').hidden=true;$('plan-upgrade-banner').hidden=true;$('hospital-subscription-panel').hidden=true;$('hospital-subscription-content').replaceChildren();$('platform-plans').hidden=true;$('plan-content').replaceChildren();
   revenueSeq++;clearInterval(revenueTimer);$('hospital-revenue-panel').hidden=true;$('revenue-content').replaceChildren();$('revenue-hospital').replaceChildren();
   patientHub?.hide();$('patient-hub-panel').hidden=true;
-  closeKpmDialog();$('clinic-feedback')?.remove();brandVersion++;brandLoadSeq++;$('hospital-branding-panel').hidden=true;$('branding-name').value='';$('branding-status').textContent='';$('branding-hospital').replaceChildren();
+  closeKpmDialog();$('clinic-feedback')?.remove();brandVersion++;brandLoadSeq++;$('hospital-branding-panel').hidden=true;$('branding-name').value='';$('branding-status').textContent='';$('branding-hospital').replaceChildren();currentProfile=null;clearProfileDraft();
   releaseSeq++;$('release-documents-list').replaceChildren();$('release-documents-hospital').replaceChildren();$('release-documents-status').textContent='';$('release-feedback').hidden=true;
   closeAccountControls();
   sessionMfa=false;sessionClinicalVerified=false;verifiedClinicalItems=[];clinical?.reset();$('limited-identity').textContent='';$('security-status').textContent='';clearEmployeeSecret();$('staff-username').value='';$('employee-new-password').value='';$('employee-confirm-password').value='';
@@ -646,7 +646,7 @@ function setWorkspaceTab(tab,context={}){
   $('hospital-hold').hidden=tab!=='overview'||workspaceMode==='super'||workspaceMode==='patient';$('platform-hold').hidden=tab!=='overview';
   if(!$('hospital-hold').hidden)void refreshDashboardClinicalStatus();else dashboardClinicalSeq++;
   const showSubscription=tab==='security'&&workspaceMode==='hospital';$('hospital-subscription-panel').hidden=!showSubscription;if(showSubscription)void renderHospitalSubscription();else{subscriptionSeq++;$('hospital-subscription-content').replaceChildren();}
-  const showBrand=tab==='security'&&workspaceMode==='hospital';$('hospital-branding-panel').hidden=!showBrand;if(showBrand)void prepareBranding();else brandVersion++;
+  const showBrand=tab==='security'&&workspaceMode==='hospital';$('hospital-branding-panel').hidden=!showBrand;if(showBrand)void prepareBranding();else{brandVersion++;currentProfile=null;clearProfileDraft();}
   const showRelease=(tab==='security'&&['hospital','super'].includes(workspaceMode))||(tab==='readiness'&&workspaceMode==='super');
   $('release-documents-panel').hidden=!showRelease;if(showRelease)void prepareReleaseDocuments();else{releaseSeq++;$('release-documents-list').replaceChildren();dismissReleaseFeedback();}
   $('release-panel').hidden=tab!=='readiness';if(tab==='readiness')void refreshReadiness();else readinessSeq++;$('account-security-panel').hidden=tab!=='security';$('dashboard-security-shortcut').hidden=tab!=='overview';
@@ -766,50 +766,91 @@ function renderWorkspaceIcon(name,platform=false){
  };
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','28');svg.setAttribute('height','28');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');for(const pd of paths[kind]){const path=document.createElementNS(ns,'path');path.setAttribute('d',pd);svg.append(path);}mark.append(svg);
 }
-function setWorkspaceBrand(name,platform=false){
+function setWorkspaceBrand(name,platform=false,profile=null){
  workspaceBrandName=(typeof name==='string'&&name.trim())?name:'KPM Health Care';
  $('workspace-brand-name').textContent=workspaceBrandName;$('workspace-top-brand').textContent=workspaceBrandName;
- $('workspace-brand-caption').textContent=platform?'Production workspace':'Client workspace';renderWorkspaceIcon(workspaceBrandName,platform);
+ $('workspace-brand-caption').textContent=platform?'Production workspace':profile?.primary_doctor?'Primary doctor: '+profile.primary_doctor:'Client workspace';renderWorkspaceIcon(workspaceBrandName,platform);if(!platform&&profile?.logo_png)renderProfileLogo($('workspace-brand-mark'),profile.logo_png,()=>renderWorkspaceIcon(workspaceBrandName,false));
  if(workspaceMode)document.title=$('page-heading').textContent+' | '+workspaceBrandName;
 }
-async function brandingRPC(h,desired=null){const {data,error}=await client.rpc('kpm_hospital_branding',{h,desired});if(error||!data)throw Error(error?.message||'Branding unavailable');return data;}
+// The logo is local, private raster data returned by the verified hospital profile RPC.
+function renderProfileLogo(mark,png,fallback){
+ if(!mark)return;
+ if(typeof png!=='string'||png.length>174764||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(png)){fallback();return;}
+ const img=document.createElement('img');img.alt='';img.className='hospital-custom-logo';img.onerror=()=>{if(mark.contains(img))fallback();};img.src='data:image/png;base64,'+png;mark.replaceChildren(img);
+}
+export async function normalizeHospitalLogo(file){
+ if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size<1||file.size>3*1024*1024)throw Error('Choose a PNG, JPEG or WebP image up to 3 MB.');
+ const url=URL.createObjectURL(file);let image;
+ try{
+  image=new Image();image.src=url;await image.decode();
+  if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth>8192||image.naturalHeight>8192)throw Error('Image dimensions exceed the supported limit.');
+  for(const size of [384,320,256,192,128]){
+   const ratio=Math.min(1,size/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(image.naturalHeight*ratio));const ctx=canvas.getContext('2d');if(!ctx)throw Error('Image processing is not available in this browser.');ctx.drawImage(image,0,0,canvas.width,canvas.height);const encoded=canvas.toDataURL('image/png');canvas.width=canvas.height=1;
+   if(encoded.startsWith('data:image/png;base64,')&&encoded.length<=174786)return encoded.substring('data:image/png;base64,'.length);
+  }
+  throw Error('The logo cannot be compressed to the supported size. Choose a simpler logo.');
+ }finally{URL.revokeObjectURL(url);}
+}
+async function profileRPC(h,op='get',payload={}){const {data,error}=await client.rpc('kpm_hospital_profile',{h,op,payload});if(error||!data)throw Error(error?.message||'Hospital profile unavailable');return data;}
 async function loadWorkspaceBrand(h,version){
- const seq=++brandLoadSeq;try{const result=await brandingRPC(h);const ids=[...new Set(verifiedClinicalItems.map(x=>x.id))];if(seq===brandLoadSeq&&accessVersion===version&&workspaceMode!=='super'&&ids.length===1&&ids[0]===h)setWorkspaceBrand(result.display_name);}
+ const seq=++brandLoadSeq;try{const result=await profileRPC(h);const ids=[...new Set(verifiedClinicalItems.map(x=>x.id))];if(seq===brandLoadSeq&&accessVersion===version&&workspaceMode!=='super'&&ids.length===1&&ids[0]===h)setWorkspaceBrand(result.display_name,false,result);}
  catch{} // Registered name remains the safe default.
 }
-const brandSelect=$('branding-hospital'),brandInput=$('branding-name'),brandStatus=$('branding-status'),brandSave=$('branding-save'),brandReset=$('branding-reset');
+const brandSelect=$('branding-hospital'),brandInput=$('branding-name'),brandStatus=$('branding-status'),brandSave=$('branding-save'),brandReset=$('branding-reset'),brandDoctor=$('branding-doctor'),brandLogo=$('branding-logo'),brandEdit=$('branding-edit'),brandForm=$('branding-form'),brandRemove=$('branding-remove-logo'),brandCancel=$('branding-cancel');
+let currentProfile=null,logoAction='keep',newLogo=null,logoVersion=0;
 function brandCurrent(seq,h){return brandVersion===seq&&brandSelect.value===h&&workspaceMode==='hospital'&&!$('hospital-branding-panel').hidden;}
+function profilePreview(name,doctor,png){
+ $('branding-preview-name').textContent=name||'Hospital';
+ $('branding-preview-doctor').textContent=doctor?'Primary doctor: '+doctor:'Primary doctor not set';
+ const mark=$('branding-preview-mark'),fallback=()=>{mark.textContent='+';};
+ if(png)renderProfileLogo(mark,png,fallback);else fallback();
+}
+function previewPending(){profilePreview(brandInput.value.trim()||currentProfile?.registered_name,brandDoctor.value.trim(),logoAction==='replace'?newLogo:logoAction==='remove'?null:currentProfile?.logo_png);}
+function clearProfileDraft(){logoVersion++;logoAction='keep';newLogo=null;brandLogo.value='';brandForm.hidden=true;brandSave.disabled=false;brandDoctor.value=currentProfile?.primary_doctor||'';brandInput.value=currentProfile?.display_name||'';profilePreview(currentProfile?.display_name,currentProfile?.primary_doctor,currentProfile?.logo_png);}
+function applyProfile(d){currentProfile=d;clearProfileDraft();$('branding-registered').textContent='Registered hospital: '+d.registered_name;brandEdit.disabled=!d.editable;brandStatus.textContent=d.editable?'Profile Edit is available for this authorized Hospital Admin.':'This workspace is read-only.';}
 async function prepareBranding(){
  const opts=[...new Map(verifiedClinicalItems.filter(x=>x.role==='hospital_admin'&&x.approved).map(x=>[x.id,x])).values()];
  const prev=brandSelect.value;brandSelect.replaceChildren(...opts.map(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;return o;}));if(opts.some(x=>x.id===prev))brandSelect.value=prev;await refreshBranding();
 }
 async function refreshBranding(){
- const seq=++brandVersion,h=brandSelect.value;brandInput.disabled=brandSave.disabled=brandReset.disabled=true;brandStatus.textContent='Loading workspace branding…';$('branding-registered').textContent='';brandInput.value='';
+ const seq=++brandVersion,h=brandSelect.value;currentProfile=null;clearProfileDraft();brandEdit.disabled=true;brandStatus.textContent='Loading hospital profile…';$('branding-registered').textContent='';
  if(!h){brandStatus.textContent='No approved Hospital Admin assignment is available.';return;}
- try{const d=await brandingRPC(h);if(!brandCurrent(seq,h))return;brandInput.value=d.display_name;$('branding-registered').textContent='Registered hospital: '+d.registered_name;brandInput.disabled=brandSave.disabled=brandReset.disabled=!d.editable;brandStatus.textContent=d.editable?'Only the authorized Hospital Admin can change this display name.':'This workspace is read-only.';}
- catch(e){if(brandCurrent(seq,h))brandStatus.textContent='Unable to load branding: '+e.message;}
+ try{const d=await profileRPC(h);if(brandCurrent(seq,h))applyProfile(d);}
+ catch(e){if(brandCurrent(seq,h))brandStatus.textContent='Unable to load profile: '+e.message;}
 }
 brandSelect.addEventListener('change',refreshBranding);
-async function saveBranding(reset=false){
- const seq=brandVersion,h=brandSelect.value,desired=reset?'':brandInput.value.trim();if(!brandCurrent(seq,h))return;
- if(!reset&&(desired.length<2||desired.length>100)){brandStatus.textContent='Enter a display name of 2–100 characters.';return;}
- if(!await kpmConfirm(reset?'Restore the registered hospital name as the workspace display name?':'Show “'+desired+'” to this hospital’s staff and patients? Registered identity and access stay unchanged.',{title:reset?'Reset workspace branding':'Save workspace branding',button:reset?'Reset name':'Save display name'})||!brandCurrent(seq,h))return;
- brandSave.disabled=brandReset.disabled=true;brandStatus.textContent='Saving workspace branding…';
- try{const d=await brandingRPC(h,desired);if(!brandCurrent(seq,h))return;brandInput.value=d.display_name;$('branding-registered').textContent='Registered hospital: '+d.registered_name;const ids=[...new Set(verifiedClinicalItems.map(x=>x.id))];if(ids.length===1&&ids[0]===h){brandLoadSeq++;setWorkspaceBrand(d.display_name);}brandStatus.textContent='Workspace display name saved successfully.';}
- catch(e){if(brandCurrent(seq,h))brandStatus.textContent='Unable to save branding: '+e.message;}
- finally{if(brandCurrent(seq,h))brandSave.disabled=brandReset.disabled=false;}
+brandEdit.onclick=()=>{if(!currentProfile?.editable||!brandCurrent(brandVersion,brandSelect.value))return;clearProfileDraft();brandForm.hidden=false;brandInput.focus();brandStatus.textContent='Edit your hospital presentation profile, then save.';};
+brandInput.oninput=brandDoctor.oninput=previewPending;
+brandReset.onclick=()=>{if(currentProfile){brandInput.value=currentProfile.registered_name;previewPending();}};
+brandRemove.onclick=()=>{logoVersion++;logoAction='remove';newLogo=null;brandLogo.value='';brandSave.disabled=false;previewPending();brandStatus.textContent='Logo will be removed when you save.';};
+brandCancel.onclick=()=>{clearProfileDraft();brandStatus.textContent='Profile edit canceled.';};
+brandLogo.onchange=async()=>{
+ const file=brandLogo.files?.[0];if(!file)return;const seq=brandVersion,h=brandSelect.value,token=++logoVersion;brandSave.disabled=true;brandStatus.textContent='Processing logo locally…';
+ try{const png=await normalizeHospitalLogo(file);if(!brandCurrent(seq,h)||token!==logoVersion||brandForm.hidden)return;logoAction='replace';newLogo=png;previewPending();brandStatus.textContent='Logo preview ready. Save profile to apply.';}
+ catch(e){if(brandCurrent(seq,h)&&token===logoVersion){brandLogo.value='';brandStatus.textContent='Unable to prepare logo: '+e.message;}}
+ finally{if(brandCurrent(seq,h)&&token===logoVersion)brandSave.disabled=false;}
+};
+async function saveBranding(){
+ const seq=brandVersion,h=brandSelect.value,name=brandInput.value.trim(),doctor=brandDoctor.value.trim();if(!brandCurrent(seq,h)||!currentProfile?.editable||brandForm.hidden||brandSave.disabled)return;
+ if(name.length<2||name.length>100||doctor&&(doctor.length<2||doctor.length>100)){brandStatus.textContent='Enter a hospital name and, if provided, doctor display name of 2–100 characters.';return;}
+ const draft={display_name:name,primary_doctor:doctor,logo_action:logoAction,logo_png:logoAction==='replace'?newLogo:null};
+ if(!await kpmConfirm('Save this presentation profile for your hospital? Registered identity and verified clinical signers are unchanged.',{title:'Save hospital profile',button:'Save profile'})||!brandCurrent(seq,h)||brandForm.hidden)return;
+ brandSave.disabled=true;brandEdit.disabled=true;brandStatus.textContent='Saving hospital profile…';
+ try{const d=await profileRPC(h,'save',draft);if(!brandCurrent(seq,h))return;applyProfile(d);const ids=[...new Set(verifiedClinicalItems.map(x=>x.id))];if(ids.length===1&&ids[0]===h){brandLoadSeq++;setWorkspaceBrand(d.display_name,false,d);}brandStatus.textContent='Hospital profile saved successfully.';}
+ catch(e){if(brandCurrent(seq,h))brandStatus.textContent='Unable to save profile: '+e.message;}
+ finally{if(brandCurrent(seq,h)){brandSave.disabled=false;brandEdit.disabled=!currentProfile?.editable;}}
 }
-$('branding-form').addEventListener('submit',e=>{e.preventDefault();void saveBranding();});
-brandReset.addEventListener('click',()=>void saveBranding(true));
+brandForm.addEventListener('submit',e=>{e.preventDefault();void saveBranding();});
 
 
 async function patientAPI(h,op,payload={}){const {data,error}=await client.rpc('kpm_patient_portal',{h,op,payload});if(error)throw Error(error.message);return data;}
 patientHub=createPatientHub($('patient-hub'),patientAPI,{
  confirm:message=>kpmConfirm(message,{title:'Patient account',button:'Continue'}),
- onSelect(h){if(workspaceMode!=='patient')return;clinical?.hide();setWorkspaceBrand(h?.name||'My health account');$('workspace-name').textContent=h?.registered_name||'My hospitals';},
+ onSelect(h){if(workspaceMode!=='patient')return;clinical?.hide();brandLoadSeq++;setWorkspaceBrand(h?.name||'My health account');$('workspace-name').textContent=h?.registered_name||'My hospitals';},
  async onRecords(h,same){
   if(workspaceMode!=='patient'||!same())return;
-  const version=accessVersion;
+  const version=accessVersion,seq=++brandLoadSeq;
+  void profileRPC(h.id).then(d=>{if(same()&&workspaceMode==='patient'&&seq===brandLoadSeq&&version===accessVersion)setWorkspaceBrand(d.display_name,false,d);}).catch(()=>{});
   try{
    const {data:s,error}=await client.auth.getSession();if(error||!s.session)throw Error('Sign in again');
    const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/account-overview',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:'{}',cache:'no-store'});
@@ -1043,9 +1084,9 @@ async function renderSubscriptionPlans(preselected='',requestedPlan='',requested
  const assign=planNode('section',undefined,'panel plan-assignment');assign.append(planNode('h2','Assign plan to client hospital'),planNode('p','The assignment takes effect for that client only. Review removed modules before confirming. Existing records, clinical approval and staff roles are retained.','muted'));root.append(assign);
  const hospitalLabel=planNode('label','Client hospital'),hospital=planNode('select');hospitalLabel.append(hospital);assign.append(hospitalLabel);planOptions(hospital,superRows.map(h=>[h.id,h.name]),'Choose a client hospital');
  const active=planNode('div',undefined,'notice'),selectLabel=planNode('label','Select plan'),select=planNode('select'),preview=planNode('div'),periodLabel=planNode('label','Billing period'),period=planNode('select'),termSummary=planNode('div',undefined,'notice'),paidLabel=planNode('label',undefined,'plan-check'),paid=planNode('input');paid.type='checkbox';paidLabel.append(paid,planNode('span','I have independently verified the subscription payment for this client and period (or approved the selected zero-charge amount).'));selectLabel.append(select);periodLabel.append(period);assign.append(active,selectLabel,periodLabel,preview,termSummary,paidLabel);
- planOptions(select,['basic','premium','enterprise','custom'].map(x=>[x,planTitle(x)]),'Choose a plan');planOptions(period,[['monthly','Monthly'],['yearly','Yearly']]);period.value='monthly';
+ planOptions(select,['basic','premium','enterprise','custom'].map(x=>[x,planTitle(x)]),'Choose a plan');planOptions(period,subscriptionPeriods);period.value='monthly';
  let customAmount,customModules;
- function updateTerm(){paid.checked=false;const row=plans.get(select.value);if(!row){termSummary.textContent='Select a plan and billing period.';return;}const amount=row.plan_key==='custom'&&customAmount?Number(customAmount.value)*100:row.monthly_minor;const today=subscriptionToday(),expiry=subscriptionExpiry(today,period.value);termSummary.replaceChildren(planNode('strong','Amount for this '+periodName(period.value).toLowerCase()+' term: '+planMoney(Math.round(amount)*(period.value==='yearly'?12:1))),planNode('p','Starts '+subscriptionDate(today)+' · Expires '+subscriptionDate(expiry)+' (inclusive). This starts a new term on assignment. No automatic charge.'));}
+ function updateTerm(){paid.checked=false;const row=plans.get(select.value);if(!row){termSummary.textContent='Select a plan and billing period.';return;}const amount=row.plan_key==='custom'&&customAmount?Number(customAmount.value)*100:row.monthly_minor;const today=subscriptionToday(),expiry=subscriptionExpiry(today,period.value);termSummary.replaceChildren(planNode('strong','Amount for this '+periodName(period.value).toLowerCase()+' term: '+planMoney(Math.round(amount)*periodMonths(period.value))),planNode('p','Starts '+subscriptionDate(today)+' · Expires '+subscriptionDate(expiry)+' (inclusive). This starts a new term on assignment. No automatic charge.'));}
  function updatePreview(){
   preview.replaceChildren();customAmount=null;customModules=null;const row=plans.get(select.value),previous=assigned.get(hospital.value);
   if(!row){updateTerm();return;}
@@ -1055,17 +1096,17 @@ async function renderSubscriptionPlans(preselected='',requestedPlan='',requested
   else{preview.append(planNode('p',planMoney(row.monthly_minor)+' / month','plan-price'));planChecks(preview,row.modules,false);}
   updateTerm();
  }
- function updateHospital(){const previous=assigned.get(hospital.value);active.textContent=previous?'Current assignment: '+planTitle(previous.plan_key)+' · '+periodName(previous.billing_period||'monthly')+' · '+planMoney(previous.monthly_minor*(previous.billing_period==='yearly'?12:1))+' per term · Expires '+subscriptionDate(previous.expires_on)+' · '+previous.modules.length+' enabled modules.':'No subscription assignment — existing access remains unchanged.';select.value=previous?.plan_key||'';period.value=previous?.billing_period||'monthly';updatePreview();}
+ function updateHospital(){const previous=assigned.get(hospital.value);active.textContent=previous?'Current assignment: '+planTitle(previous.plan_key)+' · '+periodName(previous.billing_period||'monthly')+' · '+planMoney(previous.monthly_minor*periodMonths(previous.billing_period))+' per term · Expires '+subscriptionDate(previous.expires_on)+' · '+previous.modules.length+' enabled modules.':'No subscription assignment — existing access remains unchanged.';select.value=previous?.plan_key||'';period.value=previous?.billing_period||'monthly';updatePreview();}
  hospital.onchange=updateHospital;select.onchange=updatePreview;period.onchange=updateTerm;preview.addEventListener('input',updateTerm);preview.addEventListener('change',updateTerm);
  if(superRows.some(x=>x.id===preselected))hospital.value=preselected;else if(superRows.length===1)hospital.value=superRows[0].id;
- updateHospital();if(plans.has(requestedPlan)){select.value=requestedPlan;period.value=requestedPeriod==='yearly'?'yearly':'monthly';updatePreview();}
+ updateHospital();if(plans.has(requestedPlan)){select.value=requestedPlan;period.value=subscriptionPeriods.some(x=>x[0]===requestedPeriod)?requestedPeriod:'monthly';updatePreview();}
  const saveAssignment=planAction('Confirm and assign plan',async()=>{
   if(!current())return;const h=hospital.value,target=superRows.find(x=>x.id===h),row=plans.get(select.value),old=assigned.get(h);if(!target||!row){status.textContent='Choose the client hospital and plan first.';return;}
   if(!paid.checked){status.textContent='Verify payment for the selected plan and period before enabling.';notifyClinic(status.textContent,true);return;}
   saveAssignment.disabled=true;hospital.disabled=select.disabled=period.disabled=paid.disabled=true;
   try{const billingPeriod=period.value,values=row.plan_key==='custom'?validatePlanForm(customAmount,customModules):{modules:row.modules,monthly_minor:row.monthly_minor};
    const removed=(old?.modules||planFeatures.map(x=>x[0])).filter(x=>!values.modules.includes(x)).map(x=>planFeatures.find(f=>f[0]===x)?.[1]||x);
-   const message='Confirm verified payment and enable '+planTitle(row.plan_key)+' for '+target.name+' for a '+periodName(billingPeriod).toLowerCase()+' term at '+planMoney(values.monthly_minor*(billingPeriod==='yearly'?12:1))+' with '+values.modules.length+' modules, starting today?'+(removed.length?' This removes staff access to: '+removed.join(', ')+'. Existing records are retained; ensure active work is handled before changing access.':'')+' No payment will be charged.';
+   const message='Confirm verified payment and enable '+planTitle(row.plan_key)+' for '+target.name+' for a '+periodName(billingPeriod).toLowerCase()+' term at '+planMoney(values.monthly_minor*periodMonths(billingPeriod))+' with '+values.modules.length+' modules, starting today?'+(removed.length?' This removes staff access to: '+removed.join(', ')+'. Existing records are retained; ensure active work is handled before changing access.':'')+' No payment will be charged.';
    if(!await kpmConfirm(message,{title:'Confirm client subscription plan',button:'Assign plan'})||!current())return;
    await planRPC(h,'assign',{plan_key:row.plan_key,template_revision:row.revision,expected_revision:old?.revision||0,billing_period:billingPeriod,payment_confirmed:true,...values});if(current()){void refreshPlanNotifications();notifyClinic(planTitle(row.plan_key)+' assigned to '+target.name+'.');await renderSubscriptionPlans(h);const feedback=$('plan-content').querySelector('[role=status]');if(feedback)feedback.textContent=planTitle(row.plan_key)+' assigned to '+target.name+'. Staff must refresh to see the updated navigation.';}
   }catch(e){if(current()){status.textContent='Unable to assign plan: '+e.message;notifyClinic(status.textContent,true);}}finally{if(current()){saveAssignment.disabled=false;hospital.disabled=select.disabled=period.disabled=paid.disabled=false;}}
@@ -1075,10 +1116,12 @@ async function renderSubscriptionPlans(preselected='',requestedPlan='',requested
 }
 
 // Subscription term uses calendar dates in IST. The database is authoritative.
-function periodName(period){return period==='yearly'?'Yearly':'Monthly';}
+const subscriptionPeriods=[['monthly','Monthly'],['quarterly','Quarterly'],['half-yearly','Half-yearly'],['yearly','Yearly']];
+function periodName(period){return subscriptionPeriods.find(x=>x[0]===period)?.[1]||'Monthly';}
+function periodMonths(period){return ({monthly:1,quarterly:3,'half-yearly':6,yearly:12})[period]||1;}
 function subscriptionToday(){const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const v=k=>p.find(x=>x.type===k).value;return v('year')+'-'+v('month')+'-'+v('day');}
 function subscriptionExpiry(start,period){
- const [y,m,d]=start.split('-').map(Number),month=m-1+(period==='yearly'?12:1),last=new Date(Date.UTC(y,month+1,0)).getUTCDate(),next=new Date(Date.UTC(y,month,Math.min(d,last)));next.setUTCDate(next.getUTCDate()-1);return next.toISOString().slice(0,10);
+ const [y,m,d]=start.split('-').map(Number),month=m-1+periodMonths(period),last=new Date(Date.UTC(y,month+1,0)).getUTCDate(),next=new Date(Date.UTC(y,month,Math.min(d,last)));next.setUTCDate(next.getUTCDate()-1);return next.toISOString().slice(0,10);
 }
 function subscriptionDate(date){return /^\d{4}-\d{2}-\d{2}$/.test(String(date||''))?new Date(date+'T00:00:00Z').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}):'Not set';}
 async function planUpgradeRPC(h,op,payload={}){const {data,error}=await client.rpc('kpm_plan_upgrade',{h,op,payload});if(error)throw Error(error.message);return data;}

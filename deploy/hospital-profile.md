@@ -1,0 +1,5 @@
+# Hospital Profile Edit
+
+Hospital Admin > Account Security > Hospital profile > Profile Edit provides editable presentation hospital name, primary doctor display name and optional custom logo. PNG, JPEG and WebP uploads are decoded locally and normalized to a bounded PNG with preserved aspect ratio (up to 384 pixels, max 128 KiB). Custom logo bytes are private, only available through the verified same-hospital profile RPC. Staff and linked patients see the appropriate single-hospital logo and name; unlinked or unrelated hospitals cannot access it. A missing/invalid logo uses the existing generic workspace mark. Super Admin maintains KPM branding. Changing or removing the profile has no effect on registered hospital identity, verified staff names, prescription signers or access roles. No public logo storage or external image service is used.
+
+Apply `hospital-profile.sql`; run `hospital-profile.test.sql` within BEGIN/ROLLBACK. The tests exercise own-hospital administrator edits, read-only staff/linked patient retrieval, no cross-hospital or anonymous access, valid PNG/reject invalid input, keep/remove actions, and unchanged verified identity.
