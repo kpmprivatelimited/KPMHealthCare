@@ -21,7 +21,7 @@ Deno.serve(async(req:Request)=>{
  const {data:u,error:ue}=await scoped.auth.getUser(bearer.slice(7));
  if(ue||!u.user?.id||!u.user.email_confirmed_at||u.user.is_anonymous||u.user.app_metadata?.kpm_password_pending===true)return reply(401,{error:"Verified session required"});
  const {data:ready,error:re}=await scoped.rpc("kpm_clinical_ready",{h});
- if(re||ready!==true)return reply(403,{error:"Clinical release and two-factor verification required"});
+ if(re||ready!==true)return reply(403,{error:"A released hospital and a verified sign-in are required"});
  const admin=createClient(url,secret,opts);
  const {data:m,error:me}=await admin.from("memberships").select("user_id").eq("hospital_id",h).eq("user_id",u.user.id).eq("role","hospital_admin").eq("active",true).maybeSingle();
  if(me||!m)return reply(403,{error:"Hospital administrator required"});

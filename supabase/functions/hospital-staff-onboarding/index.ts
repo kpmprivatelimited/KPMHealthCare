@@ -55,7 +55,7 @@ Deno.serve(async(req:Request)=>{
   if(!uuid.test(id)||!own.some(m=>m.hospital_id===id&&m.role==="hospital_admin")||!await approved(id,actor,"hospital_admin_onboarding"))return reply(403,{error:"Approved hospital administrator required"});
   const {data:h,error:he}=await admin.from("hospitals").select("id,active,code").eq("id",id).maybeSingle();
   if(he||!h||!own.some(m=>m.hospital_id===id&&m.role==="hospital_admin"&&m.active===h.active))return reply(403,{error:"Hospital administrator unavailable"});
-  if(h.active){const {data:ready,error:re}=await scoped.rpc("kpm_clinical_ready",{h:id});if(re||ready!==true)return reply(403,{error:"Clinical release and two-factor verification required"});}
+  if(h.active){const {data:ready,error:re}=await scoped.rpc("kpm_clinical_ready",{h:id});if(re||ready!==true)return reply(403,{error:"A released hospital and a verified sign-in are required"});}
   const {data:members,error:me}=await admin.from("memberships").select("user_id,role,active").eq("hospital_id",id).in("role",roles).order("role").limit(51);
   if(me)throw me;if(members.length>50)return reply(409,{error:"Staff onboarding directory limit reached; contact KPM"});
   if(b.action==="create_employee"){
@@ -103,9 +103,9 @@ Deno.serve(async(req:Request)=>{
     const entity="staff_onboarding_"+m.role;
     let reviewed=await approved(id,m.user_id,entity);
     if(b.action!=="list"&&m.user_id===b.user_id&&m.role===b.role){
-      if(b.action==="approve"&&(!verified||(h.active&&!mfa)))return reply(409,{error:"Staff member must complete account setup and required authenticator"});
+      if(b.action==="approve"&&!verified)return reply(409,{error:"Staff member must complete account setup"});
       const desired=b.action==="approve";
-      if(h.active){const {error:reviewError}=await scoped.rpc("kpm_review_active_staff",{h:id,target:m.user_id,r:m.role,activate:desired,display:typeof b.display_name==="string"?b.display_name:null});if(reviewError)return reply(409,{error:"Staff review failed. Verify identity, authenticator and display name."});reviewed=desired;m.active=desired;}
+      if(h.active){const {error:reviewError}=await scoped.rpc("kpm_review_active_staff",{h:id,target:m.user_id,r:m.role,activate:desired,display:typeof b.display_name==="string"?b.display_name:null});if(reviewError)return reply(409,{error:"Staff review failed. Verify the account, permissions and display name."});reviewed=desired;m.active=desired;}
       else if(desired!==reviewed){
         const {error}=await admin.from("audit_events").insert({hospital_id:id,actor_id:actor,entity,operation:desired?"APPROVE":"REVOKE",record_id:m.user_id});
         if(error)throw error;reviewed=desired;

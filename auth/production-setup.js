@@ -5,7 +5,7 @@ const loginTitle=$('login').dataset.roleTitle;
 let clinical;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=kpm4');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=optional1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),()=>{},()=>setWorkspaceTab('readiness'),()=>client);
 }
 let verifiedClinicalItems=[];
@@ -106,7 +106,7 @@ async function loadAccess(){
     const [{data:u,error:ue},response]=await Promise.all([client.auth.getUser(),fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/account-overview',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:'{}',cache:'no-store'}),ensureClinical()]);if(ue||!u.user||u.user.id!==s.session.user.id||!response.ok)throw Error();
     const overview=await response.json();
     if(version!==accessVersion||!idleKey||!idleRemaining())return;
-    sessionMfa=a.nextLevel==='aal2';sessionClinicalVerified=a.currentLevel==='aal2';
+    sessionMfa=a.nextLevel==='aal2';sessionClinicalVerified=a.currentLevel==='aal2'||(a.currentLevel==='aal1'&&!sessionMfa);
     if(overview.mode==='setup'){show('employee-password-change');status('Set your private password to continue.');return;}
     if(overview.mode!=='super'){
       const own=overview;
@@ -180,7 +180,7 @@ function displayHospitalControl(h, state, serverActive, version, seq){
   const reasons=[];
   if(!state.released)reasons.push('Release pending. Security, privacy, recovery, clinical acceptance and billing sign-off must be recorded.');
   else reasons.push('Clinical release recorded.');
-  if(!state.permitted)reasons.push('A verified Super Admin session with two-step verification is required to change access.');
+  if(!state.permitted)reasons.push('Sign in again as Super Admin to change access.');
   summary.textContent=hospital.name+' • '+(state.active?'Enabled. ':'Disabled. ')+reasons.join(' ');
   button.disabled=state.permitted!==true||(!state.active&&!state.released);
   button.onclick=async()=>{
@@ -217,7 +217,7 @@ async function reviewOnboarding(action='status',user_id){
     displayHospitalControl(hospital_id,control,data.hospital_active,v,seq);
     for(const m of data.administrators){
       const tr=document.createElement('tr');
-      for(const value of [m.email,m.verified?'Verified':'Pending',m.mfa?'Verified':'Pending',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){
+      for(const value of [m.email,m.verified?'Verified':'Pending',m.mfa?'Enabled':'Off (optional)',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){
         const td=document.createElement('td');td.textContent=value;tr.append(td);
       }
       const td=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=m.approved?'Deactivate portal membership':'Activate portal membership';
@@ -226,9 +226,9 @@ async function reviewOnboarding(action='status',user_id){
         const next=m.approved?'revoke':'approve';
         if(window.confirm((m.approved?'Deactivate portal membership for ':'Confirm the authorized identity and activate portal membership for ')+m.email+'? Hospital activation and clinical access are unchanged.'))void reviewOnboarding(next,m.user_id);
       });
-      const clinicalBtn=document.createElement('button');clinicalBtn.type='button';clinicalBtn.className='secondary';clinicalBtn.textContent=m.membership_active?'Clinical membership active':'Activate clinical membership';clinicalBtn.disabled=!!m.membership_active||!data.hospital_active||!m.approved||!m.verified||!m.mfa||!sessionClinicalVerified;
-      const reason=document.createElement('p');reason.className='muted';reason.textContent=m.membership_active?'':!data.hospital_active?(control?.released?'Enable this hospital before activating membership.':'Hospital release pending.'):!m.approved||!m.verified?'Complete administrator onboarding first.':!m.mfa||!sessionClinicalVerified?'Administrator and Super Admin must verify their authenticators.':'Requires recorded clinical release evidence.';
-      clinicalBtn.addEventListener('click',async()=>{if(!window.confirm('Activate clinical membership for this verified administrator? This does not release an inactive hospital.'))return;clinicalBtn.disabled=true;try{const {error}=await client.rpc('kpm_activate_clinical_admin',{h:hospital_id,target:m.user_id});if(v!==accessVersion||seq!==manageVersion)return;if(error){$('manage-status').textContent='Clinical activation blocked. Verify release approval and authenticators.';clinicalBtn.disabled=false;return;}await reviewOnboarding();$('manage-status').textContent='Clinical administrator membership activated.';}catch{if(v===accessVersion&&seq===manageVersion){$('manage-status').textContent='Clinical activation unavailable.';clinicalBtn.disabled=false;}}});
+      const clinicalBtn=document.createElement('button');clinicalBtn.type='button';clinicalBtn.className='secondary';clinicalBtn.textContent=m.membership_active?'Clinical membership active':'Activate clinical membership';clinicalBtn.disabled=!!m.membership_active||!data.hospital_active||!m.approved||!m.verified||control?.released!==true||control?.permitted!==true;
+      const reason=document.createElement('p');reason.className='muted';reason.textContent=m.membership_active?'':!data.hospital_active?(control?.released?'Enable this hospital before activating membership.':'Hospital release pending.'):!m.approved||!m.verified?'Complete administrator onboarding first.':!control?.released?'Clinical release approval required.':!control.permitted?'Sign in again with your Super Admin account.':'Ready for activation.';
+      clinicalBtn.addEventListener('click',async()=>{if(!window.confirm('Activate clinical membership for this verified administrator? This does not release an inactive hospital.'))return;clinicalBtn.disabled=true;try{const {error}=await client.rpc('kpm_activate_clinical_admin',{h:hospital_id,target:m.user_id});if(v!==accessVersion||seq!==manageVersion)return;if(error){$('manage-status').textContent='Clinical activation blocked. Check release approval, account setup and your session.';clinicalBtn.disabled=false;return;}await reviewOnboarding();$('manage-status').textContent='Clinical administrator membership activated.';}catch{if(v===accessVersion&&seq===manageVersion){$('manage-status').textContent='Clinical activation unavailable.';clinicalBtn.disabled=false;}}});
       td.append(button,clinicalBtn,reason);tr.append(td);$('manage-list').append(tr);
     }
     if(!data.administrators.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent='No hospital administrator invited yet.';tr.append(td);$('manage-list').append(tr);}
@@ -257,11 +257,11 @@ async function refreshStaff(action='list',target={}){
     if(!response.ok){$('staff-status').textContent=data.error||'Staff access could not be verified.';return;}
     for(const m of data.staff){const tr=document.createElement('tr');
       const login=m.account_type==='employee'?m.username+' (employee)':m.email;
-      for(const val of [login,roleLabel(m.role),m.verified?'Complete':'Pending',m.mfa?'Verified':'Pending',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){const td=document.createElement('td');td.textContent=val;tr.append(td);}
-      const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.className='secondary';const active=!!data.hospital_active,enabled=active?m.membership_active:m.approved;btn.textContent=active?(enabled?'Revoke clinical membership':'Activate clinical membership'):(enabled?'Deactivate portal membership':'Activate portal membership');btn.disabled=active?(!sessionClinicalVerified||(!enabled&&(!m.verified||!m.mfa))):(!enabled&&!m.verified);
+      for(const val of [login,roleLabel(m.role),m.verified?'Complete':'Pending',m.mfa?'Enabled':'Off (optional)',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){const td=document.createElement('td');td.textContent=val;tr.append(td);}
+      const td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.className='secondary';const active=!!data.hospital_active,enabled=active?m.membership_active:m.approved;btn.textContent=active?(enabled?'Revoke clinical membership':'Activate clinical membership'):(enabled?'Deactivate portal membership':'Activate portal membership');btn.disabled=active?(!sessionClinicalVerified||(!enabled&&!m.verified)):(!enabled&&!m.verified);
       btn.addEventListener('click',()=>{if(!window.confirm((enabled?'Revoke access for ':'Approve verified identity for ')+login+'?'+(active?'':' Clinical access remains inactive.')))return;let display_name=null;if(active&&!enabled){display_name=window.prompt('Enter the verified employee display name (as it should appear to patients).');if(!display_name||display_name.trim().length<2)return;}void refreshStaff(enabled?'revoke':'approve',{user_id:m.user_id,role:m.role,display_name});});td.append(btn);const reason=document.createElement('p');reason.className='muted';
       if(!active){const clinicalBtn=document.createElement('button');clinicalBtn.type='button';clinicalBtn.className='secondary';clinicalBtn.textContent='Activate clinical membership';clinicalBtn.disabled=true;td.append(clinicalBtn);reason.textContent='Blocked: hospital clinical release pending.';}
-      else if(!sessionClinicalVerified)reason.textContent='Verify your authenticator to manage clinical membership.';else if(!enabled&&(!m.verified||!m.mfa))reason.textContent='Employee account and authenticator verification required.';
+      else if(!sessionClinicalVerified)reason.textContent='Sign in again to manage clinical membership.';else if(!enabled&&!m.verified)reason.textContent='Complete employee account setup first.';
       td.append(reason);tr.append(td);$('staff-table').append(tr);
     }
     if(!data.staff.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=7;td.textContent='No staff invited yet.';tr.append(td);$('staff-table').append(tr);}
@@ -317,9 +317,9 @@ function configureNavigation(){
   for(const id of ['open-create','quick-review','quick-invite'])$(id).disabled=false;
   $('readonly-notice').hidden=true;$('session-pill').textContent=sessionMfa?'2FA enabled':'Password session';
   $('security-state').className='security-state '+(sessionMfa?'on':'off');$('security-state').textContent=sessionMfa?'Enabled':'Disabled';
-  $('security-description').textContent=sessionMfa?'Two-factor authentication adds protection to your account. You can turn it off; the available onboarding functions remain accessible.':'Two-factor authentication is optional for onboarding. Enable it to reduce the risk of account takeover.';
+  $('security-description').textContent=sessionMfa?'Two-factor authentication adds protection to your account. You can turn it off in your account settings.':'Two-factor authentication is currently optional. Enable it to reduce the risk of account takeover.';
   $('security-disable-notice').hidden=!sessionMfa;$('disable-mfa').hidden=!sessionMfa;$('security-enable').hidden=sessionMfa;
-  $('dashboard-mfa-state').className='security-state '+(sessionMfa?'on':'off');$('dashboard-mfa-state').textContent=sessionMfa?'Enabled':'Off';$('dashboard-mfa-summary').textContent=sessionMfa?'You can turn off 2FA and continue using authorized onboarding features.':'2FA is already off. You can turn it on at any time.';$('dashboard-mfa-action').textContent=sessionMfa?'Turn off 2FA':'Turn on 2FA';
+  $('dashboard-mfa-state').className='security-state '+(sessionMfa?'on':'off');$('dashboard-mfa-state').textContent=sessionMfa?'Enabled':'Off';$('dashboard-mfa-summary').textContent=sessionMfa?'Your account uses a second sign-in step.':'2FA is already off. You can turn it on at any time.';$('dashboard-mfa-action').textContent=sessionMfa?'Turn off 2FA':'Turn on 2FA';
   setWorkspaceTab('overview');
 }
 function setWorkspaceTab(tab){
@@ -386,7 +386,7 @@ function clearSecret(){$('qr-image').removeAttribute('src');$('setup-key').textC
 async function refreshWorkspace(){return loadAccess();}
 async function showLimitedAccount(){return loadAccess();}
 async function disableMfa(){
-  if(!window.confirm('Turn off two-factor authentication? Your password-only onboarding access will remain available, but your account will be less protected. You will need to sign in again.'))return;
+  if(!window.confirm('Turn off two-factor authentication? Your password alone will allow access to your authorized features. You will need to sign in again.'))return;
   const {data:level,error:le}=await client.auth.mfa.getAuthenticatorAssuranceLevel();if(le)throw le;if(level.currentLevel!=='aal2'){await advance();status('Verify your authenticator, then select Turn off 2FA again.');return;}
   const {data:f,error:fe}=await client.auth.mfa.listFactors();if(fe)throw fe;
   const factors=f.all.filter(x=>x.status==='verified');
