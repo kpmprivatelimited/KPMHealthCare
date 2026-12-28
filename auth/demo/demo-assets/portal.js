@@ -1,7 +1,7 @@
 import {decodeSignatureMark} from './doctor-signature.js?v=full-theme2';
 import {selectHospitalTheme,clearHospitalThemeSession,rememberHospitalTheme,mountHospitalTheme} from './hospital-theme.js?v=full-theme2';
 import {mountInvoiceAddresses} from './hospital-invoice-addresses.js?v=branch1';
-import {renderClinicalRecords,modules} from './clinical-workspace.js?v=ecg-module1';
+import {renderClinicalRecords,modules} from './clinical-workspace.js?v=intake-feedback1';
 import {markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
 import {createAdapter,H,D,D2,L,PH,AC,U,makeDemoSignature} from './adapter.js?v=full-theme2';
 const c=createAdapter(), $=id=>document.getElementById(id), root=$('clinical-workspace'), nav=$('clinical-nav');
