@@ -37,6 +37,7 @@ begin
   return jsonb_build_object('has_signature',v.png is not null,'png_base64',case when v.png is not null then replace(encode(v.png,'base64'),E'\n','') end,'version',v.id,'updated_at',v.created_at);
  end if;
  if not coalesce(kpm_private.subscription_current(h),false) or payload->>'consent' is distinct from 'true' then raise exception 'Explicit doctor confirmation required' using errcode='42501';end if;
+ perform pg_advisory_xact_lock(hashtextextended('doctor-signature:'||h::text||':'||actor::text,0));
  if op='save' then
   raw:=payload->>'png_base64';if raw is null or length(raw)>120000 or raw !~ '^[A-Za-z0-9+/]+={0,2}$' then raise exception 'Invalid signature PNG';end if;
   png_data:=decode(raw,'base64');
@@ -121,6 +122,7 @@ create function kpm_private.sign_clinical_action(h uuid,op text,payload jsonb) r
 declare actor uuid:=auth.uid();r jsonb;i uuid;e uuid;expected uuid[];name text;fingerprint text;rep public.reports%rowtype;rel bigint;
 begin
  if payload->>'consent' is distinct from 'true' or not coalesce(kpm_private.clinical_ready(h),false) or not coalesce(kpm_private.subscription_current(h),false) or not coalesce(kpm_private.verified_signature_doctor(h,actor),false) then raise exception 'Verified doctor and explicit signing confirmation required' using errcode='42501';end if;
+ perform pg_advisory_xact_lock(hashtextextended('doctor-signature:'||h::text||':'||actor::text,0));
  if op='consultation' then
   r:=public.kpm_consultation_workflow(h,'record',payload-'consent');i:=(r->>'encounter_id')::uuid;
   select s.display_name,md5(to_jsonb(x)::text) into name,fingerprint from public.encounters x join public.consultation_signers s on s.hospital_id=x.hospital_id and s.encounter_id=x.id and s.clinician_id=x.clinician_id where x.hospital_id=h and x.id=i and x.clinician_id=actor;
