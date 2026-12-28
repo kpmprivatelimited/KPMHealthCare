@@ -1,6 +1,6 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub} from './patient-hub.js?v=slot-flow1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=patient-directory4';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=reference-pdfs1';
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=2';
 const $=id=>document.getElementById(id);
@@ -8,7 +8,7 @@ const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=consult-pdf1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=reference-pdfs1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];

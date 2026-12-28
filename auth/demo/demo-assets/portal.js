@@ -1,5 +1,5 @@
-import {renderClinicalRecords,modules} from './clinical-workspace.js';
-import {createAdapter,H,D,D2,L,PH,AC,U} from './adapter.js';
+import {renderClinicalRecords,modules} from './clinical-workspace.js?v=reference-pdfs1';
+import {createAdapter,H,D,D2,L,PH,AC,U} from './adapter.js?v=reference-pdfs1';
 const c=createAdapter(), $=id=>document.getElementById(id), root=$('clinical-workspace'), nav=$('clinical-nav');
 const modes={combined:{actor:D,roles:['hospital_admin','doctor','accountant'],ids:['patients','appointments','consultation','lab','reports','prescriptions','pharmacy','billing','followups','notifications']},alternate:{actor:D2,roles:['doctor'],ids:['patients','appointments','consultation','lab','reports','prescriptions','followups']},lab:{actor:L,roles:['lab_technician'],ids:['lab','reports']},pharmacy:{actor:PH,roles:['pharmacist'],ids:['pharmacy','prescriptions']},billing:{actor:AC,roles:['accountant'],ids:['billing']},patient:{actor:U,roles:['patient'],ids:['patient-app']}};
 let current='dashboard',context={},version=0;

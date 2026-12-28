@@ -27,12 +27,12 @@ jobs:
           for file in auth/*.js auth/demo/demo-assets/*.js; do node --input-type=module --check < "$file"; done
           rm -rf dist
           sh deploy/build-static.sh
-          test "$(find dist -type f | wc -l)" -eq 42
-          test "$(find dist/auth/demo -type f | wc -l)" -eq 13
-          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 29
+          test "$(find dist -type f | wc -l)" -eq 46
+          test "$(find dist/auth/demo -type f | wc -l)" -eq 15
+          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 31
           test -f dist/auth/demo/index.html
           test -f dist/auth/demo/sample-upi-qr.png
-          for file in adapter.js portal.js demo.css dashboard.css clinical-workspace.js clinic-operations.js patient-hub.js lab-catalog.js upi-qr.js qrcode-generator.js appointment-slots.js; do test -f "dist/auth/demo/demo-assets/$file"; done
+          for file in adapter.js portal.js demo.css dashboard.css clinical-workspace.js clinic-operations.js patient-hub.js lab-catalog.js upi-qr.js qrcode-generator.js appointment-slots.js prescription-pdf.js report-pdf.js; do test -f "dist/auth/demo/demo-assets/$file"; done
           grep -Fq "connect-src 'none'" dist/auth/demo/index.html
           grep -Fq "/auth/demo/*" dist/_headers
           test -f dist/auth/clinical-workspace.js
@@ -40,6 +40,8 @@ jobs:
           test -f dist/auth/upi-qr.js
           test -f dist/auth/qrcode-generator.js
           test -f dist/auth/subscription-billing.js
+          test -f dist/auth/prescription-pdf.js
+          test -f dist/auth/report-pdf.js
       - name: Upload development portal to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
