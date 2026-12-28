@@ -48,7 +48,12 @@ function createPhysioTreatmentPdf({patientName,mrn,reportDate,hospitalName,hospi
   let headingSize=20;while(width(headline,headingSize,true)>WIDTH-180&&headingSize>16)headingSize-=.5;
   txt(headline,M,top+31,headingSize,true,navy);
   let ry=top+16;txt('VISIT REPORT',R,ry,7.6,true,muted,'right');
-  for(const v of wrap(safe(reportId)||'Not assigned — preview',174,9.2,true)){ry+=12;txt(v,R,ry,9.2,true,accent,'right');}
+  const ref=safe(reportId)||'Not assigned — preview';let refSize=9.2;
+  while(width(ref,refSize,true)>174&&refSize>7.5)refSize=Math.max(7.5,refSize-.25);
+  // Preserve the full report reference. UUIDs that do not fit at the minimum
+  // size break at their group boundary, never leave an isolated last character.
+  const refLines=width(ref,refSize,true)<=174?[ref]:/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref)?[ref.slice(0,19),ref.slice(19)]:wrap(ref,174,refSize,true);
+  for(const v of refLines){ry+=12;txt(v,R,ry,refSize,true,accent,'right');}
   if(courseRef){for(const v of wrap('Course: '+courseRef,174,7.2,false)){ry+=10;txt(v,R,ry,7.2,false,muted,'right');}}
   y=Math.max(top+46,ry+10);
   if(!first){txt('Continued • '+safe(patientName)+' | '+safe(mrn),M,y+12,9,false,muted);y+=27;}
