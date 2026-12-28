@@ -25,9 +25,9 @@ jobs:
       - name: Validate and build static frontend
         run: |
           for file in auth/*.js auth/demo/demo-assets/*.js; do node --input-type=module --check < "$file"; done
-          node --test $(find deploy -maxdepth 1 -name '*.test.mjs' ! -name '*.browser.test.mjs' | sort)
           rm -rf dist
           sh deploy/build-static.sh
+          node --test $(find deploy -maxdepth 1 -name '*.test.mjs' ! -name '*.browser.test.mjs' | sort)
           test "$(find dist -type f | wc -l)" -eq 64
           test "$(find dist/auth/demo -type f | wc -l)" -eq 22
           test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 42
