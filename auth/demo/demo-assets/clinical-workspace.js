@@ -1,5 +1,6 @@
-import {decodeSignatureMark} from './doctor-signature.js?v=full-theme2';
-import {createReportPdf} from './report-pdf.js?v=full-theme2';
+import {decodeSignatureMark,renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
+import {mountPhysioReportFields,decodeHospitalReportLogo} from './physio-report.js?v=1';
+import {createReportPdf} from './report-pdf.js?v=physio1';
 import {prescriptionReferencePdf} from './prescription-pdf.js?v=full-theme2';
 import {setupAppointmentSlots,istDate} from './appointment-slots.js?v=slot1';
 import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf,localInvoicePdf} from './clinic-operations.js?v=full-theme2';
@@ -718,9 +719,9 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  const contactFields=[['phone','Patient phone number','tel',null,true],['email','Patient email ID','email',null,true]];
  const prefillContact=(controls,f)=>{const fill=()=>{const x=patientFor(controls.p.value);controls.phone.value=x.phone||'';controls.email.value=x.email||'';};controls.p.addEventListener('change',fill);f.append(el('p','Contact changes are saved to this hospital’s patient record only; they do not link accounts or grant access.','muted'));fill();};
  const categoryNames={general:'General',consultation:'Consultation',laboratory:'Laboratory',radiology:'Radiology',discharge:'Discharge',referral:'Referral',other:'Other'};
- const uploadReport=async({patient_id,title,file,report_date,report_category,encounter_id=null,lab_order_id=null})=>{
+ const uploadReport=async({patient_id,title,file,report_date,report_category,encounter_id=null,lab_order_id=null,report_id=null})=>{
   if(!patient_id||file?.type!=='application/pdf'||file.size>5242880||await file.slice(0,5).text()!=='%PDF-')throw Error('Select a patient and valid PDF under 5 MB.');
-  const id=crypto.randomUUID(),path=h+'/'+patient_id+'/'+id+'.pdf';
+  const id=report_id||crypto.randomUUID(),path=h+'/'+patient_id+'/'+id+'.pdf';
   await insert('reports',{id,patient_id,title,object_path:path,uploaded_by:uid,report_date:report_date||null,report_category,encounter_id,lab_order_id});
   try{check(await c.storage.from('kpm-medical-reports').upload(path,file,{contentType:'application/pdf',upsert:false}));}catch{throw Error('Report draft saved; PDF upload failed. Retry the PDF in Medical reports before releasing.');}
  };
@@ -735,7 +736,8 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  if(!isCurrent())throw Error('Report workspace changed');
  let doctor=profiles.find(x=>x.user_id===doctorId),professional=category==='laboratory'?null:professionalByDoctor.get(doctorId);
  if(category==='laboratory'&&lab&&doctorId){if(verified){const mark=await documentMark('lab',lab.id,doctorId);if(mark){doctor={display_name:mark.signer_name,specialty:doctor?.specialty};professional=mark;}}else{const saved=await c.from('lab_order_professional_signers').select('doctor_id,display_name,specialty,professional_designation,professional_qualification').eq('hospital_id',h).eq('lab_order_id',lab.id).limit(1).then(check).catch(()=>[]);const signer=saved.find(x=>x.doctor_id===doctorId);if(signer){doctor=signer;professional=signer;}}}if(!isCurrent())throw Error('Report workspace changed');
- return {theme,title:v.title,patientName:patient.full_name,mrn:patient.mrn,category:categoryNames[category]||category,reportDate:v.report_date||null,hospitalName:hospital?.display_name||hospital?.registered_name||workflow.hospitalName,doctorName:doctor?.display_name,doctorDesignation:professional?.professional_designation,doctorQualification:professional?.professional_qualification,doctorSpecialty:doctor?.specialty,doctorLabel,signatureEvidence:category==='laboratory'?(verified?'Laboratory result verified in the recorded workflow. Report release is separate.':'Recorded result. Verification and report release are separate.'):'Clinician-entered report. Report release is separate.',isDemo:!!workflow.demo};};
+ const hospitalLogo=v.layout==='physio'?await decodeHospitalReportLogo(hospital?.logo_png):null;if(!isCurrent())throw Error('Report workspace changed');
+ return {theme,title:v.title,patientName:patient.full_name,mrn:patient.mrn,category:categoryNames[category]||category,reportDate:v.report_date||null,hospitalLogo,hospitalName:hospital?.display_name||hospital?.registered_name||workflow.hospitalName,doctorName:doctor?.display_name,doctorDesignation:professional?.professional_designation,doctorQualification:professional?.professional_qualification,doctorSpecialty:doctor?.specialty,doctorLabel,signatureEvidence:category==='laboratory'?(verified?'Laboratory result verified in the recorded workflow. Report release is separate.':'Recorded result. Verification and report release are separate.'):'Clinician-entered report. Report release is separate.',isDemo:!!workflow.demo};};
  const reportOptions=(parent)=>{const g=el('div');g.style.display='grid';g.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,300px),1fr))';g.style.gap='16px';g.style.alignItems='start';parent.append(g);return g;};
 
  if(id==='patients'){
@@ -895,16 +897,33 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  table(p,['Patient','Ordering clinician','Verifying clinician','Ordered category / test','Performed test','Specimen','Result','Units','Reference range','Remarks','Status','Action'],d.lab_orders.map(x=>{const actions=el('div');if(has('doctor')&&x.status==='result_entered'&&(!x.result_by||x.result_by===uid))actions.append(el('p','Independent doctor required','muted'));else if(has('doctor')&&x.status==='result_entered')actions.append(btn('Verify',()=>signAction('lab_verify',{id:x.id}),'Independently verify the actual performed test and result against the clinician order, attaching your configured visual mark if present as a separate attestation?'));if(has('doctor')&&x.ordered_by===uid)actions.append(correctionControls('lab_orders',x,{amend:x.status==='ordered',cancel:x.status==='ordered',history:true,amendLabel:'Correct ordered test',cancelLabel:'Cancel unperformed order'}));const author=labAuthors.get(x.id),verifier=labVerifiers.get(x.id);return [pname(x.patient_id),author?.doctor_id===x.ordered_by?clinicianDisplayName(author.display_name,author):'Not captured on this record',verifier?.doctor_id===x.verified_by?clinicianDisplayName(verifier.signer_name,verifier):'—',(x.test_category||'General')+' · '+x.test_name,x.performed_test_name||'—',x.specimen_ref,x.result_text,x.result_unit,x.reference_range,x.result_remarks,x.status,actions];}));
  table(p,['Patient','Test report','Status','PDF','Release','Correction'],d.reports.filter(x=>x.lab_order_id).map(x=>[pname(x.patient_id),x.title,reportState(x),downloadReport(x),releaseReport(x),reportCorrections(x)]));}
 
- if(id==='reports'){const p=panel('Medical reports','Create a typed medical report as a PDF or upload an existing PDF. Consultation and laboratory attachments are linked in their source module. Released reports become visible only to the authorized linked patient.');
+ if(id==='reports'){const p=panel('Medical reports','Choose a consultation letter, physiotherapy sessions, X-ray or medical report under Write medical report. You can also upload an existing PDF. Consultation and laboratory attachments are linked in their source module. Released reports become visible only to the authorized linked patient.');
  const reportAuthors=new Map();for(let i=0;i<d.reports.length;i+=50){const ids=d.reports.slice(i,i+50).map(x=>x.id),rows=await c.from('report_professional_signers').select('report_id,doctor_id,display_name,professional_designation,professional_qualification').eq('hospital_id',h).in('report_id',ids).then(check).catch(()=>[]);for(const row of rows)reportAuthors.set(row.report_id,row);}if(!isCurrent())return;
 
  if(has('doctor')){
+ const signature=el('details',undefined,'panel'),signatureSummary=el('summary','My clinical e-signature settings');signature.append(signatureSummary);p.append(signature);signature.append(el('p','Your own visual mark is captured only when you explicitly release a report. The original private PDF remains unchanged; the released report carries its separate bound electronic attestation.','muted'));if(workflow.demo){const open=el('button','Open fictional signature settings','secondary');open.type='button';open.onclick=()=>workflow.openSignatureSettings?.();signature.append(open);}else{let mounted=false;signature.addEventListener('toggle',()=>{if(!signature.open||mounted||!isCurrent())return;mounted=true;void renderDoctorSignatureSettings(signature,[{id:h,name:workflow.hospitalName||'Current hospital',role:'doctor',hospital_active:true,membership_active:true,approved:true}],c,isCurrent,confirmAction);});}
  const methods=reportOptions(p),categories=['category','Report type','select',Object.entries(categoryNames).filter(([k])=>!['consultation','laboratory'].includes(k))];
  form(methods,'Upload medical report (PDF)',[pfield,categories,...reportFields],'Save private report',v=>uploadReport({patient_id:v.p,title:v.title,file:v.file,report_date:v.report_date,report_category:v.category}));
+ let readLayout;methods.classList.add('kpm-report-layouts');
+ const draftPdf=async(v,preview=false)=>{
+  const layout=readLayout(v);
+  const meta=await reportMetadata({...v,layout:layout.layout},v.p,v.category);
+  if(!isCurrent())throw Error('Report workspace changed');
+  return createReportPdf({...meta,...layout,reportId:v.report_id||null,preview});
+ };
  form(methods,'Write medical report',[pfield,categories,...reportFields.slice(0,2),['findings','Report findings / clinical observations','textarea'],['impression','Impression / conclusion (optional)','textarea',null,true]],'Generate private report PDF',async v=>{
- const file=createReportPdf({...await reportMetadata(v,v.p,v.category),sections:[['Findings / clinical observations',v.findings],['Impression / conclusion',v.impression]]});
- return uploadReport({patient_id:v.p,title:v.title,file,report_date:v.report_date,report_category:v.category});
- },'Save the typed report as a private PDF for this patient?');
+ const report_id=crypto.randomUUID(),file=await draftPdf({...v,report_id});
+ return uploadReport({patient_id:v.p,title:v.title,file,report_date:v.report_date,report_category:v.category,report_id});
+ },'Check the selected patient and report details. Save this PDF as a private draft?',(controls,f)=>{
+  readLayout=reportLayouts(controls,f,{today:istDate,loadCatalog:()=>rpc('kpm_physio_treatment_catalog',{op:'list',payload:{}}),saveTreatment:name=>rpc('kpm_physio_treatment_catalog',{op:'add',payload:{name,confirmed:true}}),isCurrent,confirm:confirmAction,patient:()=>patientFor(controls.p.value),reportDate:()=>controls.report_date.value,demo:!!workflow.demo});f.classList.add('kpm-writer');
+  const preview=pdfActions(async()=>{
+   if(!f.reportValidity())throw Error('Complete required fields to preview.');
+   return draftPdf(Object.fromEntries(Object.entries(controls).map(([k,x])=>[k,x.value.trim()])),true);
+  },'unreleased-draft.pdf',false,false);
+  preview.querySelector('button').textContent='Preview draft PDF';
+  preview.querySelectorAll('button')[1].remove();
+  f.append(preview);
+ });
  }
 
  if(has('doctor','lab_technician'))form(p,'Retry failed PDF upload',[['report','Your private draft','select',d.reports.filter(x=>!x.released&&!x.cancelled_at&&x.uploaded_by===uid&&!x.encounter_id&&x.report_category!=='consultation').map(x=>[x.id,x.title+' · '+pname(x.patient_id)])],['file','PDF file (max 5 MB)','file']],'Retry PDF upload',async v=>{const x=d.reports.find(r=>r.id===v.report&&!r.released&&!r.cancelled_at&&r.uploaded_by===uid&&!r.encounter_id&&r.report_category!=='consultation');if(!x||v.file?.type!=='application/pdf'||v.file.size>5242880||await v.file.slice(0,5).text()!=='%PDF-')throw Error('Choose your unreleased draft and valid PDF');check(await c.storage.from('kpm-medical-reports').upload(x.object_path,v.file,{contentType:'application/pdf',upsert:false}));});
@@ -935,4 +954,59 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  if(id==='patient-app'){const p=panel('Patient app','Patient accounts are separate from administrator access. Patients must verify their identity before seeing their own records.');p.append(el('p','Patients will see their own appointments, released reports, medicines, invoices and reminders.'));}
  root.prepend(btn('Refresh records',async()=>{}));status.textContent='Authorized records loaded. Up to 250 per table; not a complete export.';
  }catch{if(isCurrent())status.textContent='Unable to load authorized records. Check your access and connection.';}
+}
+
+function staffField(box,label,type='text',options={}){
+ const wrap=el('label',label,'kpm-form-field');
+ const control=el(type==='textarea'||type==='select'?type:'input');
+ if(control.tagName==='INPUT')control.type=type;
+ if(type==='text')control.maxLength=150;
+ control.setAttribute('aria-label',label);Object.assign(control,options);wrap.append(control);box.append(wrap);return control;
+}
+function staffGroup(parent,heading){
+ const fieldset=el('fieldset',undefined,'kpm-staff-group');
+ fieldset.append(el('legend',heading));parent.append(fieldset);return fieldset;
+}
+function reportLayouts(controls,f,physioOptions){
+ const section=staffGroup(f,'Document layout');
+ controls.category.previousElementSibling.before(section);
+ const layout=staffField(section,'Choose a format','select');
+ for(const [key,name] of [['report','Medical report'],['letter','Consultation letter'],['physio','Physiotherapy report'],['xray','X-ray report']]){
+  const opt=el('option',name);opt.value=key;layout.append(opt);
+ }
+ const extras=el('div');section.append(extras);
+ const boxes=new Map(),input=(box,label,options={})=>staffField(box,label,'text',options);
+ for(const name of ['report','letter','physio','xray']){const group=el('fieldset',undefined,'kpm-staff-row');boxes.set(name,group);extras.append(group);}
+ const report=boxes.get('report'),letter=boxes.get('letter'),therapy=boxes.get('physio'),xray=boxes.get('xray');
+ const purpose=input(report,'Reason for report'),history=staffField(report,'Relevant history','textarea',{maxLength:2500});
+ const to=input(letter,'Addressee'),subject=input(letter,'Subject'),next=staffField(letter,'Review date','date');
+ const physioEditor=mountPhysioReportFields(therapy,physioOptions);
+ const study=input(xray,'Examination',{required:true}),view=input(xray,'View / projection'),ref=input(xray,'Study ID'),reason=input(xray,'Reason for study'),tech=input(xray,'Technique / comparison'),image=input(xray,'Image reference');
+ const wording={letter:['Letter text','Plan agreed at the visit'],physio:['Progress / clinical response','Treatment process / care plan'],xray:['Findings','Impression'],report:['Findings / observations','Conclusion / follow-up']};
+ let previousTitle='';
+ function select(){
+  const key=layout.value;
+  for(const [k,box] of boxes)box.disabled=box.hidden=k!==key;
+  const category=controls.category;category.value=key==='xray'?'radiology':key==='letter'?'referral':'general';
+  category.disabled=key!=='report';
+  if(!controls.title.value||previousTitle===controls.title.value)controls.title.value=layout.selectedOptions[0].textContent;
+  previousTitle=layout.selectedOptions[0].textContent;
+  controls.findings.previousElementSibling.textContent=wording[key][0];
+  controls.impression.previousElementSibling.textContent=wording[key][1]+' (optional)';if(key==='physio')void physioEditor.refreshCatalog();
+ }
+ layout.addEventListener('change',select);
+ controls.report_date.value=istDate();select();
+ return v=>{
+  const key=layout.value,[first,second]=wording[key];
+  if(!v.findings)throw Error('Enter the clinical content before saving.');
+  const sections=key==='letter'?[['To',to.value],['Subject',subject.value]]:
+   key==='xray'?[['Examination',study.value],['View / projection',view.value],['Study ID',ref.value],['Reason for study',reason.value],['Technique / comparison',tech.value]]:
+   key==='physio'?[]:
+   [['Reason for report',purpose.value],['Relevant history',history.value]];
+  const report=key==='physio'?physioEditor.read():{sessionRows:[],physio:null};
+  sections.push([first,v.findings],[second,v.impression]);
+  if(key==='letter')sections.push(['Next review',next.value]);
+  if(key==='xray')sections.push(['Image reference',image.value]);
+  return {layout:key,...report,sections};
+ };
 }

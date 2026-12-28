@@ -1,0 +1,27 @@
+-- Synthetic rollback fixture; no real hospital data changed.
+begin;
+insert into auth.users(id,email,email_confirmed_at,encrypted_password) values ('20000000-0000-4c12-8a00-000000000021','physio-021@example.invalid',now(),'!'),('20000000-0000-4c12-8a00-000000000022','physio-022@example.invalid',now(),'!'),('20000000-0000-4c12-8a00-000000000023','physio-023@example.invalid',now(),'!'),('20000000-0000-4c12-8a00-000000000024','physio-024@example.invalid',now(),'!');
+insert into auth.sessions(id,user_id) values ('20000000-0000-4c12-8a00-000000000021','20000000-0000-4c12-8a00-000000000021'),('20000000-0000-4c12-8a00-000000000022','20000000-0000-4c12-8a00-000000000022'),('20000000-0000-4c12-8a00-000000000023','20000000-0000-4c12-8a00-000000000023'),('20000000-0000-4c12-8a00-000000000024','20000000-0000-4c12-8a00-000000000024');
+insert into public.hospitals(id,name,code,active) values('20000000-0000-4c12-8a00-000000000011','Synthetic Physio A','PHYSIO-TEST-A',true),('20000000-0000-4c12-8a00-000000000012','Synthetic Physio B','PHYSIO-TEST-B',true);
+insert into kpm_private.clinical_release_approvals(hospital_id,approved_by,security_reviewed,privacy_reviewed,recovery_tested,clinical_accepted,billing_reconciled) values('20000000-0000-4c12-8a00-000000000011','20000000-0000-4c12-8a00-000000000024',true,true,true,true,true),('20000000-0000-4c12-8a00-000000000012','20000000-0000-4c12-8a00-000000000024',true,true,true,true,true);
+insert into public.memberships(hospital_id,user_id,role,active) values('20000000-0000-4c12-8a00-000000000011','20000000-0000-4c12-8a00-000000000021','doctor',true),('20000000-0000-4c12-8a00-000000000012','20000000-0000-4c12-8a00-000000000022','doctor',true),('20000000-0000-4c12-8a00-000000000011','20000000-0000-4c12-8a00-000000000023','nurse',true);
+insert into public.staff_profiles(hospital_id,user_id,role,display_name) values('20000000-0000-4c12-8a00-000000000011','20000000-0000-4c12-8a00-000000000021','doctor','Synthetic clinician A'),('20000000-0000-4c12-8a00-000000000012','20000000-0000-4c12-8a00-000000000022','doctor','Synthetic clinician B'),('20000000-0000-4c12-8a00-000000000011','20000000-0000-4c12-8a00-000000000023','nurse','Synthetic nurse');
+insert into public.audit_events(hospital_id,actor_id,entity,operation,record_id) values('20000000-0000-4c12-8a00-000000000011','20000000-0000-4c12-8a00-000000000024','staff_onboarding_doctor','APPROVE','20000000-0000-4c12-8a00-000000000021'),('20000000-0000-4c12-8a00-000000000012','20000000-0000-4c12-8a00-000000000024','staff_onboarding_doctor','APPROVE','20000000-0000-4c12-8a00-000000000022'),('20000000-0000-4c12-8a00-000000000011','20000000-0000-4c12-8a00-000000000024','staff_onboarding_nurse','APPROVE','20000000-0000-4c12-8a00-000000000023');
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"20000000-0000-4c12-8a00-000000000021","role":"authenticated","aal":"aal2","amr":[{"method":"password"}],"session_id":"20000000-0000-4c12-8a00-000000000021"}',true);
+do $t$declare r jsonb;begin
+ r:=public.kpm_physio_treatment_catalog('20000000-0000-4c12-8a00-000000000011','list','{}');if r<>'[]'::jsonb then raise exception 'Catalog should be empty';end if;
+ begin perform public.kpm_physio_treatment_catalog('20000000-0000-4c12-8a00-000000000011','add','{"name":"Therapeutic Exercise"}');raise exception 'Unconfirmed add accepted';exception when raise_exception then if sqlerrm='Unconfirmed add accepted' then raise;end if;end;
+ r:=public.kpm_physio_treatment_catalog('20000000-0000-4c12-8a00-000000000011','add','{"name":"Therapeutic Exercise","confirmed":true}');if r->>'added'<>'true' then raise exception 'Add failed';end if;
+ r:=public.kpm_physio_treatment_catalog('20000000-0000-4c12-8a00-000000000011','add','{"name":"  therapeutic   exercise ","confirmed":true}');if r->>'added'<>'false' or r->>'name'<>'Therapeutic Exercise' then raise exception 'Normalized duplicate accepted';end if;
+ r:=public.kpm_physio_treatment_catalog('20000000-0000-4c12-8a00-000000000011','list','{}');if r<>'["Therapeutic Exercise"]'::jsonb then raise exception 'Persistent list mismatch';end if;
+ begin perform public.kpm_physio_treatment_catalog('20000000-0000-4c12-8a00-000000000012','list','{}');raise exception 'Cross tenant allowed';exception when insufficient_privilege then null;end;
+ begin perform * from kpm_private.physio_treatments;raise exception 'Direct private access allowed';exception when insufficient_privilege then null;end;
+end;$t$;
+select set_config('request.jwt.claims','{"sub":"20000000-0000-4c12-8a00-000000000022","role":"authenticated","aal":"aal2","amr":[{"method":"password"}],"session_id":"20000000-0000-4c12-8a00-000000000022"}',true);
+do $t$declare r jsonb;begin r:=public.kpm_physio_treatment_catalog('20000000-0000-4c12-8a00-000000000012','list','{}');if r<>'[]'::jsonb then raise exception 'Cross-tenant list leaked';end if;end;$t$;
+select set_config('request.jwt.claims','{"sub":"20000000-0000-4c12-8a00-000000000023","role":"authenticated","aal":"aal2","amr":[{"method":"password"}],"session_id":"20000000-0000-4c12-8a00-000000000023"}',true);
+do $t$begin begin perform public.kpm_physio_treatment_catalog('20000000-0000-4c12-8a00-000000000011','list','{}');raise exception 'Nurse allowed';exception when insufficient_privilege then null;end;end;$t$;
+reset role;
+select 'PASS physio reusable catalog: explicit save, normalized dedup, tenant isolation, clinical-role enforcement, direct private access denied' as result;
+rollback;
