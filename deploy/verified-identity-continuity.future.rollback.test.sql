@@ -4,8 +4,8 @@
 -- No scheduling trigger or policy is disabled, replaced, or bypassed by this fixture.
 -- Synthetic auth claims and matching synthetic sessions simulate the authenticated RPC path only;
 -- no real operator/staff identity or patient record is used. Sequence numbers can advance on rollback.
--- This verifies the one-time permit on an ordinary future appointment. The exact past-only exception
--- must still be validated in a disposable local database with a pre-existing past appointment.
+-- This verifies the one-time permit on an ordinary future appointment and separately exercises
+-- the exact past-only trigger branch on TEMP copies; no public appointment is past-seeded.
 begin;
 set local lock_timeout='1500ms';
 set local statement_timeout='30s';
@@ -157,6 +157,100 @@ do $$ begin
 end $$;
 rollback to savepoint expired_license;
 reset role;
+
+-- Exact past-trigger probe: the public synthetic appointment remains a normal future row.
+-- Only TEMP rows are seeded as past *before* attaching the actual trigger; no live trigger alteration.
+-- Synthetic canonical role and private permit are created within this savepoint, then rolled back
+-- before invoking the full normal continuity RPC below. No real actor, patient or appointment.
+savepoint exact_past_trigger_probe;
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"00000000-0000-4c99-8a00-000000000010","session_id":"00000000-0000-4c99-8a00-000000000030","aal":"aal2"}',true);
+create temp table identity_past_trigger_probe (
+ like public.appointments including defaults including constraints,
+ probe_no integer not null
+) on commit drop;
+insert into pg_temp.identity_past_trigger_probe
+ select a.*,i.probe_no from public.appointments a cross join (values(1),(2),(3)) i(probe_no)
+ where a.hospital_id='00000000-0000-4c99-8a00-000000000001' and a.id='00000000-0000-4c99-8a00-000000000040';
+update pg_temp.identity_past_trigger_probe set scheduled_at=case when probe_no=3 then now()-interval '2 days' else now()-interval '1 day' end;
+create trigger fixture_exact_past_guard before insert or update of status,doctor_id,patient_id,scheduled_at
+ on pg_temp.identity_past_trigger_probe for each row execute function kpm_private.enforce_appointment_slot();
+-- Build only synthetic canonical clinician membership/profile to satisfy the real trigger's
+-- active_consultation_doctor check. Its operational grant is assigned-patient-only.
+insert into public.memberships(hospital_id,user_id,role,active) values
+ ('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000012','doctor',true);
+insert into public.staff_profiles(hospital_id,user_id,role,display_name) values
+ ('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000012','doctor','Synthetic canonical clinician for TEMP probe');
+insert into public.audit_events(hospital_id,actor_id,entity,operation,record_id) values
+ ('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000010','staff_onboarding_doctor','APPROVE','00000000-0000-4c99-8a00-000000000012');
+insert into public.doctor_admin_grants(hospital_id,user_id,enabled,roles,managed_roles,all_patients,display_name,qualification_reference,verified_by)
+ values('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000012',true,array['doctor']::public.staff_role[],array['doctor']::public.staff_role[],false,
+ 'Synthetic canonical clinician for TEMP probe','Synthetic TEMP trigger probe independent verification reference','00000000-0000-4c99-8a00-000000000010');
+do $past_test$
+declare h uuid:='00000000-0000-4c99-8a00-000000000001'; s uuid:='00000000-0000-4c99-8a00-000000000011'; t uuid:='00000000-0000-4c99-8a00-000000000012'; a uuid:='00000000-0000-4c99-8a00-000000000040';
+ operator_id uuid:='00000000-0000-4c99-8a00-000000000010'; before_temp jsonb; after_temp jsonb; permit_id uuid; original_approval bigint;
+begin
+ if (select count(*) from pg_temp.identity_past_trigger_probe)<>3
+ or not coalesce(kpm_private.active_consultation_doctor(h,t),false)
+ or coalesce(kpm_private.release_document_actor(h),'')<>'super'
+ then raise exception 'TEMP probe prerequisites not met';end if;
+ select to_jsonb(x) into before_temp from pg_temp.identity_past_trigger_probe x where x.probe_no=1;
+ begin
+  update pg_temp.identity_past_trigger_probe set doctor_id=t where probe_no=1;
+  raise exception 'ASSERT: TEMP past reassignment without exact permit was accepted';
+ exception when others then if sqlerrm not like '%Select a future appointment date and time%' then raise;end if;end;
+ select e.id into original_approval from public.audit_events e where e.hospital_id=h and e.record_id=s::text and e.entity='staff_onboarding_doctor' and e.operation='APPROVE' order by e.id desc limit 1;
+ -- The FK references ONLY the synthetic future public appointment. The TEMP probe represents a
+ -- historical scheduled timestamp for evaluating the trigger; the public row is never updated.
+ insert into kpm_private.verified_identity_continuities(hospital_id,source_user_id,canonical_user_id,appointment_id,patient_id,
+ original_scheduled_at,approved_by,old_doctor_approval_audit_id,identity_reference,credential_reference,designation_key,
+ verified_qualification,continued_patient_ids,prior_assignment_fingerprint,state,application_tx)
+ values(h,s,t,a,'00000000-0000-4c99-8a00-000000000021',now()-interval '1 day',operator_id,original_approval,
+ 'SYNTHETIC TEMP identity evidence fixture only','SYNTHETIC TEMP BPT evidence fixture only','physiotherapist','BPT',
+ array['00000000-0000-4c99-8a00-000000000021'::uuid,'00000000-0000-4c99-8a00-000000000022'::uuid],
+ md5('00000000-0000-4c99-8a00-000000000021,00000000-0000-4c99-8a00-000000000022'),'applying',txid_current()) returning id into permit_id;
+ begin
+  update pg_temp.identity_past_trigger_probe set doctor_id=t,scheduled_at=scheduled_at-interval '1 hour' where probe_no=1;
+  raise exception 'ASSERT: TEMP permit allowed timestamp alteration';
+ exception when others then if sqlerrm not like '%Select a future appointment date and time%' then raise;end if;end;
+ begin
+  update pg_temp.identity_past_trigger_probe set doctor_id=t where probe_no=3;
+  raise exception 'ASSERT: TEMP permit accepted a different original scheduled timestamp';
+ exception when others then if sqlerrm not like '%Select a future appointment date and time%' then raise;end if;end;
+ begin
+  update pg_temp.identity_past_trigger_probe set doctor_id=t,patient_id='00000000-0000-4c99-8a00-000000000022' where probe_no=1;
+  raise exception 'ASSERT: TEMP permit allowed patient alteration';
+ exception when others then if sqlerrm not like '%Select a future appointment date and time%' then raise;end if;end;
+ perform set_config('request.jwt.claims','{"role":"authenticated","sub":"00000000-0000-4c99-8a00-000000000012","session_id":"00000000-0000-4c99-8a00-000000000032","aal":"aal2"}',true);
+ begin
+  update pg_temp.identity_past_trigger_probe set doctor_id=t where probe_no=1;
+  raise exception 'ASSERT: TEMP permit accepted a different synthetic reviewer';
+ exception when others then if sqlerrm not like '%Select a future appointment date and time%' then raise;end if;end;
+ perform set_config('request.jwt.claims','{"role":"authenticated","sub":"00000000-0000-4c99-8a00-000000000010","session_id":"00000000-0000-4c99-8a00-000000000030","aal":"aal2"}',true);
+ -- The true past-only branch must succeed only with exact original fields, actual synthetic
+ -- independent platform session, canonical clinician and the unconsumed current-transaction permit.
+ update pg_temp.identity_past_trigger_probe x set doctor_id=t where x.probe_no=1 returning to_jsonb(x) into after_temp;
+ if after_temp is null or after_temp->>'doctor_id' is distinct from t::text
+ or after_temp-'doctor_id' is distinct from before_temp-'doctor_id'
+ then raise exception 'TEMP exact past permit failed or changed unrelated fields';end if;
+ update kpm_private.verified_identity_continuities x set state='applied',applied_at=now() where x.id=permit_id;
+ begin
+  update pg_temp.identity_past_trigger_probe set doctor_id=t where probe_no=2;
+  raise exception 'ASSERT: consumed TEMP permit accepted a second old row';
+ exception when others then if sqlerrm not like '%Select a future appointment date and time%' then raise;end if;end;
+ if (select to_jsonb(x) from public.appointments x where x.hospital_id=h and x.id=a)
+ is distinct from (select pending from identity_fixture_before)
+ then raise exception 'PUBLIC synthetic appointment changed during TEMP trigger probe';end if;
+end;
+$past_test$;
+select 'PASS: actual past-only slot trigger on TEMP synthetic rows; permit denied/allowed/consumed as expected' as past_trigger_result;
+rollback to savepoint exact_past_trigger_probe;
+reset role;
+do $$ begin
+ if exists(select 1 from pg_class c where c.relnamespace=pg_my_temp_schema() and c.relname='identity_past_trigger_probe')
+ or exists(select 1 from kpm_private.verified_identity_continuities x where x.hospital_id='00000000-0000-4c99-8a00-000000000001')
+ or exists(select 1 from public.memberships x where x.hospital_id='00000000-0000-4c99-8a00-000000000001' and x.user_id='00000000-0000-4c99-8a00-000000000012' and x.role='doctor')
+ then raise exception 'TEMP test savepoint rollback did not remove synthetic permit and canonical role';end if;
+end $$;
 
 set local role authenticated;
 do $test$
