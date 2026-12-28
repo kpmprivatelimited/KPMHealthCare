@@ -32,7 +32,19 @@ begin
  if op='status' then return coalesce((select to_jsonb(q)-'requested_by'-'reviewed_by' from kpm_private.seat_requests q where q.hospital_id=h and q.status='pending'),'null'::jsonb);end if;
  perform 1 from public.hospitals where id=h for update;if not found then raise exception 'Hospital unavailable';end if;
  select * into a from kpm_private.hospital_plan_assignments where hospital_id=h for update;if not found then raise exception 'Subscription assignment required';end if;
- if op='request' then
+ if op='add_one' then
+ if payload->'payment_confirmed' is distinct from 'true'::jsonb then raise exception 'Verify payment first';end if;
+ if a.revision is distinct from (payload->>'expected_revision')::integer then raise exception 'Subscription changed; refresh and review';end if;
+ if a.included_users is null then raise exception 'Unlimited plan does not require additional user licenses';end if;
+ if not kpm_private.subscription_current(h) then raise exception 'Renew subscription before adding additional licenses';end if;
+ if a.additional_users>=100000 then raise exception 'Additional user limit reached';end if;
+ if exists(select 1 from kpm_private.seat_requests req where req.hospital_id=h and req.status='pending') then raise exception 'Review the pending additional user request before adding another license';end if;
+ before_a:=to_jsonb(a);
+ update kpm_private.hospital_plan_assignments set additional_users=additional_users+1,revision=revision+1 where hospital_id=h returning * into a;
+ insert into kpm_private.plan_change_log(hospital_id,plan_key,action,previous,current_value,actor_id) values(h,a.plan_key,'ASSIGN',before_a,to_jsonb(a),actor);
+ insert into public.audit_events(hospital_id,actor_id,entity,operation,record_id) values(h,actor,'hospital_plan','PAYMENT_CONFIRMED_ADD_ONE',a.revision::text);
+ return (to_jsonb(a)-'assigned_by')||jsonb_build_object('licensed_users',kpm_private.licensed_users(h));
+ elsif op='request' then
  if a.included_users is null then raise exception 'Unlimited plan does not require additional user licenses';end if;if not kpm_private.subscription_current(h) then raise exception 'Renew subscription before requesting additional licenses';end if;
  if a.revision is distinct from (payload->>'expected_revision')::integer then raise exception 'Subscription changed; refresh and review';end if;
  n:=(payload->>'requested_seats')::integer;if n is null or n not between 1 and 10000 then raise exception 'Select a valid additional user count';end if;
