@@ -1,11 +1,12 @@
+import {resolveHospitalTheme} from './hospital-theme.js?v=1';
 import {assembleInvoicePdf} from './clinic-operations.js?v=reference-pdfs1';
 
 // Reference-aligned report layout. Render only values present in the authorized
 // record or clinician-entered report fields. Existing uploaded PDFs are untouched.
-export function createReportPdf({title,patientName,mrn,category,reportDate,hospitalName,doctorName,doctorSpecialty,doctorRegistration,doctorLabel='Doctor',signatureEvidence,sections=[],isDemo=false}){
+export function createReportPdf({title,patientName,mrn,category,reportDate,hospitalName,doctorName,doctorSpecialty,doctorRegistration,doctorLabel='Doctor',signatureEvidence,sections=[],isDemo=false,theme='teal'}){
  isDemo=isDemo||/^\/auth\/demo(?:\/|$)/.test(globalThis.location?.pathname||'');
  if(!String(title||'').trim()||!String(patientName||'').trim()||!String(mrn||'').trim())throw Error('Report title and verified patient identity are required');
- const W=1240,H=1754,M=86,right=W-M,width=right-M,footer=H-165,teal='#08766d',navy='#153b43',muted='#637b7c',mint='#e8f4f1',border='#c2d4d0';
+ const palette=resolveHospitalTheme(theme),W=1240,H=1754,M=86,right=W-M,width=right-M,footer=H-165,teal=palette.accent,navy=palette.navy,muted=palette.muted,mint=palette.pale,border=palette.line;
  const pages=[];let canvas,ctx,y,index=0;
  const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ').trim();
  const has=v=>clean(v)!=='';
