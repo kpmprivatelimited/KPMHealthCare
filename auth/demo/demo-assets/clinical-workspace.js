@@ -1,0 +1,710 @@
+import {setupAppointmentSlots,istDate} from './appointment-slots.js?v=slot1';
+import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf} from './clinic-operations.js?v=subscription-plans1';
+import {renderPatientQueue} from './patient-hub.js?v=slot-flow1';
+
+// Build a local A4 PDF from clinician-entered text; no third-party document service.
+// Reuse the tested binary PDF assembler used for invoices, preserving Unicode via canvas.
+function typedClinicalReportPdf({title,patientName,mrn,category,reportDate,sections}){
+ title='DEMO ONLY — NOT CLINICAL: '+title;
+ const W=1240,H=1754,M=90,images=[],maxWidth=W-2*M;let canvas,ctx,y,page=0;
+ const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ');
+ const segment=v=>typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(v),s=>s.segment):Array.from(v);
+ function wrap(value){
+  const lines=[];
+  for(const paragraph of clean(value).split('\n')){
+   let line='';
+   for(const word of paragraph.split(/\s+/)){
+    const next=line?line+' '+word:word;
+    if(ctx.measureText(next).width<=maxWidth){line=next;continue;}
+    if(line){lines.push(line);line='';}
+    for(const ch of segment(word)){if(line&&ctx.measureText(line+ch).width>maxWidth){lines.push(line);line='';}line+=ch;}
+   }
+   lines.push(line);
+  }
+  return lines;
+ }
+ function finish(){
+  if(!canvas)return;
+  ctx.font='23px sans-serif';ctx.fillStyle='#476760';ctx.fillText('KPM Health Care • Check release status in the portal • Page '+page,M,H-70);
+  const jpeg=canvas.toDataURL('image/jpeg',0.88);
+  if(!jpeg.startsWith('data:image/jpeg;base64,'))throw Error('Local PDF image encoder unavailable');
+  images.push({width:W,height:H,bytes:Uint8Array.from(atob(jpeg.split(',')[1]),c=>c.charCodeAt(0))});
+  canvas.width=canvas.height=1;
+ }
+ function newPage(){
+  finish();if(images.length>=20)throw Error('Report is too long. Save shorter reports instead.');
+  canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');if(!ctx)throw Error('Local PDF generation is unavailable on this device');
+  page++;ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#08746d';ctx.fillRect(0,0,W,20);
+  ctx.font='bold 34px sans-serif';ctx.fillText('KPM HEALTH CARE  |  CLINICAL REPORT',M,90);
+  y=145;
+ }
+ function text(value,font='30px sans-serif',color='#173735',lineHeight=43){
+  ctx.font=font;const lines=wrap(value);
+  for(const line of lines){
+   if(y>H-150){newPage();ctx.font=font;}
+   ctx.fillStyle=color;ctx.fillText(line,M,y);y+=lineHeight;
+  }
+ }
+ newPage();
+ text(title,'bold 41px sans-serif','#075e57',53);
+ text('Patient: '+patientName+'  |  MRN: '+mrn,'28px sans-serif','#173735',40);
+ text('Report type: '+category+'  |  Report date: '+(reportDate||'Not specified'),'28px sans-serif','#476760',40);
+ y+=24;ctx.fillStyle='#d4e5e0';ctx.fillRect(M,y-18,maxWidth,2);y+=20;
+ for(const [label,value] of sections){if(!String(value??'').trim())continue;if(y>H-230)newPage();text(label,'bold 31px sans-serif','#075e57',42);text(value);y+=20;}
+ finish();const blob=assembleInvoicePdf(images);if(blob.size>5242880)throw Error('Generated PDF exceeds 5 MB. Save a shorter report.');
+ return new File([blob],'medical-report.pdf',{type:'application/pdf'});
+}
+
+// Release-gated, role-aware clinical UI. The database authorizes all clinical reads and writes.
+export const modules=[
+  {
+    "id": "patients",
+    "title": "Patients",
+    "icon": "♙",
+    "roles": [
+      "hospital_admin",
+      "receptionist",
+      "doctor",
+      "nurse"
+    ],
+    "heading": "Patient directory",
+    "desc": "Registration, tracking and authorized patient lookup.",
+    "cols": [
+      "Patient ID",
+      "Patient name",
+      "Assigned doctor",
+      "Department",
+      "Status"
+    ],
+    "actions": [
+      "Register patient",
+      "Search directory",
+      "Assign doctor"
+    ],
+    "checks": [
+      "Patient registration and verified identity",
+      "Hospital isolation and care assignment",
+      "Read/write audit trail"
+    ]
+  },
+  {
+    "id": "appointments",
+    "title": "Appointments & queue",
+    "icon": "▣",
+    "roles": [
+      "hospital_admin",
+      "receptionist",
+      "doctor",
+      "nurse"
+    ],
+    "heading": "Appointment schedule",
+    "desc": "Manage bookings, doctor availability and patient queue.",
+    "cols": [
+      "Appointment",
+      "Patient",
+      "Doctor",
+      "Time",
+      "Queue status"
+    ],
+    "actions": [
+      "Book appointment",
+      "Check in patient",
+      "Update queue"
+    ],
+    "checks": [
+      "Doctor schedule and booking rules",
+      "Role-specific queue transitions",
+      "Notification delivery"
+    ]
+  },
+  {
+    "id": "consultation",
+    "title": "Consultations",
+    "icon": "✎",
+    "roles": [
+      "doctor",
+      "nurse",
+      "hospital_admin"
+    ],
+    "heading": "Clinical worklist",
+    "desc": "Review assigned encounters and clinical documentation.",
+    "cols": [
+      "Encounter",
+      "Patient",
+      "Doctor",
+      "Visit date",
+      "Status"
+    ],
+    "actions": [
+      "Open encounter",
+      "Record clinical notes",
+      "Complete visit"
+    ],
+    "checks": [
+      "Clinician assignment",
+      "Clinical documentation review",
+      "Protected audit history"
+    ]
+  },
+  {
+    "id": "lab",
+    "title": "Laboratory",
+    "icon": "▤",
+    "roles": [
+      "hospital_admin",
+      "doctor",
+      "lab_technician"
+    ],
+    "heading": "Laboratory worklist",
+    "desc": "Manage test orders, specimen tracking and verified results.",
+    "cols": [
+      "Order ID",
+      "Patient",
+      "Test",
+      "Requested by",
+      "Status"
+    ],
+    "actions": [
+      "Create test order",
+      "Record result",
+      "Verify report"
+    ],
+    "checks": [
+      "Lab order and specimen data model",
+      "Authorized result entry and verification",
+      "Private report delivery"
+    ]
+  },
+  {
+    "id": "reports",
+    "title": "Medical reports",
+    "icon": "▧",
+    "roles": [
+      "hospital_admin",
+      "doctor",
+      "lab_technician",
+      "nurse"
+    ],
+    "heading": "Report directory",
+    "desc": "Review authorized reports and secure file storage.",
+    "cols": [
+      "Report ID",
+      "Patient",
+      "Report type",
+      "Date",
+      "Status"
+    ],
+    "actions": [
+      "Upload report",
+      "Review report",
+      "Release report"
+    ],
+    "checks": [
+      "Private storage and download authorization",
+      "File validation and retention",
+      "Clinical sign-off"
+    ]
+  },
+  {
+    "id": "prescriptions",
+    "title": "Prescriptions",
+    "icon": "✚",
+    "roles": [
+      "doctor",
+      "pharmacist",
+      "hospital_admin"
+    ],
+    "heading": "Prescription worklist",
+    "desc": "Clinical prescriptions and medicine instructions.",
+    "cols": [
+      "Prescription",
+      "Patient",
+      "Prescriber",
+      "Date",
+      "Status"
+    ],
+    "actions": [
+      "Create prescription",
+      "Review prescription",
+      "Record dispensing"
+    ],
+    "checks": [
+      "Prescriber and dispensing authorization",
+      "Signed clinical records",
+      "Patient-specific access"
+    ]
+  },
+  {
+    "id": "pharmacy",
+    "title": "Pharmacy",
+    "icon": "✚",
+    "roles": [
+      "hospital_admin",
+      "pharmacist"
+    ],
+    "heading": "Medicine inventory",
+    "desc": "Stock batches, expiry dates and authorized dispensing.",
+    "cols": [
+      "Medicine",
+      "Batch",
+      "Stock",
+      "Expiry",
+      "Status"
+    ],
+    "actions": [
+      "Receive stock",
+      "Record dispensing",
+      "Check expiry"
+    ],
+    "checks": [
+      "Inventory and stock transaction model",
+      "Stock reconciliation",
+      "Dispensing authorization"
+    ]
+  },
+  {
+    "id": "followups",
+    "title": "Follow-ups",
+    "icon": "◷",
+    "roles": [
+      "hospital_admin",
+      "doctor",
+      "receptionist",
+      "nurse"
+    ],
+    "heading": "Follow-up schedule",
+    "desc": "Track care follow-ups and reminders.",
+    "cols": [
+      "Follow-up",
+      "Patient",
+      "Doctor",
+      "Due date",
+      "Status"
+    ],
+    "actions": [
+      "Schedule follow-up",
+      "Update status",
+      "Send in-app reminder"
+    ],
+    "checks": [
+      "Assigned patient access",
+      "Follow-up workflow validation",
+      "Notification access"
+    ]
+  },
+  {
+    "id": "billing",
+    "title": "Billing & payments",
+    "icon": "₹",
+    "roles": [
+      "hospital_admin",
+      "accountant",
+      "receptionist"
+    ],
+    "heading": "Invoice directory",
+    "desc": "Invoices, receipts and manual UPI reconciliation.",
+    "cols": [
+      "Invoice",
+      "Patient",
+      "Amount",
+      "Payment method",
+      "Status"
+    ],
+    "actions": [
+      "Create invoice",
+      "Record payment",
+      "Verify UPI payment"
+    ],
+    "checks": [
+      "Invoice lifecycle and pricing validation",
+      "Bank reconciliation and duplicate prevention",
+      "Accounting approval and audit"
+    ]
+  },
+  {
+    "id": "notifications",
+    "title": "Notifications",
+    "icon": "◉",
+    "roles": [
+      "hospital_admin",
+      "doctor",
+      "nurse",
+      "receptionist",
+      "accountant",
+      "pharmacist",
+      "lab_technician"
+    ],
+    "heading": "Notification inbox",
+    "desc": "In-app notifications for assigned users.",
+    "cols": [
+      "Notification",
+      "From",
+      "Date",
+      "Status"
+    ],
+    "actions": [
+      "Open notification",
+      "Mark as read"
+    ],
+    "checks": [
+      "Recipient-only access",
+      "Notification lifecycle",
+      "No external gateway required"
+    ]
+  },
+  {
+    "id": "patient-app",
+    "title": "Patient app",
+    "icon": "▦",
+    "roles": [
+      "hospital_admin", "patient"
+    ],
+    "heading": "Patient mobile workspace",
+    "desc": "Review the patient-facing layout before patient accounts are released.",
+    "cols": [],
+    "actions": [],
+    "checks": [
+      "Verified patient identity and account ownership",
+      "Private records and reports",
+      "Patient payment and notification access"
+    ]
+  }
+];
+function canOpenModule(h,m){return m.roles.includes(h.role)&&((h.role==='patient'&&m.id==='patient-app')||(!h.plan_unavailable&&(!Array.isArray(h.plan_modules)||h.plan_modules.includes(m.id))))&&(!Array.isArray(h.custom_modules)||h.custom_modules.includes(m.id));}
+export function permittedModules(items){return modules.filter(m=>items.some(h=>canOpenModule(h,m)));}
+const el=(tag,value,cls)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=value;if(cls)e.className=cls;return e;};
+// Only user-initiated WhatsApp drafts. No credentials, paid API, background sending or delivery claims.
+export function prepareWhatsAppNotice(phone,kind){
+ const raw=String(phone??'').trim().replace(/[\s()-]/g,'');
+ const number=/^[6-9]\d{9}$/.test(raw)?'91'+raw:/^\+[1-9]\d{7,14}$/.test(raw)?raw.slice(1):null;
+ const notices={appointment:'You have an appointment update.',prescription:'A prescription is available in your secure patient portal.',followup:'You have a follow-up reminder.'};
+ if(!number||!Object.hasOwn(notices,kind))return null;
+ const message=notices[kind]+' Please sign in to view the details: https://kpm-health-care-portal.pages.dev/auth/patient';
+ return {number,message,url:'https://wa.me/'+number+'?text='+encodeURIComponent(message)};
+}
+export function createClinicalWorkspace(root,nav,onNavigate,onReadiness,getClient,confirmAction){
+ let items=[],mode=null,generation=0;
+ function reset(){generation++;items=[];mode=null;root.hidden=true;root.replaceChildren();nav.replaceChildren();nav.hidden=true;}
+ function configure(nextMode,verifiedItems){reset();mode=nextMode;items=verifiedItems.slice();const list=mode==='super'?[{id:'module-readiness',title:'Clinical modules',icon:'▤'}]:permittedModules(items);nav.hidden=!list.length;if(!list.length)return;nav.append(el('span','Clinical modules','clinical-nav-caption'));for(const m of list){const b=el('button',undefined,'nav');b.type='button';b.dataset.tab=m.id;const icon=el('span',m.icon);icon.setAttribute('aria-hidden','true');b.append(icon,document.createTextNode(m.title));nav.append(b);}}
+ function allowed(){return mode==='super'?['module-readiness']:permittedModules(items).map(m=>m.id);}
+ function title(id){return id==='module-readiness'?'Clinical module readiness':modules.find(m=>m.id===id)?.title;}
+ function hide(){generation++;root.hidden=true;root.replaceChildren();}
+ function readinessButton(){const b=el('button','View release requirements','secondary');b.type='button';b.addEventListener('click',onReadiness);return b;}
+ function show(id,preferred='',locked=false,context={}){hide();if(!allowed().includes(id))return;root.hidden=false;
+ if(id==='module-readiness'){const p=el('section',undefined,'panel');p.append(el('h2','Clinical release overview'),el('p','Modules are deployed; access depends on each hospital’s release and assigned staff role. Platform administrators do not receive patient or clinical record access.','muted'));const cards=el('div',undefined,'release-grid');for(const m of modules){const a=el('article');a.append(el('strong',m.title),el('span','Deployed · hospital approval required'));cards.append(a);}p.append(cards,readinessButton());root.append(p);return;}
+ const m=modules.find(x=>x.id===id);const scope=items.filter(h=>canOpenModule(h,m)&&(!locked||h.id===preferred));const hospitals=[...new Map(scope.map(h=>[h.id,h])).values()];if(preferred&&!hospitals.some(h=>h.id===preferred)){root.append(el('p','The requested hospital is not authorized for this module.','notice'));return;}const wrapper=el('section',undefined,'panel clinical-context');const label=el('label','Hospital workspace');label.htmlFor='clinical-hospital';const select=el('select',undefined,'field');select.id='clinical-hospital';for(const h of hospitals){const o=el('option',h.name);o.value=h.id;select.append(o);}if(hospitals.some(h=>h.id===preferred))select.value=preferred;if(locked)select.disabled=true;const state=el('p',undefined,'muted');state.setAttribute('role','status');function update(){const h=hospitals.find(x=>x.id===select.value);const scopedRoles=scope.filter(x=>x.id===select.value);state.textContent=(h?.hospital_active?'Hospital active':'Hospital inactive / onboarding')+' · '+(scopedRoles.some(x=>x.approved)?'Onboarding approved':'Onboarding pending')+' · Clinical access unavailable';}select.addEventListener('change',()=>show(id,select.value));update();wrapper.append(label,select,state);root.append(wrapper);const gateToken=generation, hospitalId=select.value, chosen=scope.filter(x=>x.id===hospitalId);if(chosen.some(x=>x.hospital_active&&x.approved&&x.membership_active&&(id!=='patient-app'||['patient','hospital_admin'].includes(x.role)))&&getClient){const client=getClient();state.textContent='Checking clinical authorization…';void (async()=>{try{const {data,error}=await client.rpc('kpm_clinical_ready',{h:hospitalId});if(generation!==gateToken)return;if(error||data!==true){update();return;}state.textContent='Clinical access verified';while(root.children.length>1)root.lastElementChild.remove();const body=el('div');root.append(body);const incoming=typeof context==='string'?{hospitalId:preferred,invoiceId:context}:context||{};const verifiedContext=incoming.hospitalId===hospitalId?incoming:{};const canNavigate=tab=>{const target=modules.find(x=>x.id===tab);return generation===gateToken&&!!target&&items.some(x=>x.id===hospitalId&&x.hospital_active&&x.approved&&x.membership_active&&canOpenModule(x,target));};const navigate=(tab,next={})=>{if(!canNavigate(tab)||typeof onNavigate!=='function')return false;onNavigate(tab,{...next,hospitalId});return true;};await renderClinicalRecords(body,id,hospitalId,chosen.filter(x=>x.hospital_active&&x.approved&&x.membership_active).map(x=>x.role),client,()=>generation===gateToken,()=>show(id,hospitalId,locked,verifiedContext),confirmAction,{context:verifiedContext,canNavigate,navigate,planAllows:moduleId=>chosen.some(x=>!x.plan_unavailable&&(!Array.isArray(x.plan_modules)||x.plan_modules.includes(moduleId)))});}catch{if(generation===gateToken)update();}})();}
+ const notice=el('div',undefined,'notice');notice.append(el('strong','Clinical operations unavailable'),el('p','This screen is prepared for release. No patient records are retrieved, saved or displayed. Do not enter real patient information.'));root.append(notice);
+ if(id==='patient-app'){const layout=el('div',undefined,'patient-app-layout');const phone=el('section',undefined,'patient-app-phone');phone.append(el('div','+  '+(hospitals.find(x=>x.id===hospitalId)?.name||'Your hospital'),'patient-app-brand'),el('h2','Your healthcare'),el('p','Patient access is not enabled.','muted'));for(const [label,detail] of [['Appointments','Bookings and follow-ups'],['My reports','Private medical reports'],['Medicines','Prescriptions and reminders'],['Bills & payments','Invoices and receipts'],['Notifications','Care updates']]){const tile=el('article',undefined,'patient-app-tile');tile.append(el('strong',label),el('p',detail,'muted'),el('span','Unavailable','clinical-lock'));phone.append(tile);}layout.append(phone);const overview=el('section',undefined,'panel');overview.append(el('h2','Patient account access'),el('p','This is an administrator review of the mobile layout, not a patient login. Patient invitation and record ownership verification are pending.'));layout.append(overview);root.append(layout);}
+ else {const p=el('section',undefined,'panel');const heading=el('div',undefined,'panel-heading');const content=el('div');content.append(el('h2',m.heading),el('p',m.desc,'muted'));heading.append(content);p.append(heading);const actions=el('div',undefined,'clinical-actions');for(const [i,a] of m.actions.entries()){const b=el('button',a,i===0?'primary':'secondary');b.type='button';b.disabled=true;actions.append(b);}p.append(actions);const wrap=el('div',undefined,'table-wrap');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',m.heading);const table=el('table');const head=el('thead'),tr=el('tr');for(const name of m.cols){const th=el('th',name);th.scope='col';tr.append(th);}head.append(tr);const body=el('tbody'),row=el('tr'),cell=el('td','Records will be available after clinical release.','clinical-empty');cell.colSpan=m.cols.length;row.append(cell);body.append(row);table.append(head,body);wrap.append(table);p.append(wrap);root.append(p);}
+ const checks=el('section',undefined,'panel');checks.append(el('h2','Release requirements'));const ul=el('ul',undefined,'clinical-checks');for(const c of m.checks){const li=el('li');li.append(el('span',c),el('span','Pending','clinical-lock'));ul.append(li);}checks.append(ul,readinessButton());root.append(checks);
+ }
+ return {reset,configure,allowed,title,hide,show};
+}
+
+
+// Clinical workflows: never call this function before the server release gate returns true.
+export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,confirmAction=async()=>false,workflow={}){
+ const has=(...r)=>r.some(x=>roles.includes(x)), status=el('p','Loading authorized records…','muted');
+ status.setAttribute('role','status'); root.append(status);
+ const check=({data,error})=>{if(error)throw Error(error.message||'Request rejected');return data;};
+ const query=async(t,fields='*')=>check(await c.from(t).select(fields).eq('hospital_id',h).limit(250));
+ const insert=(t,v)=>c.from(t).insert({hospital_id:h,...v}).then(check);
+ const rpc=(name,args)=>c.rpc(name,{h,...args}).then(check);
+ const update=async(t,k,v)=>{const a=check(await c.from(t).update(v).eq('hospital_id',h).eq('id',k).select('id'));if(a.length!==1)throw Error('Record unavailable');};
+ const date=v=>v?new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—';
+ const money=v=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(v)/100);
+ const btn=(label,fn,confirmText)=>{const b=el('button',label,'secondary');b.type='button';b.onclick=async()=>{if(!isCurrent()||(confirmText&&!await confirmAction(confirmText))||!isCurrent())return;b.disabled=true;try{await fn();if(isCurrent()){notifyClinic(label+' completed.');reload();}}catch(e){if(isCurrent()){status.textContent='Action failed: '+(e?.message||'Check the record, permissions and connection.');notifyClinic(status.textContent,true);}}finally{b.disabled=false;}};return b;};
+ function panel(title,desc){const p=el('section',undefined,'panel');p.append(el('h2',title));if(desc)p.append(el('p',desc,'muted'));root.append(p);return p;}
+ function table(p,headers,rows){if(!rows.length){p.append(el('p','No authorized records found.','muted'));return;}const wrap=el('div',undefined,'table-wrap'),t=el('table',undefined,'care-records'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const x of headers){const th=el('th',x);th.scope='col';tr.append(th);}head.append(tr);for(const row of rows){const r=el('tr');for(const value of row){const td=el('td');td.dataset.label=headers[r.children.length];if(value instanceof Node)td.append(value);else td.textContent=value??'—';r.append(td);}body.append(r);}t.append(head,body);wrap.append(t);p.append(wrap);}
+ let fi=0;
+ function form(p,title,fields,label,fn,confirmText,setup){const f=el('form');f.append(el('h3',title));const controls={};for(const [key,name,type,choices,optional] of fields){let e=el(type==='select'?'select':type==='textarea'?'textarea':'input');if(!['select','textarea'].includes(type))e.type=type;e.id='clinical-input-'+(++fi);e.required=!optional;if(type==='text'||type==='textarea')e.maxLength=type==='text'?150:5000;if(type==='email')e.maxLength=254;if(type==='tel')e.maxLength=64;if(type==='file')e.accept='application/pdf,.pdf';if(type==='number'){e.min='1';e.max='1000000';e.step='1';}if(type==='amount'){e.type='number';e.min='0.01';e.max='1000000';e.step='0.01';}if(type==='select'){const o=el('option','Choose…');o.value='';e.append(o);for(const [value,name] of choices){const o=el('option',name);o.value=value;e.append(o);}}const l=el('label',name);l.htmlFor=e.id;f.append(l,e);controls[key]=e;}if(setup)setup(controls,f);const b=el('button',label,'primary');b.type='submit';f.append(b);f.onsubmit=async event=>{event.preventDefault();if(!isCurrent()||!f.reportValidity()||(confirmText&&!await confirmAction(confirmText))||!isCurrent())return;b.disabled=true;try{const v=Object.fromEntries(Object.entries(controls).map(([k,e])=>[k,e.type==='file'?e.files[0]:e.value.trim()]));const outcome=await fn(v);if(outcome===false)return;if(isCurrent()){notifyClinic(label+' completed.');reload();}}catch(e){if(isCurrent()){status.textContent='Action failed: '+(e?.message||'Check the details and permissions; no success was confirmed.');notifyClinic(status.textContent,true);}}finally{b.disabled=false;}};p.append(f);}
+ function prescriptionDraftEditor(parent,catalog=[]){
+  const box=el('fieldset',undefined,'panel'),legend=el('legend','Optional private prescription drafts'),rows=el('div'),count=el('p','No medicines added.','muted'),add=el('button','Add medicine','secondary'),list=el('datalist');list.id='consultation-rx-suggest-'+(++fi);
+  for(const x of catalog){const o=el('option');o.value=x.medicine;list.append(o);}add.type='button';box.append(legend,el('p','Only clinician-entered orders. These will be saved as private drafts, not sent to pharmacy until the prescriber explicitly reviews them in Prescriptions.','muted'),list,rows,count,add);parent.append(box);
+  const entries=[];
+  function refreshCount(){count.textContent=entries.length?entries.length+' private draft(s) ready to save.':'No medicines added.';add.disabled=entries.length>=20;}
+  add.onclick=()=>{if(!isCurrent()||entries.length>=20)return;const card=el('section',undefined,'panel'),row={};for(const [key,label,type,optional] of [['medicine','Medicine','text',false],['quantity','Total units prescribed','number',false],['instructions','Prescriber instructions (dose, route, frequency)','textarea',false],['starts_on','Start date','date',true],['ends_on','End date','date',true]]){const x=el(type==='textarea'?'textarea':'input');if(type!=='textarea')x.type=type;x.id='consult-rx-'+(++fi);x.required=!optional;if(key==='medicine'){x.maxLength=150;if(catalog.length)x.setAttribute('list',list.id);}if(key==='quantity'){x.min='1';x.max='1000000';x.step='1';}if(key==='instructions')x.maxLength=5000;const l=el('label',label);l.htmlFor=x.id;card.append(l,x);row[key]=x;}const remove=el('button','Remove medicine','secondary');remove.type='button';remove.onclick=()=>{const i=entries.indexOf(row);if(i>=0)entries.splice(i,1);card.remove();refreshCount();};card.append(remove);rows.append(card);entries.push(row);refreshCount();row.medicine.focus();};
+  return {read(){return entries.map(row=>{const out=Object.fromEntries(Object.entries(row).map(([k,v])=>[k,v.value.trim()]));out.quantity=Number(out.quantity);if(!out.medicine||out.medicine.length>150||!out.instructions||out.instructions.length>5000||!Number.isInteger(out.quantity)||out.quantity<1||out.quantity>1000000||(out.starts_on&&out.ends_on&&out.ends_on<out.starts_on))throw Error('Every draft requires clinician-entered medicine, positive quantity and actual instructions, with valid dates.');return out;});}};
+ }
+ const toLocalDateTime=value=>{const d=new Date(value);if(!Number.isFinite(d.getTime()))return '';return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
+ const correctionFields={
+  patients:[['full_name','Patient name','text'],['date_of_birth','Date of birth','date',null,true],['phone','Verified phone','tel',null,true],['email','Email','email',null,true]],
+  encounters:[['chief_complaint','Chief complaint','textarea',null,true],['examination','Examination','textarea',null,true],['assessment','Clinical assessment','textarea',null,true],['care_plan','Care plan','textarea',null,true],['clinical_note','Amended clinical note','textarea']],
+  lab_orders:[['test_category','Test category','text'],['test_name','Ordered test','text']],
+  reports:[['title','Report title','text'],['report_date','Report date','date',null,true]],
+  prescriptions:[['medicine','Medicine','text'],['quantity_prescribed','Quantity','number'],['instructions','Prescriber instructions','textarea'],['starts_on','Start date','date',null,true],['ends_on','End date','date',null,true]],
+  followups:[['due_at','Due time (local)','datetime-local'],['instructions','Follow-up instructions','textarea',null,true]]
+ };
+ function correctionControls(entity,x,{fields=correctionFields[entity],amend=false,cancel=false,history=false,amendLabel='Correct',cancelLabel='Cancel',cancelMessage='Cancel this open record? It will remain in the audit history.'}={}){
+  const a=el('div');const reason=['reason','Correction reason (5–500 characters)','textarea'];
+  const submitCorrection=(op,v)=>{const payload={...v};for(const [key,,type] of fields||[]){if(type==='datetime-local'&&payload[key])payload[key]=new Date(payload[key]).toISOString();if(type==='number'&&payload[key])payload[key]=Number(payload[key]);}if(payload.reason.length<5||payload.reason.length>500)throw Error('Enter a correction reason (5–500 characters).');return rpc('kpm_correct_clinical_record',{entity,i:x.id,op,payload});};
+  if(amend&&fields){const details=el('details');details.append(el('summary',amendLabel));form(details,amendLabel+' record',[...fields,reason],'Save audited correction',v=>submitCorrection('amend',v),'Save this amendment? Previous values and the reason will remain in the audit history.',(controls)=>{for(const [key,,type] of fields){controls[key].value=x[key]==null?'':type==='datetime-local'?toLocalDateTime(x[key]):String(x[key]);}controls.reason.maxLength=500;});a.append(details);}
+  if(cancel){const details=el('details');details.append(el('summary',cancelLabel));form(details,'Record cancellation',[reason],'Confirm cancellation',v=>submitCorrection('cancel',v),cancelMessage,controls=>{controls.reason.maxLength=500;});a.append(details);}
+  if(history){const details=el('details'),summary=el('summary','Correction history'),body=el('div');details.append(summary,body);let loaded=false;details.addEventListener('toggle',async()=>{if(!details.open||loaded||!isCurrent())return;loaded=true;body.textContent='Loading audit history…';try{const entries=await rpc('kpm_correct_clinical_record',{entity,i:x.id,op:'history',payload:{}});if(!isCurrent())return;body.replaceChildren();if(!entries.length){body.append(el('p','No corrections recorded.','muted'));return;}const labels=Object.fromEntries((fields||[]).map(([key,label])=>[key,label]));labels.status='Status';labels.cancelled_at='Cancelled at';labels.doctor_id='Assigned doctor';for(const entry of entries){const article=el('article');article.append(el('strong',(entry.operation==='cancel'?'Cancellation':'Amendment')+' · '+date(entry.at)),el('p','Reason: '+entry.reason));const changes=[];for(const key of Object.keys(labels)){if(JSON.stringify(entry.before?.[key])!==JSON.stringify(entry.after?.[key]))changes.push([labels[key],entry.before?.[key]??'—',entry.after?.[key]??'—']);}if(changes.length)table(article,['Field','Previous','Corrected'],changes);body.append(article);}}catch(e){if(isCurrent())body.textContent='Unable to read correction history: '+e.message;loaded=false;}});a.append(details);}
+  return a;
+ }
+ try{
+ const user=check(await c.auth.getUser()).user;if(!user||!isCurrent())return;const uid=user.id;
+ // Each module requests only the necessary record types, scoped to a single hospital.
+ if(id==='patient-app'&&has('hospital_admin')&&!has('patient')){
+ await renderPatientQueue(root,h,async(h,op,payload)=>check(await c.rpc(['doctors','slots'].includes(op)?'kpm_appointment_availability':'kpm_patient_portal_hospital',{h,op,payload})),{isCurrent,confirm:confirmAction,reload,connections:true});if(!isCurrent())return;
+ const req=async()=>{throw Error('Production patient onboarding unavailable in this demo');};
+ const [patients,accounts]=await Promise.all([query('patients','id,mrn,full_name'),req({action:'list'})]);if(!isCurrent())return;
+ const links=accounts.links||[],p=panel('Patient account management','Verify the patient’s identity in person and their email before inviting. Patient access stays inactive until the patient completes account setup and you approve the link.');
+ const f=el('form'),select=el('select'),email=el('input'),consent=el('input'),label=el('label','Patient record'),emailLabel=el('label','Verified patient email'),identity=el('label'),submit=el('button','Create invitation','primary');select.id='patient-invite-record';select.required=true;label.htmlFor=select.id;let o=el('option','Select patient');o.value='';select.append(o);
+ for(const x of patients.filter(x=>!links.some(y=>y.patient_id===x.id))){const item=el('option',x.full_name+' · '+x.mrn);item.value=x.id;select.append(item);}
+ email.id='patient-invite-email';email.type='email';email.maxLength=254;email.required=true;emailLabel.htmlFor=email.id;consent.type='checkbox';consent.required=true;identity.append(consent,document.createTextNode(' I verified the patient’s identity and email ownership.'));submit.type='submit';f.append(label,select,emailLabel,email,identity,submit);p.append(f);
+ const result=el('div',undefined,'notice');result.hidden=true;p.append(result);f.onsubmit=async e=>{e.preventDefault();if(!isCurrent()||!consent.checked)return;submit.disabled=true;try{const data=await req({action:'invite',patient_id:select.value,email:email.value.trim()});if(!isCurrent())return;const link=new URL(data.link);if(link.origin!==location.origin||link.pathname!=='/auth/production-setup.html'||!link.hash.startsWith('#type=invite&token_hash='))throw Error('Unexpected invitation');email.value='';consent.checked=false;const field=el('input');field.type='text';field.readOnly=true;field.value=link.href;field.setAttribute('aria-label','Private one-time patient invitation link');const copy=el('button','Copy private link','secondary');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);status.textContent='Invitation copied. Share only with the verified patient.';}catch{field.select();status.textContent='Select and copy the private link manually.';}};result.append(el('strong','Invitation created — access remains inactive'),el('p','Share this one-time sign-in link privately with the verified patient. Do not open it yourself.'),field,copy);result.hidden=false;status.textContent='Invitation staged. Refresh after the patient completes setup.';}catch{if(isCurrent())status.textContent='Unable to create invitation. Check the record and email; existing accounts require KPM recovery.';}finally{if(isCurrent()&&result.hidden)submit.disabled=false;}};
+ table(p,['Patient','Access','Action'],links.map(x=>{const patient=patients.find(y=>y.id===x.patient_id);return [patient?patient.full_name+' · '+patient.mrn:'Patient record',x.active?'Active':'Inactive / pending',btn(x.active?'Revoke access':'Approve patient',()=>rpc('kpm_review_patient_account',{p:x.patient_id,activate:!x.active}),x.active?'Revoke patient portal access?':'Confirm patient identity and that the patient completed account setup. Approve access?')];}));
+ root.prepend(btn('Refresh records',async()=>{}));status.textContent='Patient accounts loaded. Access requires verified identities.';return;
+ }
+ if(id==='patient-app'&&has('patient')){
+ const links=check(await c.from('patient_accounts').select('patient_id').eq('hospital_id',h).eq('user_id',uid).limit(100));
+ if(!isCurrent())return;const ids=links.map(x=>x.patient_id);if(!ids.length){status.textContent='No verified patient link. Contact your hospital.';return;}
+ const own=async(t,extra)=>{let q=c.from(t).select('*').eq('hospital_id',h).in('patient_id',ids).limit(250);if(extra)q=extra(q);return check(await q);};
+ const [visits,followups,medicines,reports,invoices,notices]=await Promise.all([own('appointments'),own('followups'),own('prescriptions',q=>q.eq('released',true)),own('reports',q=>q.eq('released',true)),own('invoices',q=>q.eq('status','issued')),own('notifications',q=>q.eq('recipient_id',uid))]);if(!isCurrent())return;
+ const invIds=invoices.map(x=>x.id),children=async t=>invIds.length?check(await c.from(t).select('*').eq('hospital_id',h).in('invoice_id',invIds).limit(250)):[];const [lines,pay]=await Promise.all([children('invoice_items'),children('payments')]);if(!isCurrent())return;
+ const p=panel('My appointments','Visit dates and times are shown in India Standard Time.');
+ table(p,['Appointment (IST)','Status'],visits.map(x=>[date(x.scheduled_at),x.status]));table(panel('Follow-ups'),['Due','Instructions','Status'],followups.map(x=>[date(x.due_at),x.instructions,x.cancelled_at?'Cancelled':x.completed?'Completed':'Open']));
+ table(panel('Medicines'),['Medicine','Prescribed instructions','Start','End'],medicines.map(x=>[x.medicine,x.instructions,x.starts_on,x.ends_on]));
+ table(panel('My medical reports'),['Report','Category','Date','Download'],reports.map(x=>[x.title,x.report_category||'general',x.report_date||date(x.created_at),btn('Download PDF',async()=>{const blob=check(await c.storage.from('kpm-medical-reports').download(x.object_path));if(!isCurrent())return;const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='medical-report.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);})]));
+ const partial=[invoices,lines,pay].some(x=>x.length>=250);table(panel('Bills & payments'),['Invoice','Total','Paid'],invoices.map(x=>[x.invoice_no,partial?'—':money(lines.filter(y=>y.invoice_id===x.id).reduce((a,y)=>a+y.quantity*Number(y.unit_amount_minor),0)),partial?'—':money(pay.filter(y=>y.invoice_id===x.id&&y.status==='confirmed').reduce((a,y)=>a+Number(y.amount_minor),0))]));
+ table(panel('Notifications and reminders'),['Reminder','Due'],[...visits.filter(x=>x.status==='scheduled').map(x=>['Appointment',date(x.scheduled_at)]),...followups.filter(x=>!x.completed&&!x.cancelled_at).map(x=>['Follow-up',date(x.due_at)]),...medicines.map(x=>['Medicine plan · '+x.medicine,x.starts_on]),...notices.map(x=>[x.kind,date(x.due_at)])]);
+ const sections=[...root.querySelectorAll('section.panel')];
+ const home=el('div',undefined,'care-home');
+ const visit=el('section',undefined,'next-visit');
+ const upcoming=visits.filter(x=>x.status==='scheduled'&&Date.parse(x.scheduled_at)>Date.now()).sort((a,b)=>Date.parse(a.scheduled_at)-Date.parse(b.scheduled_at));
+ visit.append(el('strong','Next visit'),el('h2',upcoming.length?date(upcoming[0].scheduled_at)+' IST':'No upcoming visit shown'),el('p',visits.length>=250?'Only the first 250 loaded visits are included.':'Check appointments for your visit history.'));
+ const shortcuts=el('nav',undefined,'patient-shortcuts');shortcuts.setAttribute('aria-label','My care');
+ const bottom=el('nav',undefined,'care-tabs');bottom.setAttribute('aria-label','Patient navigation');
+ function choose(i){
+   if(!isCurrent())return;
+   home.hidden=i!==-1;
+   sections.forEach((s,j)=>s.hidden=j!==i);
+   [...bottom.children].forEach((b,j)=>{if([-1,0,3][j]===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+   const heading=(i===-1?home:sections[i]).querySelector('h2');
+   if(heading){heading.tabIndex=-1;heading.focus();heading.scrollIntoView({block:'start'});}
+ }
+ function jump(parent,label,i){
+   const b=el('button',label,'secondary');b.type='button';
+   b.addEventListener('click',()=>{if(i===-2)alert('Fictional demo identity only. No credentials or real account access.');else choose(i);});
+   parent.append(b);
+ }
+ const labels=['Appointments','Follow-ups','Medicines','Medical records','Bills & payments','Notifications'];
+ sections.forEach((section,i)=>{section.hidden=true;jump(shortcuts,labels[i],i);});
+ ['Home','Visits','Records','Profile'].forEach((name,i)=>jump(bottom,name,[-1,0,3,-2][i]));
+ bottom.children[0].setAttribute('aria-current','page');
+ home.append(visit,el('h2','Your healthcare'),shortcuts);
+ const reminders=el('section',undefined,'panel');
+ reminders.append(el('h2','Reminders'),el('p',followups.filter(x=>!x.completed&&!x.cancelled_at).length+' open follow-ups in your loaded records.'));
+ jump(reminders,'View notifications',5);home.append(reminders);
+ root.prepend(home);root.append(bottom);
+ root.prepend(btn('Refresh records',async()=>{}));status.textContent='Your linked records loaded. Up to 250 per table.';return;
+ }
+ const needs={
+ patients:['patients','staff_profiles','care_assignments'],appointments:['patients','staff_profiles','appointments','care_assignments'], consultation:['patients','encounters','reports'],lab:['patients','lab_orders','reports'],reports:['patients','reports','lab_orders'],prescriptions:['patients','prescriptions'],pharmacy:['patients','pharmacy_batches','prescriptions','pharmacy_dispensations'],followups:['patients','followups'],billing:['patients','invoices','invoice_items','payments'],notifications:['patients','appointments','followups','prescriptions','notifications'],'patient-app':[]
+ };
+ const keys=needs[id]||[];const entries=await Promise.all(keys.map(async t=>[t,await query(t)]));if(!isCurrent())return;const d=Object.fromEntries(entries),patients=d.patients||[],staff=d.staff_profiles||[];
+ const pname=x=>patients.find(p=>p.id===x)?.full_name||'Restricted patient';
+ const sname=x=>staff.find(p=>p.user_id===x)?.display_name||'Assigned staff';
+ const pfield=['p','Patient','select',patients.map(x=>[x.id,x.full_name+' · '+x.mrn])];
+ const doctors=staff.filter(x=>x.role==='doctor');
+ const time=(v)=>new Date(v).toISOString();
+ const patientFor=id=>patients.find(x=>x.id===id)||{};
+ function whatsappButton(patientId,kind){return 'Disabled in demo';
+  const allowed=kind==='appointment'?has('hospital_admin','receptionist','doctor','nurse'):kind==='prescription'?has('hospital_admin','doctor','pharmacist'):kind==='followup'?has('doctor','nurse','hospital_admin','receptionist'):false;
+  if(!allowed)return '—';
+  const patient=patientFor(patientId),draft=prepareWhatsAppNotice(patient.phone,kind);
+  if(!draft)return 'Valid phone required';
+  const group=el('div'),button=el('button','WhatsApp','secondary'),review=el('div',undefined,'notice');button.type='button';review.hidden=true;group.append(button,review);
+  button.onclick=()=>{if(!isCurrent())return;review.replaceChildren();review.hidden=false;
+   const detail=el('p','To: +'+draft.number+' · '+patient.full_name),preview=el('p',draft.message),label=el('label'),consent=el('input'),link=el('a','Open WhatsApp to send','secondary'),cancel=el('button','Cancel','secondary');
+   consent.type='checkbox';label.append(consent,document.createTextNode(' I verified this is the patient’s WhatsApp number and they agreed to receive this type of notice.'));
+   link.target='_blank';link.rel='noopener noreferrer';link.setAttribute('aria-disabled','true');link.tabIndex=-1;
+   consent.onchange=()=>{if(consent.checked&&isCurrent()){link.href=draft.url;link.removeAttribute('aria-disabled');link.tabIndex=0;}else{link.removeAttribute('href');link.setAttribute('aria-disabled','true');link.tabIndex=-1;}};
+   link.onclick=e=>{if(!consent.checked||!isCurrent()){e.preventDefault();return;}review.hidden=true;consent.checked=false;setTimeout(()=>{link.removeAttribute('href');review.replaceChildren();},0);};
+   cancel.type='button';cancel.onclick=()=>{review.hidden=true;review.replaceChildren();};
+   review.append(detail,preview,label,el('small','No message is sent until you confirm it in WhatsApp. KPM does not track delivery.'),link,cancel);consent.focus();
+  };return group;
+ }
+ const contactFields=[['phone','Patient phone number','tel',null,true],['email','Patient email ID','email',null,true]];
+ const prefillContact=(controls,f)=>{const fill=()=>{const x=patientFor(controls.p.value);controls.phone.value=x.phone||'';controls.email.value=x.email||'';};controls.p.addEventListener('change',fill);f.append(el('p','Contact changes are saved to this hospital’s patient record only; they do not link accounts or grant access.','muted'));fill();};
+ const categoryNames={general:'General',consultation:'Consultation',laboratory:'Laboratory',radiology:'Radiology',discharge:'Discharge',referral:'Referral',other:'Other'};
+ const uploadReport=async({patient_id,title,file,report_date,report_category,encounter_id=null,lab_order_id=null})=>{
+  if(!patient_id||file?.type!=='application/pdf'||file.size>5242880||await file.slice(0,5).text()!=='%PDF-')throw Error('Select a patient and valid PDF under 5 MB.');
+  const id=crypto.randomUUID(),path=h+'/'+patient_id+'/'+id+'.pdf';
+  await insert('reports',{id,patient_id,title,object_path:path,uploaded_by:uid,report_date:report_date||null,report_category,encounter_id,lab_order_id});
+  try{check(await c.storage.from('kpm-medical-reports').upload(path,file,{contentType:'application/pdf',upsert:false}));}catch{throw Error('Report draft saved; PDF upload failed. Retry the PDF in Medical reports before releasing.');}
+ };
+ const downloadReport=x=>btn('Download PDF',async()=>{const blob=check(await c.storage.from('kpm-medical-reports').download(x.object_path));if(!isCurrent())return;const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='medical-report.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+ const releaseReport=x=>!x.cancelled_at&&!x.released&&x.uploaded_by===uid&&has('doctor','lab_technician')?x.lab_order_id&&!d.lab_orders?.some(l=>l.id===x.lab_order_id&&l.status==='verified')?'Awaiting doctor verification':btn('Release',()=>update('reports',x.id,{released:true}),'Release this report to the verified linked patient?'):'—';
+ const reportState=x=>x.cancelled_at?'Cancelled':x.released?'Released':'Draft';
+ const reportCorrections=x=>x.uploaded_by===uid&&has('doctor','lab_technician')?correctionControls('reports',x,{amend:!x.released&&!x.cancelled_at,cancel:!x.released&&!x.cancelled_at,history:true,amendLabel:'Edit draft report',cancelLabel:'Cancel draft report'}):'—';
+ const reportFields=[['title','Report title','text'],['report_date','Report date','date',null,true],['file','PDF file (max 5 MB)','file']];
+ const reportMetadata=(v,patientId,category)=>{const patient=patientFor(patientId);if(!patient.id)throw Error('Select an authorized patient');return {title:v.title,patientName:patient.full_name,mrn:patient.mrn,category:categoryNames[category]||category,reportDate:v.report_date};};
+ const reportOptions=(parent)=>{const g=el('div');g.style.display='grid';g.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,300px),1fr))';g.style.gap='16px';g.style.alignItems='start';parent.append(g);return g;};
+
+ if(id==='patients'){
+ const p=panel('Patient directory','Register patients with automatic record numbers, then assign an eligible treating doctor directly in the registered patient’s row. Registration does not link a portal account.');
+ const canRegister=has('hospital_admin','receptionist'),admin=has('hospital_admin');
+ const eligibleDoctors=admin?await rpc('kpm_patient_directory',{op:'doctors',payload:{}}):[];if(!isCurrent())return;
+ const requested=workflow.context?.patientId||'';
+ if(requested&&!patients.some(x=>x.id===requested)){const matches=check(await c.from('patients').select('*').eq('hospital_id',h).eq('id',requested).limit(1));if(!isCurrent())return;patients.push(...matches);}
+ const details=el('div'),directory=el('div'),search=el('input'),searchLabel=el('label','Search registered patients');search.id='patient-directory-search';search.type='search';search.placeholder='Patient name, MRN, phone or email';searchLabel.htmlFor=search.id;
+ let selectedId=patients.some(x=>x.id===requested)?requested:'';
+ const ordered=[...patients].sort((a,b)=>a.full_name.localeCompare(b.full_name)||a.mrn.localeCompare(b.mrn));
+ const activeAssignments=x=>(d.care_assignments||[]).filter(a=>a.patient_id===x.id&&a.active);
+ const assignedDoctors=x=>activeAssignments(x).map(a=>eligibleDoctors.find(z=>z.user_id===a.user_id)||staff.find(z=>z.user_id===a.user_id&&z.role==='doctor')).filter(Boolean).map(z=>z.display_name).join(', ')||'Not assigned';
+ function directAssign(x){const box=el('div',undefined,'patient-row-assignment');const existing=activeAssignments(x),available=eligibleDoctors.filter(z=>!existing.some(a=>a.user_id===z.user_id));if(!admin)return '—';if(!available.length){box.append(el('small','No additional eligible doctor','muted'));return box;}
+  const pick=el('select'),empty=el('option','Select doctor');empty.value='';pick.append(empty);pick.setAttribute('aria-label','Assign doctor for '+x.full_name+' · '+x.mrn);for(const z of available){const option=el('option',z.display_name);option.value=z.user_id;pick.append(option);}const assign=el('button','Assign Staff','secondary');assign.type='button';assign.disabled=true;pick.onchange=()=>{assign.disabled=!pick.value;};
+  assign.onclick=async()=>{const id=pick.value,doctor=available.find(z=>z.user_id===id);if(!doctor||!isCurrent())return;if(!await confirmAction('Assign '+doctor.display_name+' to '+x.full_name+'? This authorizes access to this hospital’s patient record.')||!isCurrent())return;assign.disabled=true;pick.disabled=true;try{await rpc('kpm_patient_directory',{op:'assign',payload:{patient_id:x.id,doctor_id:id}});if(isCurrent()){notifyClinic('Doctor assigned to '+x.full_name+'.');workflow.navigate?.('patients',{patientId:x.id});}}catch(e){if(isCurrent()){notifyClinic('Assignment failed: '+(e?.message||'Check the details and permissions.'),true);assign.disabled=false;pick.disabled=false;}}};box.append(pick,assign);return box;
+ }
+ function drawDirectory(){directory.replaceChildren();const q=search.value.trim().toLowerCase();const visible=ordered.filter(x=>!q||[x.full_name,x.mrn,x.phone,x.email].some(v=>String(v||'').toLowerCase().includes(q)));directory.append(el('p',visible.length+' registered patient(s) in loaded records.','muted'));const headers=['Medical record number','Patient name','Phone','Email',...(admin?['Assigned doctor(s)','Assign Staff']:[]),'Details'];table(directory,headers,visible.map(x=>{const open=el('button','View details','secondary');open.type='button';open.onclick=()=>{selectedId=x.id;drawPatient();details.scrollIntoView({block:'start'});};return [x.mrn,x.full_name,x.phone,x.email,...(admin?[assignedDoctors(x),directAssign(x)]:[]),open];}));}
+ if(canRegister){const registration=el('details');registration.append(el('summary','Register new patient'));registration.open=patients.length===0;p.append(registration);
+ form(registration,'New patient',[['name','Patient name','text'],['dob','Date of birth','date',null,true],...contactFields],'Register patient',async v=>{const r=await rpc('kpm_patient_directory',{op:'register',payload:{full_name:v.name,date_of_birth:v.dob||null,phone:v.phone||null,email:v.email||null}});if(!isCurrent())return;notifyClinic('Patient registered. Medical record number: '+r.mrn);workflow.navigate?.('patients',{patientId:r.id});},'Confirm this is a new patient, not an existing record. KPM will generate the hospital record number; no patient portal account will be linked.');}
+ p.append(searchLabel,search,directory,details);
+ function drawPatient(){details.replaceChildren();const x=patients.find(y=>y.id===selectedId);if(!x){details.append(el('p','Open a patient row to view details and additional care team members.','muted'));return;}
+ const selected=el('section',undefined,'panel');selected.append(el('h3',x.full_name+' · '+x.mrn));
+ table(selected,['Medical record number','Name','Date of birth','Phone','Email'],[[x.mrn,x.full_name,x.date_of_birth,x.phone,x.email]]);
+ if(canRegister)selected.append(correctionControls('patients',x,{amend:true,history:true,amendLabel:'Edit demographics'}));
+ if(admin){const assignments=(d.care_assignments||[]).filter(a=>a.patient_id===x.id);
+  const current=assignments.filter(a=>a.active);selected.append(el('h3','Assigned care team'));table(selected,['Team member','Status'],assignments.map(a=>[eligibleDoctors.find(z=>z.user_id===a.user_id)?.display_name||sname(a.user_id),a.active?'Active':'Inactive']));
+  const others=staff.filter(z=>['nurse','lab_technician','pharmacist'].includes(z.role)&&!current.some(a=>a.user_id===z.user_id));
+  if(others.length){const extra=el('details');extra.append(el('summary','Additional care team (optional)'));form(extra,'Assign other care team member',[['staff','Care team member','select',others.map(z=>[z.user_id,z.display_name+' · '+z.role])]],'Assign staff',v=>insert('care_assignments',{patient_id:x.id,user_id:v.staff,active:true}),'Authorize this care team member for '+x.full_name+'?');selected.append(extra);}
+ }
+ details.append(selected);}
+ search.oninput=drawDirectory;drawDirectory();drawPatient();
+ }
+
+ if(id==='appointments'){const scheduler=has('hospital_admin','receptionist');if(scheduler&&(!workflow.planAllows||workflow.planAllows('patient-app')))await renderPatientQueue(root,h,async(h,op,payload)=>check(await c.rpc(['doctors','slots'].includes(op)?'kpm_appointment_availability':'kpm_patient_portal_hospital',{h,op,payload})),{isCurrent,confirm:confirmAction,reload,connections:false});if(!isCurrent())return;const p=panel('Appointments & queue','Register the patient in Patients first, then choose their preferred available doctor and book the appointment. Existing patients keep the same medical record number.');
+ const activeDoctors=scheduler?await rpc('kpm_appointment_doctors',{}):doctors;if(!isCurrent())return;
+ const bookingHistory=async pid=>check(await c.from('appointments').select('id,patient_id,doctor_id,scheduled_at,status').eq('hospital_id',h).eq('patient_id',pid).order('scheduled_at',{ascending:false}).limit(250));
+ const bookingLabels=pid=>{const rows=(d.appointments||[]).filter(a=>a.patient_id===pid);return rows.some(a=>a.status==='scheduled')?'Already booked':rows.some(a=>a.status==='completed')?'Returning patient':rows.length?'Previous booking':'No booking in loaded queue';};
+ const bookingPatientField=['p','Select a registered patient','select',patients.map(x=>[x.id,x.full_name+' · '+x.mrn+' · '+bookingLabels(x.id)])];
+
+ const doctorField=['dr','Patient’s preferred doctor','select',activeDoctors.map(x=>[x.user_id,x.display_name])],visitFields=[doctorField,['day','Visit date (IST)','date'],['at','Available time (IST)','select',[]],['reason','Visit reason','text',null,true]];
+ function conciseTiming(value){const parts=String(value||'').split(' · ');if(parts.length!==2)return String(value||'');const days=parts[0].split(', '),week=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],idx=days.map(d=>week.indexOf(d));let label=parts[0];if(idx.length===7&&idx.every((v,i)=>v===i))label='Daily';else if(idx.length>1&&idx.every((v,i)=>v>=0&&v===idx[0]+i))label=days[0]+'–'+days.at(-1);return label+' · '+parts[1];}
+ function attachDoctorTiming(controls,f){const hint=el('small',undefined,'muted');hint.setAttribute('aria-live','polite');f.insertBefore(hint,controls.dr.nextSibling);const show=()=>{const hours=staff.find(s=>s.user_id===controls.dr.value&&s.role==='doctor')?.consultation_hours;hint.hidden=!hours;hint.textContent=hours?'Consultation hours: '+conciseTiming(hours)+' IST':'';};controls.dr.addEventListener('change',show);show();}
+ function attachSlotPicker(controls,f){const notice=el('small',undefined,'muted');notice.setAttribute('role','status');f.insertBefore(notice,controls.at.nextSibling);if(controls.mode){controls.mode.value='normal';const showEmergency=()=>{const on=controls.mode.value==='emergency';controls.emergency_reason.hidden=!on;controls.emergency_reason.previousElementSibling.hidden=!on;controls.emergency_reason.required=on;controls.emergency_reason.maxLength=500;};controls.mode.addEventListener('change',showEmergency);showEmergency();}setupAppointmentSlots({doctor:controls.dr,day:controls.day,time:controls.at,notice,fetchSlots:(op,payload)=>rpc('kpm_appointment_availability',{op,payload}),isCurrent,emergency:()=>controls.mode?.value==='emergency',mode:controls.mode});}
+ function attachAssignment(controls){if(!controls.assign)return;const update=()=>{const assigned=(d.care_assignments||[]).some(a=>a.patient_id===controls.p.value&&a.user_id===controls.dr.value&&a.active),needed=!!controls.p.value&&!!controls.dr.value&&!assigned;controls.assign.hidden=!needed;controls.assign.previousElementSibling.hidden=!needed;controls.assign.required=needed;controls.assign.value=needed?'':'existing';};controls.p.addEventListener('change',update);controls.dr.addEventListener('change',update);update();}
+ function routeBooked(id){if(isCurrent())notifyClinic('Appointment saved. Open View in Scheduled appointments to continue.');}
+ if(scheduler){
+  const assign=has('hospital_admin')?[['assign','Authorize this doctor if not already assigned','select',[['existing','Use existing assignment'],['assign','Assign selected doctor']]]]:[];const emergencyFields=has('hospital_admin')?[['mode','Booking type','select',[['normal','Normal'],['emergency','Emergency override (Admin only)']]],['emergency_reason','Emergency reason','textarea',null,true]]:[];
+  const existing=el('details');existing.open=true;existing.append(el('summary','Existing / returning patient — verify booking history'));p.append(existing);let selectExisting=null;
+  form(existing,'Book existing patient',[bookingPatientField,...contactFields,...emergencyFields,...visitFields,...assign],'Book appointment',async v=>{const prior=await bookingHistory(v.p);if(!isCurrent())return;if(prior.some(a=>a.status==='scheduled')&&!await confirmAction('This patient already has a scheduled appointment. Confirm that this is an intentional additional visit, not a duplicate booking?'))return false;if(!isCurrent())return;if(!v.at)throw Error('Select an available appointment time.');let id;if(v.mode==='emergency'){if(!v.emergency_reason||v.emergency_reason.length<5||v.emergency_reason.length>500)throw Error('Enter the emergency scheduling reason (5–500 characters).');if(!await confirmAction('Emergency override: a doctor may already have an appointment at this time. Confirm this exceptional booking will be audited?')||!isCurrent())return false;id=await rpc('kpm_book_emergency_appointment',{payload:{patient_id:v.p,doctor_id:v.dr,scheduled_at:v.at,emergency_reason:v.emergency_reason,assign_doctor:v.assign==='assign'}});}else{id=await rpc('kpm_book_routed_appointment',{op:'existing',payload:{patient_id:v.p,doctor_id:v.dr,scheduled_at:v.at,phone:v.phone||null,email:v.email||null,reason:v.reason||null,assign_doctor:v.assign==='assign'}});}routeBooked(id);},'Book this appointment, save patient contact details and apply any explicitly authorized doctor assignment?',(controls,f)=>{prefillContact(controls,f);attachDoctorTiming(controls,f);attachAssignment(controls);attachSlotPicker(controls,f);const history=el('div',undefined,'notice');f.insertBefore(history,controls.p.nextSibling);let version=0;const inspect=async()=>{const id=controls.p.value,n=++version;history.replaceChildren();if(!id){history.append(el('p','Select an existing patient to check previous and scheduled appointments.'));return;}history.append(el('p','Checking this patient’s booking history…'));try{const rows=await bookingHistory(id);if(!isCurrent()||n!==version)return;history.replaceChildren();const scheduled=rows.filter(a=>a.status==='scheduled'),completed=rows.filter(a=>a.status==='completed');history.append(el('strong',scheduled.length?'Already booked · '+scheduled.length+' scheduled':completed.length?'Returning patient · '+completed.length+' completed':'Fresh appointment · no completed or scheduled visit'));if(rows.length)table(history,['Doctor','Date (IST)','Status'],rows.slice(0,10).map(a=>[activeDoctors.find(d=>d.user_id===a.doctor_id)?.display_name||sname(a.doctor_id),date(a.scheduled_at),a.status]));if(rows.length>=250)history.append(el('small','Showing up to 250 prior appointments.'));}catch(e){if(isCurrent()&&n===version){history.replaceChildren(el('p','Unable to verify booking history. Try again before booking.'));}}};controls.p.addEventListener('change',inspect);selectExisting=id=>{controls.p.value=id;controls.p.dispatchEvent(new Event('change'));existing.open=true;controls.p.focus();};inspect();});
+
+  if(!workflow.canNavigate||workflow.canNavigate('patients')){const registration=el('details');registration.append(el('summary','Walk-in patient — register & book'),el('p','Enter the patient’s details and preferred doctor. On booking, KPM creates the patient and medical record number automatically, then assigns the chosen doctor.','notice'));p.append(registration);registration.open=false;existing.open=true;const normalize=v=>String(v||'').trim().toLowerCase();const normPhone=v=>String(v||'').replace(/\D/g,'');const possible=(v)=>patients.filter(x=>(normalize(v.full_name)&&normalize(x.full_name)===normalize(v.full_name))||(normPhone(v.phone)&&normPhone(x.phone)===normPhone(v.phone))||(normalize(v.email)&&normalize(x.email)===normalize(v.email)));form(registration,'New patient appointment',[['full_name','Patient name','text'],['date_of_birth','Date of birth','date',null,true],...contactFields,...visitFields],'Book appointment & register patient',async v=>{if(!v.at)throw Error('Select an available appointment time.');const candidates=possible(v);if(candidates.length&&!await confirmAction('A possible existing patient was found. Only continue if this is a different person. Otherwise select the registered patient and book an existing visit.'))return false;if(!isCurrent())return;const id=await rpc('kpm_book_routed_appointment',{op:'new',payload:{mrn:null,full_name:v.full_name,date_of_birth:v.date_of_birth||null,phone:v.phone||null,email:v.email||null,doctor_id:v.dr,scheduled_at:v.at,reason:v.reason||null}});routeBooked(id);},'Confirm this is a new patient, not an existing hospital record. Create the patient and automatic MRN, assign their preferred doctor and book one appointment? The patient portal account will not be linked automatically.',(controls,f)=>{attachDoctorTiming(controls,f);attachSlotPicker(controls,f);const alert=el('div',undefined,'notice');f.append(alert);const inspect=()=>{alert.replaceChildren();const v=Object.fromEntries(['full_name','phone','email'].map(k=>[k,controls[k].value]));const matches=possible(v);if(!matches.length){alert.append(el('p','No matching patient in the loaded directory. Verify the identity before creating a new record.','muted'));return;}alert.append(el('strong','Possible existing patient — check before registering'));for(const x of matches){const b=el('button',x.full_name+' · '+x.mrn+' · '+bookingLabels(x.id),'secondary');b.type='button';b.onclick=()=>{selectExisting?.(x.id);registration.open=false;};alert.append(b);}};for(const k of ['full_name','phone','email'])controls[k].addEventListener('input',inspect);inspect();});}
+ }
+ function appointmentPopup(title){const dialog=el('dialog',undefined,'panel');dialog.setAttribute('aria-label',title);dialog.style.cssText='width:min(760px,94vw);max-height:88vh;overflow:auto;margin:auto;padding:1.2rem';const heading=el('div',undefined,'panel-heading'),close=el('button','Close','secondary');close.type='button';close.onclick=()=>dialog.close();heading.append(el('h2',title),close);dialog.append(heading);p.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return dialog;}
+ function viewAppointment(x){if(!isCurrent())return;const view=appointmentPopup('Appointment details'),patient=patientFor(x.patient_id);view.append(el('h3',pname(x.patient_id)),el('p','MRN: '+(patient.mrn||'—')),el('p','Doctor: '+sname(x.doctor_id)),el('p','Visit: '+date(x.scheduled_at)+' · '+x.status),el('p',patient.phone||''),el('p',patient.email||''));const actions=el('div',undefined,'clinical-actions'),can=scheduler||(has('doctor')&&x.doctor_id===uid);view.append(actions);
+  if(x.status!=='cancelled'&&workflow.canNavigate?.('consultation')){const open=el('button','Open Consultation','primary');open.type='button';open.onclick=()=>{view.close();workflow.navigate?.('consultation',{appointmentId:x.id});};actions.append(open);}
+  if(can&&x.status==='scheduled'){
+   const reschedule=el('button','Reschedule / Change Doctor','secondary'),cancel=el('button','Cancel appointment','secondary');reschedule.type=cancel.type='button';actions.append(reschedule,cancel);
+   reschedule.onclick=()=>{if(!isCurrent())return;const popup=appointmentPopup('Reschedule appointment');popup.append(el('p',pname(x.patient_id)+' · '+sname(x.doctor_id)+' · '+date(x.scheduled_at)));const choices=scheduler?activeDoctors.map(d=>[d.user_id,d.display_name]):[[x.doctor_id,sname(x.doctor_id)]];
+    const fields=[['dr','Doctor','select',choices],['day','New date (IST)','date'],['at','Available time (IST)','select',[]],...(has('hospital_admin')?[['assign','Doctor assignment','select',[['existing','Use existing assignment'],['assign','Assign the selected doctor']]]]:[]),['reason','Reason for rescheduling (5–500 characters)','textarea']];
+    form(popup,'Select new schedule',fields,'Save reschedule',async v=>{if(!v.at||v.reason.length<5||v.reason.length>500)throw Error('Choose an available time and enter the reason (5–500 characters).');await rpc('kpm_correct_clinical_record',{entity:'appointments',i:x.id,op:'amend',payload:{doctor_id:v.dr,scheduled_at:v.at,reason:v.reason,assign_doctor:v.assign==='assign'}});popup.close();view.close();},'Confirm the appointment changes? The previous appointment details and reason stay in the audit history.',(controls,f)=>{controls.dr.value=x.doctor_id;controls.reason.maxLength=500;const note=el('small',undefined,'muted');note.setAttribute('role','status');f.insertBefore(note,controls.at.nextSibling);setupAppointmentSlots({doctor:controls.dr,day:controls.day,time:controls.at,notice:note,fetchSlots:(op,payload)=>rpc('kpm_appointment_availability',{op,payload}),isCurrent,preferredAt:x.scheduled_at,preferredDoctor:x.doctor_id});if(controls.assign){const change=()=>{const assigned=(d.care_assignments||[]).some(a=>a.patient_id===x.patient_id&&a.user_id===controls.dr.value&&a.active)||controls.dr.value===x.doctor_id;controls.assign.hidden=assigned;controls.assign.previousElementSibling.hidden=assigned;controls.assign.required=!assigned;controls.assign.value=assigned?'existing':'';};controls.dr.addEventListener('change',change);change();}});
+   };
+   cancel.onclick=()=>{const popup=appointmentPopup('Cancel appointment');popup.append(el('p',pname(x.patient_id)+' · '+date(x.scheduled_at)));form(popup,'Cancellation reason',[['reason','Reason (5–500 characters)','textarea']],'Confirm cancellation',async v=>{if(v.reason.length<5||v.reason.length>500)throw Error('Enter a valid cancellation reason.');await rpc('kpm_correct_clinical_record',{entity:'appointments',i:x.id,op:'cancel',payload:{reason:v.reason}});popup.close();view.close();},'Cancel this scheduled appointment? (The record remains in history.)',controls=>{controls.reason.maxLength=500;});};
+   const reminder=whatsappButton(x.patient_id,'appointment');if(typeof reminder==='string'){const b=el('button','WhatsApp','secondary');b.type='button';b.disabled=true;b.title='Add a valid, consented phone number before messaging';actions.append(b);}else actions.append(reminder);
+  }
+  if(can)view.append(correctionControls('appointments',x,{fields:[['scheduled_at','Visit time','datetime-local'],['doctor_id','Assigned doctor','select',[]]],history:true}));
+ }
+ const appointmentRows=rows=>rows.sort((a,b)=>a.scheduled_at.localeCompare(b.scheduled_at)).map(x=>{const view=el('button','View','secondary');view.type='button';view.setAttribute('aria-label','View appointment for '+pname(x.patient_id));view.onclick=()=>viewAppointment(x);return [pname(x.patient_id),sname(x.doctor_id),date(x.scheduled_at),x.status,view];});
+ const cols=['Patient','Doctor','Scheduled time (IST)','Status','Action'];p.append(el('h3','Scheduled appointments'));table(p,cols,appointmentRows(d.appointments.filter(a=>a.status==='scheduled')));p.append(el('h3','Previous appointments'));table(p,cols,appointmentRows(d.appointments.filter(a=>a.status!=='scheduled'))); }
+
+
+ if(id==='consultation'){const p=panel('Consultations','Select the assigned doctor, then a patient appointment. Clinical comments and medicines are saved only under the actual signed-in treating doctor; a routing selection never changes signer identity.');
+ const worklist=await rpc('kpm_consultation_worklist',{preferred:workflow.context?.appointmentId||null});if(!isCurrent())return;
+ const focus=worklist.find(x=>x.id===workflow.context?.appointmentId),filter=el('select'),filterLabel=el('label','1. Assigned doctor'),picker=el('select'),pickerLabel=el('label','2. Patient appointment'),routing=el('div'),selection=el('div'),editor=el('div'),history=el('div');
+ filter.id='consultation-doctor-filter';filterLabel.htmlFor=filter.id;picker.id='consultation-patient-filter';pickerLabel.htmlFor=picker.id;const all=el('option','All authorized doctors');all.value='';filter.append(all);
+ const doctorNames=new Map();if(has('hospital_admin')){const eligibleDoctors=await rpc('kpm_appointment_doctors',{}).catch(()=>[]);if(!isCurrent())return;for(const x of eligibleDoctors)doctorNames.set(x.user_id,x.display_name);}for(const w of worklist)if(w.doctor_id)doctorNames.set(w.doctor_id,w.doctor_name);for(const [doctorId,name] of [...doctorNames].sort((a,b)=>a[1].localeCompare(b[1]))){const o=el('option',name);o.value=doctorId;filter.append(o);}
+ let selectedDoctor=focus?.doctor_id||'',selectedId=focus?.id||'',walkIn=false,dirty=false,editorVersion=0,changing=false;filter.value=selectedDoctor;
+ p.append(filterLabel,filter,pickerLabel,picker);if(workflow.context?.appointmentId&&!focus)p.append(el('p','That appointment is unavailable to this session. Select an authorized appointment below.','notice'));
+ const walkButton=el('button','New walk-in consultation (under my identity)','secondary');walkButton.type='button';if(has('doctor'))p.append(walkButton);
+ p.append(selection,routing,editor,history);
+ const canPrescribe=has('doctor')&&(!workflow.canNavigate||workflow.canNavigate('prescriptions'));
+ const catalog=canPrescribe?await rpc('kpm_pharmacy_inventory',{op:'catalog',payload:{}}).catch(()=>[]):[];if(!isCurrent())return;
+ const current=()=>worklist.find(x=>x.id===selectedId);
+ function reviewLinked(encounterId){if(workflow.canNavigate?.('prescriptions')){notifyClinic('Consultation saved; linked prescriptions are private drafts pending your review.');workflow.navigate?.('prescriptions',{encounterId});}}
+ function drawPicker(){picker.replaceChildren();const blank=el('option','Choose a patient appointment');blank.value='';picker.append(blank);for(const w of worklist.filter(w=>!selectedDoctor||w.doctor_id===selectedDoctor)){const o=el('option',w.full_name+' · '+w.mrn+' · '+date(w.scheduled_at)+(w.recorded?' · Recorded':w.status==='cancelled'?' · Cancelled':''));o.value=w.id;picker.append(o);}picker.value=selectedId;}
+ function drawRouting(){routing.replaceChildren();table(routing,['Patient','MRN','Assigned doctor','Visit time','Appointment status','Consultation status','Action'],worklist.filter(w=>!selectedDoctor||w.doctor_id===selectedDoctor).map(w=>{const b=el('button',w.id===selectedId?'Selected':w.can_record&&!w.recorded?'Start consultation':'View routing','secondary');b.type='button';b.disabled=w.id===selectedId;b.onclick=()=>void changeSelection(w.doctor_id||'',w.id,false);return [w.full_name,w.mrn,w.doctor_name,date(w.scheduled_at),w.status,w.recorded?'Recorded':w.status==='cancelled'?'Cancelled':w.can_record?'Ready for your consultation':'Routed to assigned doctor',b];}));}
+ function drawEditor(){editor.replaceChildren();selection.replaceChildren();dirty=false;const token=++editorVersion,w=current();
+  if(w){selection.append(el('h3',w.full_name+' · '+w.mrn),el('p','Assigned doctor: '+w.doctor_name+' · Appointment: '+date(w.scheduled_at)),el('p',w.recorded?'Consultation already recorded. Review the authorized record below.':w.status==='cancelled'?'This appointment was cancelled; no consultation can be entered.':w.can_record&&has('doctor')?'Ready: you are the assigned treating doctor.':'Routing view only. The assigned treating doctor must sign the consultation and prescription.','notice'));}
+  else if(walkIn)selection.append(el('p','Walk-in consultation: this is separate from scheduled appointments and must be recorded under your own verified doctor identity.','notice'));
+  else selection.append(el('p',selectedDoctor&&!worklist.some(w=>w.doctor_id===selectedDoctor)?'No patient appointments are assigned to this doctor. Book an appointment in Appointments & Queue.':'Choose a patient appointment to open their consultation. Doctors may also explicitly start a walk-in consultation.','muted'));
+  if(w&&w.status==='scheduled'&&w.recorded&&(has('hospital_admin')||(has('doctor')&&w.doctor_id===uid))&&(!workflow.canNavigate||workflow.canNavigate('appointments')))selection.append(btn('Complete Visit',()=>rpc('kpm_complete_consultation_visit',{a:w.id}),'Complete this recorded consultation visit? Pharmacy and billing records remain separate.'));
+  const eligible=!!(w&&has('doctor')&&w.can_record&&!w.recorded&&w.status!=='cancelled'),standalone=walkIn&&has('doctor');if(!eligible&&!standalone)return;
+  let drafts;const fields=[...(standalone?[pfield]:[]),['at','Actual visit time (local)','datetime-local'],['complaint','Chief complaint / presenting concern','textarea',null,true],['exam','Examination findings','textarea',null,true],['assessment','Clinical assessment / diagnosis','textarea',null,true],['plan','Care plan / follow-up instructions','textarea',null,true],['note','Consultation comments / clinical note','textarea']];
+  form(editor,'3. '+(w?'Consultation for '+w.full_name:'Record walk-in consultation'),fields,'Submit consultation',async v=>{if(token!==editorVersion||!isCurrent())throw Error('Patient selection changed; reopen the current consultation before submitting.');const medicines=drafts?drafts.read():[];const r=await rpc('kpm_consultation_workflow',{op:'record',payload:{appointment_id:w?.id||null,patient_id:w?.patient_id||v.p,occurred_at:time(v.at),chief_complaint:v.complaint||null,examination:v.exam||null,assessment:v.assessment||null,care_plan:v.plan||null,clinical_note:v.note,drafts:medicines}});dirty=false;if(r.prescription_ids?.length)reviewLinked(r.encounter_id);else if(w&&workflow.canNavigate?.('consultation')){notifyClinic('Consultation submitted and linked to the appointment.');workflow.navigate?.('consultation',{appointmentId:w.id});}},'Confirm the selected patient and actual signing identity. Submit the clinical comments, keeping any medicines as private drafts for review?',(controls,f)=>{controls.at.value=toLocalDateTime(new Date());f.addEventListener('input',()=>{dirty=true;});if(canPrescribe)drafts=prescriptionDraftEditor(f,catalog);});
+ }
+ function drawHistory(){history.replaceChildren();const w=current(),visible=d.encounters.filter(x=>w?x.appointment_id===w.id:!selectedDoctor||x.clinician_id===selectedDoctor),visibleIds=new Set(visible.map(x=>x.id));
+  const own=visible.filter(x=>x.clinician_id===uid);if(has('doctor')&&own.length)form(history,'Upload consultation report',[['enc','Your recorded consultation','select',own.map(x=>[x.id,pname(x.patient_id)+' · '+date(x.occurred_at)])],...reportFields],'Save private consultation report',v=>{const e=own.find(x=>x.id===v.enc);if(!e)throw Error('Select your recorded consultation');return uploadReport({patient_id:e.patient_id,title:v.title,file:v.file,report_date:v.report_date,report_category:'consultation',encounter_id:e.id});});
+  history.append(el('h3',w?'Authorized consultation for selected appointment':'Authorized consultations'));
+  table(history,['Patient','Linked appointment','Visit time','Concern','Examination','Assessment','Plan','Clinical note','Action'],visible.map(x=>{const a=el('div');if(has('doctor')&&x.clinician_id===uid){a.append(correctionControls('encounters',x,{amend:true,history:true,amendLabel:'Amend consultation'}));if(canPrescribe){const group=el('details');group.append(el('summary','Add linked prescription drafts'));let drafts;form(group,'Add private prescriptions',[],'Save linked drafts',async()=>{const batch=drafts.read();if(!batch.length)throw Error('Add at least one clinician-entered medicine.');const r=await rpc('kpm_consultation_workflow',{op:'add_prescriptions',payload:{encounter_id:x.id,drafts:batch}});dirty=false;reviewLinked(r.encounter_id);},'Save these as private drafts for the original treating doctor to review?',(_controls,f)=>{f.addEventListener('input',()=>{dirty=true;});drafts=prescriptionDraftEditor(f,catalog);});a.append(group);if(workflow.canNavigate?.('prescriptions')){const b=el('button','Review linked prescriptions','secondary');b.type='button';b.onclick=()=>workflow.navigate?.('prescriptions',{encounterId:x.id});a.append(b);}}}const booking=worklist.find(w=>w.id===x.appointment_id);return [pname(x.patient_id),x.appointment_id?(booking?date(booking.scheduled_at):'Linked appointment'):'Walk-in',date(x.occurred_at),x.chief_complaint,x.examination,x.assessment,x.care_plan,x.clinical_note,a];}));
+  table(history,['Patient','Report','Visit','Status','Download','Release','Correction'],d.reports.filter(x=>x.encounter_id&&visibleIds.has(x.encounter_id)).map(x=>[pname(x.patient_id),x.title,date(visible.find(e=>e.id===x.encounter_id)?.occurred_at),reportState(x),downloadReport(x),releaseReport(x),reportCorrections(x)]));}
+ function redraw(){filter.value=selectedDoctor;drawPicker();drawRouting();drawEditor();drawHistory();}
+ async function changeSelection(doctorId,appointmentId,nextWalkIn){if(changing||!isCurrent())return;const next=worklist.find(x=>x.id===appointmentId);if(appointmentId&&!next)return;if(next&&doctorId&&next.doctor_id!==doctorId)return;if(doctorId===selectedDoctor&&appointmentId===selectedId&&nextWalkIn===walkIn)return;changing=true;filter.disabled=true;picker.disabled=true;try{if(dirty&&!(await confirmAction('Discard the unsaved consultation comments and prescription drafts before switching patients?'))){filter.value=selectedDoctor;picker.value=selectedId;return;}if(!isCurrent())return;selectedDoctor=doctorId;selectedId=appointmentId;walkIn=nextWalkIn;redraw();}finally{changing=false;filter.disabled=false;picker.disabled=false;}}
+ filter.onchange=()=>{const doctorId=filter.value,w=current();void changeSelection(doctorId,w&&(!doctorId||w.doctor_id===doctorId)?selectedId:'',false);};
+ picker.onchange=()=>{const w=worklist.find(x=>x.id===picker.value);void changeSelection(w?.doctor_id||selectedDoctor,w?.id||'',false);};
+ walkButton.onclick=()=>void changeSelection('','',true);
+ redraw();}
+
+ if(id==='lab'){
+ const p=panel('Laboratory','Select a laboratory category and test. Only Hospital Admin manages saved local tests. The technician records actual results; a doctor verifies them.');
+ const catalog=await labCatalog(root,h,c,{admin:has('hospital_admin'),isCurrent,reload,confirm:confirmAction});if(!isCurrent())return;
+ if(has('doctor')){let picker;form(p,'Order laboratory test',[pfield],'Create order',v=>{const t=picker.get();return insert('lab_orders',{patient_id:v.p,ordered_by:uid,test_name:t.name,test_category:t.category});},undefined,(_controls,f)=>{picker=labPicker(f,catalog,'Ordered test');});}
+ if(has('lab_technician')){let picker;form(p,'Record specimen and laboratory result',[['order','Open test order','select',d.lab_orders.filter(x=>x.status==='ordered').map(x=>[x.id,pname(x.patient_id)+' · '+x.test_name])],['specimen','Specimen reference','text'],['kind','Specimen type','text',null,true],['result','Actual laboratory result','textarea'],['unit','Result units (as reported)','text',null,true],['range','Laboratory reference range (as reported)','text',null,true],['remark','Lab remarks','textarea',null,true]],'Save laboratory result',v=>{const t=picker.get();return rpc('kpm_lab_result_details',{i:v.order,specimen:v.specimen,result:v.result,performed_name:t.name,performed_category:t.category,specimen_kind:v.kind||null,unit_value:v.unit||null,range_value:v.range||null,remarks:v.remark||null});},'Record these actual results against the existing clinician order?',(controls,f)=>{picker=labPicker(f,catalog,'Actual performed test');const match=()=>{const x=d.lab_orders.find(l=>l.id===controls.order.value);if(x)picker.set(x.test_category,x.test_name);};controls.order.addEventListener('change',match);});}
+
+ if(has('doctor','lab_technician')){
+ const methods=reportOptions(p);
+ form(methods,'Upload laboratory report (PDF)',[['order','Test order with recorded result','select',d.lab_orders.filter(x=>['result_entered','verified'].includes(x.status)).map(x=>[x.id,pname(x.patient_id)+' · '+x.test_name])],...reportFields],'Save private lab report',v=>{const x=d.lab_orders.find(l=>l.id===v.order);if(!x)throw Error('Choose a test order');return uploadReport({patient_id:x.patient_id,title:v.title,file:v.file,report_date:v.report_date,report_category:'laboratory',lab_order_id:x.id});});
+ form(methods,'Generate PDF from recorded result',[['order','Test order with recorded result','select',d.lab_orders.filter(x=>['result_entered','verified'].includes(x.status)).map(x=>[x.id,pname(x.patient_id)+' · '+x.test_name])],...reportFields.slice(0,2)],'Generate private lab PDF',v=>{
+ const x=d.lab_orders.find(l=>l.id===v.order&&['result_entered','verified'].includes(l.status));
+ if(!x||!String(x.result_text??'').trim())throw Error('Choose an order with a recorded result');
+ const file=typedClinicalReportPdf({...reportMetadata(v,x.patient_id,'laboratory'),sections:[['Ordered test',(x.test_category||'General')+' · '+x.test_name],['Performed test',x.performed_test_name||x.test_name],['Specimen reference',x.specimen_ref],['Actual recorded result',x.result_text],['Reported units',x.result_unit],['Reference range',x.reference_range],['Laboratory remarks',x.result_remarks]]});
+ return uploadReport({patient_id:x.patient_id,title:v.title,file,report_date:v.report_date,report_category:'laboratory',lab_order_id:x.id});
+ },'Generate a private PDF using the selected order’s actual recorded results?');
+ }
+
+ table(p,['Patient','Ordered category / test','Performed test','Specimen','Result','Units','Reference range','Remarks','Status','Action'],d.lab_orders.map(x=>{const actions=el('div');if(has('doctor')&&x.status==='result_entered'&&(!x.result_by||x.result_by===uid))actions.append(el('p','Independent doctor required','muted'));else if(has('doctor')&&x.status==='result_entered')actions.append(btn('Verify',()=>rpc('kpm_lab_transition',{i:x.id,action:'verify',specimen:null,result:null}),'Independently verify the actual performed test and result against the clinician order?'));if(has('doctor')&&x.ordered_by===uid)actions.append(correctionControls('lab_orders',x,{amend:x.status==='ordered',cancel:x.status==='ordered',history:true,amendLabel:'Correct ordered test',cancelLabel:'Cancel unperformed order'}));return [pname(x.patient_id),(x.test_category||'General')+' · '+x.test_name,x.performed_test_name||'—',x.specimen_ref,x.result_text,x.result_unit,x.reference_range,x.result_remarks,x.status,actions];}));
+ table(p,['Patient','Test report','Status','Download','Release','Correction'],d.reports.filter(x=>x.lab_order_id).map(x=>[pname(x.patient_id),x.title,reportState(x),downloadReport(x),releaseReport(x),reportCorrections(x)]));}
+
+ if(id==='reports'){const p=panel('Medical reports','Create a typed medical report as a PDF or upload an existing PDF. Consultation and laboratory attachments are linked in their source module. Released reports become visible only to the authorized linked patient.');
+
+ if(has('doctor')){
+ const methods=reportOptions(p),categories=['category','Report type','select',Object.entries(categoryNames).filter(([k])=>!['consultation','laboratory'].includes(k))];
+ form(methods,'Upload medical report (PDF)',[pfield,categories,...reportFields],'Save private report',v=>uploadReport({patient_id:v.p,title:v.title,file:v.file,report_date:v.report_date,report_category:v.category}));
+ form(methods,'Write medical report',[pfield,categories,...reportFields.slice(0,2),['findings','Report findings / clinical observations','textarea'],['impression','Impression / conclusion (optional)','textarea',null,true]],'Generate private report PDF',v=>{
+ const file=typedClinicalReportPdf({...reportMetadata(v,v.p,v.category),sections:[['Findings / clinical observations',v.findings],['Impression / conclusion',v.impression]]});
+ return uploadReport({patient_id:v.p,title:v.title,file,report_date:v.report_date,report_category:v.category});
+ },'Save the typed report as a private PDF for this patient?');
+ }
+
+ if(has('doctor','lab_technician'))form(p,'Retry failed PDF upload',[['report','Your private draft','select',d.reports.filter(x=>!x.released&&!x.cancelled_at&&x.uploaded_by===uid).map(x=>[x.id,x.title+' · '+pname(x.patient_id)])],['file','PDF file (max 5 MB)','file']],'Retry PDF upload',async v=>{const x=d.reports.find(r=>r.id===v.report&&!r.released&&!r.cancelled_at&&r.uploaded_by===uid);if(!x||v.file?.type!=='application/pdf'||v.file.size>5242880||await v.file.slice(0,5).text()!=='%PDF-')throw Error('Choose your unreleased draft and valid PDF');check(await c.storage.from('kpm-medical-reports').upload(x.object_path,v.file,{contentType:'application/pdf',upsert:false}));});
+ const filter=el('select'),q=el('input'),state=el('select'),list=el('div');filter.setAttribute('aria-label','Filter report category');for(const [k,v] of [['','All report categories'],...Object.entries(categoryNames)]){const o=el('option',v);o.value=k;filter.append(o);}q.placeholder='Search patient, report title or MRN';q.setAttribute('aria-label','Search medical reports');state.setAttribute('aria-label','Filter release status');for(const [k,v] of [['','All states'],['draft','Draft'],['released','Released'],['cancelled','Cancelled']]){const o=el('option',v);o.value=k;state.append(o);}const toolbar=el('div');toolbar.style.display='grid';toolbar.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,180px),1fr))';toolbar.style.gap='12px';toolbar.style.alignItems='end';for(const [control,labelText] of [[q,'Search reports'],[filter,'Report category'],[state,'Release status']]){const field=el('div');control.id='report-filter-'+(++fi);control.style.width='100%';const label=el('label',labelText);label.htmlFor=control.id;field.append(label,control);toolbar.append(field);}p.append(el('h3','Report registry'),toolbar,list);
+ function draw(){const query=q.value.trim().toLowerCase();const rows=d.reports.filter(x=>(!filter.value||(x.report_category||'general')===filter.value)&&(!state.value||(x.cancelled_at?'cancelled':x.released?'released':'draft')===state.value)&&(!query||(x.title+' '+pname(x.patient_id)+' '+(patientFor(x.patient_id).mrn||'')).toLowerCase().includes(query)));list.replaceChildren();table(list,['Patient','Report','Category','Date','Linked source','Status','Download','Release','Correction'],rows.map(x=>[pname(x.patient_id),x.title,categoryNames[x.report_category]||'General',x.report_date||date(x.created_at),x.encounter_id?'Consultation':x.lab_order_id?'Lab order':'Standalone',reportState(x),downloadReport(x),releaseReport(x),reportCorrections(x)]));}
+ filter.onchange=state.onchange=q.oninput=draw;draw();}
+ if(id==='prescriptions'){const p=panel('Prescriptions','Only the original doctor can edit their own draft. Released prescriptions are immutable and are read-only for authorized pharmacy staff, Hospital Admin and the patient.');
+ if(has('doctor')){
+ const catalog=await rpc('kpm_pharmacy_inventory',{op:'catalog',payload:{}}).catch(()=>[]);const suggest=(controls,f)=>{if(!catalog.length)return;const dl=el('datalist');dl.id='medicine-stock-suggestions-'+(++fi);for(const x of catalog){const opt=el('option');opt.value=x.medicine;dl.append(opt);}controls.medicine.setAttribute('list',dl.id);f.append(dl);};
+ const rxFields=[['medicine','Medicine (type or select stocked item)','text'],['quantity','Total units prescribed','number'],['instructions','Prescriber instructions (dose, route, frequency)','textarea'],['start','Start date','date',null,true],['end','End date','date',null,true]];
+ form(p,'Add prescription',[pfield,...rxFields],'Save private draft',v=>{if(v.start&&v.end&&v.end<v.start)throw Error('End date must follow start date');return insert('prescriptions',{patient_id:v.p,prescriber_id:uid,medicine:v.medicine,quantity_prescribed:Number(v.quantity),instructions:v.instructions,starts_on:v.start||null,ends_on:v.end||null});},undefined,suggest);
+
+ }
+ const list=el('div'),focused=workflow.context?.encounterId;let onlyLinked=!!focused;const draw=()=>{list.replaceChildren();const rows=d.prescriptions.filter(x=>!onlyLinked||x.encounter_id===focused);if(has('doctor')){const groups=new Map();for(const x of rows)if(x.encounter_id&&x.prescriber_id===uid&&!x.released&&!x.cancelled_at){if(!groups.has(x.encounter_id))groups.set(x.encounter_id,[]);groups.get(x.encounter_id).push(x);}for(const [encounterId,drafts] of groups){const group=el('div',undefined,'notice');group.append(el('strong',pname(drafts[0].patient_id)+' · '+drafts.length+' linked private prescription draft(s)'),btn('Move prescription to Pharmacy ('+drafts.length+')',()=>rpc('kpm_send_consultation_prescriptions',{e:encounterId,expected:drafts.map(x=>x.id)}),'Confirm you have independently reviewed ALL '+drafts.length+' active draft medicines, instructions and quantities for this consultation, and wish to release them together to Pharmacy?'));list.append(group);}}table(list,['Patient','Source','Medicine','Quantity','Instructions','Start','End','Status','Action','WhatsApp'],rows.map(x=>{const actions=el('div');if(has('doctor')&&x.prescriber_id===uid){if(!x.released&&!x.cancelled_at)actions.append(btn('Send to Pharmacy',()=>rpc('kpm_send_prescription_to_pharmacy',{i:x.id}),'Confirm you reviewed the actual medicine, instructions and total quantity as the prescriber. Release this draft to the pharmacy?'));actions.append(correctionControls('prescriptions',x,{amend:!x.released&&!x.cancelled_at,cancel:!x.released&&!x.cancelled_at,history:true,amendLabel:'Edit draft',cancelLabel:'Cancel draft'}));}return [pname(x.patient_id),x.encounter_id?'Linked consultation':'Standalone prescription',x.medicine,x.quantity_prescribed??'Legacy entry',x.instructions,x.starts_on,x.ends_on,x.cancelled_at?'Cancelled':x.released?'Sent to Pharmacy':'Private draft – pending review',actions,x.released?whatsappButton(x.patient_id,'prescription'):'—'];}));};
+ if(focused){const b=el('button','Show all prescriptions','secondary');b.type='button';b.onclick=()=>{onlyLinked=!onlyLinked;b.textContent=onlyLinked?'Show all prescriptions':'Show linked consultation drafts';draw();};p.append(el('p','Review the prescription drafts linked to the selected consultation. Only your own active drafts can be sent to Pharmacy.','notice'),b);}p.append(list);draw();}
+
+ if(id==='pharmacy'){await pharmacyWorkspace(root,h,c,{isCurrent,confirm:confirmAction,reload,prescriptions:d.prescriptions.filter(x=>!d.pharmacy_dispensations.some(y=>y.prescription_id===x.id)),patients,admin:has('hospital_admin'),navigate:workflow.navigate,selectedInvoiceId:workflow.context?.invoiceId});}
+ if(id==='followups'){const p=panel('Follow-ups','Care team tasks and scheduled return visits.');if(has('doctor','nurse'))form(p,'Schedule follow-up',[pfield,['due','Due date and time (local)','datetime-local'],['note','Instructions','textarea',null,true]],'Save follow-up',v=>insert('followups',{patient_id:v.p,due_at:time(v.due),instructions:v.note||null}));table(p,['Patient','Due (IST)','Instructions','Status','Action','WhatsApp'],d.followups.map(x=>{const actions=el('div'),open=!x.completed&&!x.cancelled_at;if(has('doctor','nurse')){if(open)actions.append(btn('Complete',()=>update('followups',x.id,{completed:true})));actions.append(correctionControls('followups',x,{amend:open,cancel:open,history:true,amendLabel:'Reschedule follow-up',cancelLabel:'Cancel follow-up'}));}return [pname(x.patient_id),date(x.due_at),x.instructions,x.cancelled_at?'Cancelled':x.completed?'Complete':'Open',actions,open?whatsappButton(x.patient_id,'followup'):'—'];}));}
+
+ if(id==='billing'){if(has('hospital_admin'))await upiSettings(root,h,c,{isCurrent,confirm:confirmAction,reload});if(has('hospital_admin','accountant'))await billingServiceCharges(root,h,c,{isCurrent,confirm:confirmAction,reload,canIssue:has('accountant')});if(!isCurrent())return;
+ if(has('hospital_admin','accountant'))await billingCounter(root,h,c,{isCurrent,confirm:confirmAction,reload,accounts:has('accountant'),selectedInvoiceId:workflow.context?.invoiceId});if(!isCurrent())return;
+ const p=panel('Billing & payments','Record actual cash or bank-verified UPI transactions only. No external payment is initiated.');const partial=[d.invoices,d.invoice_items,d.payments].some(x=>x.length>=250);const total=i=>d.invoice_items.filter(x=>x.invoice_id===i).reduce((a,x)=>a+x.quantity*Number(x.unit_amount_minor),0),paid=i=>d.payments.filter(x=>x.invoice_id===i&&x.status==='confirmed').reduce((a,x)=>a+Number(x.amount_minor),0);
+ if(has('accountant'))form(p,'Issue manual service invoice',[pfield,['category','Service category','select',serviceChoices],['description','Service description','text'],['amount','Amount (INR)','amount']],'Issue invoice',v=>rpc('kpm_issue_service_invoice',{p:v.p,description:v.description,amount:Math.round(Number(v.amount)*100),category:v.category}),'Issue this service invoice?');
+ if(partial)p.append(el('p','List limit reached; totals are withheld because records may be incomplete.','notice'));
+ table(p,['Invoice','Patient','Service','Total','Paid','Balance','Status'],d.invoices.map(x=>[x.invoice_no,pname(x.patient_id),serviceLabels[x.service_category]||'General',partial?'—':money(total(x.id)),partial?'—':money(paid(x.id)),partial?'—':money(total(x.id)-paid(x.id)),x.status]));table(p,['Method','Amount','Reference','Status'],d.payments.map(x=>[x.method,money(x.amount_minor),x.provider_reference,x.status]));table(p,['Payment date','Invoice','Method','Confirmed amount','Reference'],d.payments.filter(x=>x.status==='confirmed').map(x=>[date(x.recorded_at),d.invoices.find(i=>i.id===x.invoice_id)?.invoice_no||'Invoice',x.method.toUpperCase(),money(x.amount_minor),x.provider_reference]));}
+ if(id==='notifications'){const p=panel('In-app notifications','Refresh for authorized reminders. WhatsApp notices are optional, staff-reviewed and manually sent. No paid API or background delivery.');table(p,['Reminder','Due','Status'],[...d.appointments.filter(x=>x.status==='scheduled').map(x=>['Appointment',date(x.scheduled_at),'Scheduled']),...d.followups.filter(x=>!x.completed&&!x.cancelled_at).map(x=>['Follow-up',date(x.due_at),'Open']),...d.prescriptions.filter(x=>!x.released&&!x.cancelled_at&&x.prescriber_id===uid).map(x=>['Prescription draft',x.starts_on,'Pending release']),...d.notifications.map(x=>[x.kind,date(x.due_at),x.delivered_at?'Delivered':'Pending'])]);const w=panel('WhatsApp notices','Only appointment, released prescription and open follow-up notices. Verify patient consent and phone before opening WhatsApp. No medical details are included.');table(w,['Patient','Notice','Due','Action'],[...d.appointments.filter(x=>x.status==='scheduled').map(x=>[pname(x.patient_id),'Appointment',date(x.scheduled_at),whatsappButton(x.patient_id,'appointment')]),...d.prescriptions.filter(x=>x.released).map(x=>[pname(x.patient_id),'Prescription available','—',whatsappButton(x.patient_id,'prescription')]),...d.followups.filter(x=>!x.completed&&!x.cancelled_at).map(x=>[pname(x.patient_id),'Follow-up',date(x.due_at),whatsappButton(x.patient_id,'followup')])]);}
+ if(id==='patient-app'){const p=panel('Patient app','Patient-facing access is not enabled by administrator access. Verified patient account provisioning and identity linkage must be completed before releasing this module.');p.append(el('p','Patients will see their own appointments, released reports, medicines, invoices and reminders.'));}
+ root.prepend(btn('Refresh records',async()=>{}));status.textContent='Authorized records loaded. Up to 250 per table; not a complete export.';
+ }catch{if(isCurrent())status.textContent='Unable to load authorized records. Check your access and connection.';}
+}
