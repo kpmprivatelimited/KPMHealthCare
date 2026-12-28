@@ -510,3 +510,6 @@ body{font-family:Inter,system-ui,sans-serif}
 .kpm-module-loading:has(>.kpm-ecg){display:grid;justify-items:center;gap:12px;width:min(360px,100%);margin:22px auto;padding:24px;text-align:center;color:#263442!important;background:#fff!important;border:1px solid #d4dce3!important;border-radius:14px;box-shadow:0 8px 20px #23364a12;font-size:15px;font-weight:600;line-height:1.45}
 .kpm-module-loading>.kpm-ecg{display:block;width:100%;height:auto}
 @media(max-width:420px){.kpm-module-loading:has(>.kpm-ecg){padding:16px}}
+
+/* Specialty default navigation: commercial entitlements remain available in this group. */
+.clinical-legacy-modules{margin:6px 0;min-width:0}.clinical-legacy-modules summary{cursor:pointer;padding:10px 12px;color:inherit;font-size:13px;line-height:1.4;opacity:.9}.clinical-legacy-modules .nav{padding-inline-start:22px}.clinical-legacy-modules summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}.clinical-legacy-modules[open] summary{font-weight:650}
