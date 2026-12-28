@@ -2,7 +2,7 @@ import {assembleInvoicePdf} from './clinic-operations.js?v=reference-pdfs1';
 
 // Reference-style A4 prescription: actual stored released orders only. No external
 // rendering service, invented clinical fields, or fabricated handwritten signature.
-export function prescriptionReferencePdf({hospitalName,identity,patient,record,reportDate,clinical=null,demo=false}){
+export function prescriptionReferencePdf({hospitalName,identity,patient,record,reportDate,clinical=null,signatureMark=null,demo=false}){
  if(!record?.released||record.cancelled_at||!identity?.display_name||!patient?.full_name||!patient?.mrn||!hospitalName||!record.id||identity.prescriber_id!==record.prescriber_id||patient.id!==record.patient_id)throw Error('Released prescription identity or patient details are unavailable.');
  const W=1240,H=1754,M=80,CW=W-2*M,BOTTOM=H-120,teal='#16887c',dark='#20364d',muted='#526872',line='#cbd4d6',images=[];
  let canvas,ctx,y,page=0;
@@ -111,7 +111,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
  if(clinical){const noteFields=[['Presenting concern',clinical.chief_complaint],['Examination',clinical.examination],['Assessment',clinical.assessment],['Clinical notes',clinical.clinical_note]].filter(([,v])=>clean(v));if(noteFields.length){section('CLINICAL NOTES  |  LINKED CONSULTATION');for(const [label,value] of noteFields)block(label,value);}}
  rxTable();
  if(clinical&&clean(clinical.care_plan)){section('ADVICE / FOLLOW-UP  |  FROM RECORDED CONSULTATION');block('Care plan and follow-up',clinical.care_plan);}
- section('PRESCRIPTION RECORD');block('Prescription reference',record.id);block('Prescriber of record',identity.display_name);block('Record status','Released to Pharmacy. This is a generated copy of the recorded prescription; no handwritten signature image is stored.');
+ section('PRESCRIPTION RECORD');block('Prescription reference',record.id);block('Prescriber of record',identity.display_name);block('Record status','Released to Pharmacy. This is a generated copy of the recorded prescription.');if(signatureMark?.image){if(y+250>BOTTOM)newPage();section('DOCTOR VISUAL E-SIGNATURE');ctx.drawImage(signatureMark.image,M,y,300,100);y+=115;block('Signature evidence','Doctor-owned visual mark captured on '+String(signatureMark.captured_at||'')+'. Official clinician identity is the prescriber of record. Not a cryptographic digital signature.');}else block('Signature evidence','No visual signature mark is available for this recorded version.');
  finish();const blob=assembleInvoicePdf(images);if(blob.size>5242880)throw Error('Generated prescription PDF exceeds 5 MB.');
  return new File([blob],'prescription.pdf',{type:'application/pdf'});
 }
