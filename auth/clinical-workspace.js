@@ -1,5 +1,7 @@
-import {decodeSignatureMark} from './doctor-signature.js?v=full-theme2';
-import {createReportPdf} from './report-pdf.js?v=staff-forms1';
+import {decodeSignatureMark,renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
+import {mountPhysioReportFields,decodeHospitalReportLogo} from './physio-report.js?v=1';
+import {mountPhysioCourseWorkspace,courseReportLayout} from './physio-course.js?v=1';
+import {createReportPdf} from './report-pdf.js?v=physio1';
 import {prescriptionReferencePdf} from './prescription-pdf.js?v=staff-forms1';
 import {setupAppointmentSlots,istDate} from './appointment-slots.js?v=slot1';
 import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf,localInvoicePdf} from './clinic-operations.js?v=staff-forms1';
@@ -716,9 +718,9 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  const contactFields=[['phone','Patient phone number','tel',null,true],['email','Patient email ID','email',null,true]];
  const prefillContact=(controls,f)=>{const fill=()=>{const x=patientFor(controls.p.value);controls.phone.value=x.phone||'';controls.email.value=x.email||'';};controls.p.addEventListener('change',fill);f.append(el('p','Contact changes are saved to this hospital’s patient record only; they do not link accounts or grant access.','muted'));fill();};
  const categoryNames={general:'General',consultation:'Consultation',laboratory:'Laboratory',radiology:'Radiology',discharge:'Discharge',referral:'Referral',other:'Other'};
- const uploadReport=async({patient_id,title,file,report_date,report_category,encounter_id=null,lab_order_id=null})=>{
+ const uploadReport=async({patient_id,title,file,report_date,report_category,encounter_id=null,lab_order_id=null,report_id=null})=>{
   if(!patient_id||file?.type!=='application/pdf'||file.size>5242880||await file.slice(0,5).text()!=='%PDF-')throw Error('Select a patient and valid PDF under 5 MB.');
-  const id=crypto.randomUUID(),path=h+'/'+patient_id+'/'+id+'.pdf';
+  const id=report_id||crypto.randomUUID(),path=h+'/'+patient_id+'/'+id+'.pdf';
   await insert('reports',{id,patient_id,title,object_path:path,uploaded_by:uid,report_date:report_date||null,report_category,encounter_id,lab_order_id});
   try{check(await c.storage.from('kpm-medical-reports').upload(path,file,{contentType:'application/pdf',upsert:false}));}catch{throw Error('Report draft saved; PDF upload failed. Retry the PDF in Medical reports before releasing.');}
  };
@@ -733,7 +735,8 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  if(!isCurrent())throw Error('Report workspace changed');
  let doctor=profiles.find(x=>x.user_id===doctorId),professional=category==='laboratory'?null:professionalByDoctor.get(doctorId);
  if(category==='laboratory'&&lab&&doctorId){if(verified){const mark=await documentMark('lab',lab.id,doctorId);if(mark){doctor={display_name:mark.signer_name,specialty:doctor?.specialty};professional=mark;}}else{const saved=await c.from('lab_order_professional_signers').select('doctor_id,display_name,specialty,professional_designation,professional_qualification').eq('hospital_id',h).eq('lab_order_id',lab.id).limit(1).then(check).catch(()=>[]);const signer=saved.find(x=>x.doctor_id===doctorId);if(signer){doctor=signer;professional=signer;}}}if(!isCurrent())throw Error('Report workspace changed');
- return {theme,title:v.title,patientName:patient.full_name,mrn:patient.mrn,category:categoryNames[category]||category,reportDate:v.report_date||null,hospitalName:hospital?.display_name||hospital?.registered_name||workflow.hospitalName,doctorName:doctor?.display_name,doctorDesignation:professional?.professional_designation,doctorQualification:professional?.professional_qualification,doctorSpecialty:doctor?.specialty,doctorLabel,signatureEvidence:category==='laboratory'?(verified?'Laboratory result verified in the recorded workflow. Report release is separate.':'Recorded result. Verification and report release are separate.'):'Clinician-entered report. Report release is separate.',isDemo:!!workflow.demo};};
+ const hospitalLogo=v.layout==='physio'?await decodeHospitalReportLogo(hospital?.logo_png):null;if(!isCurrent())throw Error('Report workspace changed');
+ return {theme,title:v.title,patientName:patient.full_name,mrn:patient.mrn,category:categoryNames[category]||category,reportDate:v.report_date||null,hospitalLogo,hospitalName:hospital?.display_name||hospital?.registered_name||workflow.hospitalName,doctorName:doctor?.display_name,doctorDesignation:professional?.professional_designation,doctorQualification:professional?.professional_qualification,doctorSpecialty:doctor?.specialty,doctorLabel,signatureEvidence:category==='laboratory'?(verified?'Laboratory result verified in the recorded workflow. Report release is separate.':'Recorded result. Verification and report release are separate.'):'Clinician-entered report. Report release is separate.',isDemo:!!workflow.demo};};
  const reportOptions=(parent)=>{const g=el('div');g.style.display='grid';g.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,300px),1fr))';g.style.gap='16px';g.style.alignItems='start';parent.append(g);return g;};
 
  if(id==='patients'){
@@ -916,24 +919,49 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  table(p,['Patient','Ordering clinician','Verifying clinician','Ordered category / test','Performed test','Specimen','Result','Units','Reference range','Remarks','Status','Action'],d.lab_orders.map(x=>{const actions=el('div');if(has('doctor')&&x.status==='result_entered'&&(!x.result_by||x.result_by===uid))actions.append(el('p','Independent doctor required','muted'));else if(has('doctor')&&x.status==='result_entered')actions.append(btn('Verify',()=>signAction('lab_verify',{id:x.id}),'Independently verify the actual performed test and result against the clinician order, attaching your configured visual mark if present as a separate attestation?'));if(has('doctor')&&x.ordered_by===uid)actions.append(correctionControls('lab_orders',x,{amend:x.status==='ordered',cancel:x.status==='ordered',history:true,amendLabel:'Correct ordered test',cancelLabel:'Cancel unperformed order'}));const author=labAuthors.get(x.id),verifier=labVerifiers.get(x.id);return [pname(x.patient_id),author?.doctor_id===x.ordered_by?clinicianDisplayName(author.display_name,author):'Not captured on this record',verifier?.doctor_id===x.verified_by?clinicianDisplayName(verifier.signer_name,verifier):'—',(x.test_category||'General')+' · '+x.test_name,x.performed_test_name||'—',x.specimen_ref,x.result_text,x.result_unit,x.reference_range,x.result_remarks,x.status,actions];}));
  table(p,['Patient','Test report','Status','PDF','Release','Correction'],d.reports.filter(x=>x.lab_order_id).map(x=>[pname(x.patient_id),x.title,reportState(x),downloadReport(x),releaseReport(x),reportCorrections(x)]));}
 
- if(id==='reports'){const p=panel('Medical reports','Choose a consultation letter, physiotherapy sessions, X-ray or medical report under Write medical report. You can also upload an existing PDF. Consultation and laboratory attachments are linked in their source module. Released reports become visible only to the authorized linked patient.');
+ if(id==='reports'){const p=panel('Medical reports','Use saved physiotherapy treatment courses for continuing care. Choose another document format or one-off report under Write medical report. You can also upload an existing PDF. Consultation and laboratory attachments are linked in their source module. Released reports become visible only to the authorized linked patient.');
  const reportAuthors=new Map();for(let i=0;i<d.reports.length;i+=50){const ids=d.reports.slice(i,i+50).map(x=>x.id),rows=await c.from('report_professional_signers').select('report_id,doctor_id,display_name,professional_designation,professional_qualification').eq('hospital_id',h).in('report_id',ids).then(check).catch(()=>[]);for(const row of rows)reportAuthors.set(row.report_id,row);}if(!isCurrent())return;
 
+
  if(has('doctor')){
+ const generateCourseReport=async(snapshot,patient,preview=false)=>{
+  const layout=courseReportLayout(snapshot,patient);if(!isCurrent())throw Error('Course workspace changed');
+  const meta=await reportMetadata({title:'Physiotherapy course report',layout:'physio',report_date:layout.reportDate},patient.id,'general');if(!isCurrent())throw Error('Course workspace changed');
+  const candidate=preview?null:crypto.randomUUID();let file=createReportPdf({...meta,...layout,reportId:candidate,preview});
+  if(preview)return file;
+  if(!isCurrent())throw Error('Course workspace changed');
+  const result=await rpc('kpm_physio_course_workflow',{op:'create_report',payload:{course_id:snapshot.course.id,report_id:candidate,expected_fingerprint:snapshot.fingerprint,confirmed:true}});
+  if(!isCurrent())throw Error('Course workspace changed');
+  const expected=h+'/'+patient.id+'/'+result?.report_id+'.pdf';
+  if(!result?.report_id||result.object_path!==expected)throw Error('Saved private report reference could not be confirmed.');
+  const storage=c.storage.from('kpm-medical-reports');
+  if(result.already_saved){
+   if(result.released||result.cancelled){notifyClinic('A released or cancelled report already exists for this exact saved course snapshot; it was not changed.');return {existingFinal:true};}
+   const existing=await storage.download(expected).catch(()=>null);if(!isCurrent())throw Error('Course workspace changed');
+   if(existing?.data&&!existing.error){notifyClinic('This exact course snapshot already has a private PDF; no duplicate report was created.');}
+   else{file=createReportPdf({...meta,...layout,reportId:result.report_id,preview:false});try{check(await storage.upload(expected,file,{contentType:'application/pdf',upsert:false}));}catch{throw Error('The existing private report was not overwritten. Check Medical reports before retrying.');}}
+  }else{try{check(await storage.upload(expected,file,{contentType:'application/pdf',upsert:false}));}catch{throw Error('Private course report reserved; PDF upload failed. Generate again from this exact saved course to retry the same report reference, not a new record.');}}
+  if(!isCurrent())return;
+  const rows=await c.from('reports').select('*').eq('hospital_id',h).eq('id',result.report_id).limit(1).then(check).catch(()=>[]);
+  if(isCurrent()&&rows.length){d.reports=[...d.reports.filter(x=>x.id!==rows[0].id),rows[0]];draw();}
+  notifyClinic('Private course PDF saved. Explicit release and electronic attestation remain separate.');return {saved:true,already_saved:!!result.already_saved};
+ };
+ void mountPhysioCourseWorkspace(p,{patients,today:istDate,api:(op,payload)=>rpc('kpm_physio_course_workflow',{op,payload}),loadCatalog:()=>rpc('kpm_physio_treatment_catalog',{op:'list',payload:{}}),saveTreatment:name=>rpc('kpm_physio_treatment_catalog',{op:'add',payload:{name,confirmed:true}}),isCurrent,confirm:confirmAction,generateReport:generateCourseReport,demo:!!workflow.demo,previewActions:get=>{const actions=pdfActions(get,'physiotherapy-course-preview.pdf',false,false);const buttons=actions.querySelectorAll('button');if(buttons[0])buttons[0].textContent='Preview saved course PDF';if(buttons[1])buttons[1].remove();return actions;}});
+ const signature=el('details',undefined,'panel'),signatureSummary=el('summary','My clinical e-signature settings');signature.append(signatureSummary);p.append(signature);signature.append(el('p','Your own visual mark is captured only when you explicitly release a report. The original private PDF remains unchanged; the released report carries its separate bound electronic attestation.','muted'));if(workflow.demo){const open=el('button','Open fictional signature settings','secondary');open.type='button';open.onclick=()=>workflow.openSignatureSettings?.();signature.append(open);}else{let mounted=false;signature.addEventListener('toggle',()=>{if(!signature.open||mounted||!isCurrent())return;mounted=true;void renderDoctorSignatureSettings(signature,[{id:h,name:workflow.hospitalName||'Current hospital',role:'doctor',hospital_active:true,membership_active:true,approved:true}],c,isCurrent,confirmAction);});}
  const methods=reportOptions(p),categories=['category','Report type','select',Object.entries(categoryNames).filter(([k])=>!['consultation','laboratory'].includes(k))];
  form(methods,'Upload medical report (PDF)',[pfield,categories,...reportFields],'Save private report',v=>uploadReport({patient_id:v.p,title:v.title,file:v.file,report_date:v.report_date,report_category:v.category}));
  let readLayout;methods.classList.add('kpm-report-layouts');
  const draftPdf=async(v,preview=false)=>{
   const layout=readLayout(v);
-  const meta=await reportMetadata(v,v.p,v.category);
+  const meta=await reportMetadata({...v,layout:layout.layout},v.p,v.category);
   if(!isCurrent())throw Error('Report workspace changed');
-  return createReportPdf({...meta,...layout,preview});
+  return createReportPdf({...meta,...layout,reportId:v.report_id||null,preview});
  };
  form(methods,'Write medical report',[pfield,categories,...reportFields.slice(0,2),['findings','Report findings / clinical observations','textarea'],['impression','Impression / conclusion (optional)','textarea',null,true]],'Generate private report PDF',async v=>{
- const file=await draftPdf(v);
- return uploadReport({patient_id:v.p,title:v.title,file,report_date:v.report_date,report_category:v.category});
+ const report_id=crypto.randomUUID(),file=await draftPdf({...v,report_id});
+ return uploadReport({patient_id:v.p,title:v.title,file,report_date:v.report_date,report_category:v.category,report_id});
  },'Check the selected patient and report details. Save this PDF as a private draft?',(controls,f)=>{
-  readLayout=reportLayouts(controls,f);f.classList.add('kpm-writer');
+  readLayout=reportLayouts(controls,f,{today:istDate,loadCatalog:()=>rpc('kpm_physio_treatment_catalog',{op:'list',payload:{}}),saveTreatment:name=>rpc('kpm_physio_treatment_catalog',{op:'add',payload:{name,confirmed:true}}),isCurrent,confirm:confirmAction,patient:()=>patientFor(controls.p.value),reportDate:()=>controls.report_date.value,demo:!!workflow.demo});f.classList.add('kpm-writer');
   const preview=pdfActions(async()=>{
    if(!f.reportValidity())throw Error('Complete required fields to preview.');
    return draftPdf(Object.fromEntries(Object.entries(controls).map(([k,x])=>[k,x.value.trim()])),true);
@@ -1095,11 +1123,11 @@ function addPatientBanner(form,controls){
  const update=()=>{info.hidden=!patient.value;info.textContent=patient.value?'Selected patient  ·  '+patient.selectedOptions[0].textContent:'';};
  patient.after(info);patient.addEventListener('change',update);update();
 }
-function reportLayouts(controls,f){
+function reportLayouts(controls,f,physioOptions){
  const section=staffGroup(f,'Document layout');
  controls.category.previousElementSibling.before(section);
  const layout=staffField(section,'Choose a format','select');
- for(const [key,name] of [['report','Medical report'],['letter','Consultation letter'],['physio','Physiotherapy sessions'],['xray','X-ray report']]){
+ for(const [key,name] of [['report','Medical report'],['letter','Consultation letter'],['physio','Physiotherapy report (manual one-off)'],['xray','X-ray report']]){
   const opt=el('option',name);opt.value=key;layout.append(opt);
  }
  const extras=el('div');section.append(extras);
@@ -1108,11 +1136,9 @@ function reportLayouts(controls,f){
  const report=boxes.get('report'),letter=boxes.get('letter'),therapy=boxes.get('physio'),xray=boxes.get('xray');
  const purpose=input(report,'Reason for report'),history=staffField(report,'Relevant history','textarea',{maxLength:2500});
  const to=input(letter,'Addressee'),subject=input(letter,'Subject'),next=staffField(letter,'Review date','date');
- const goal=input(therapy,'Functional goal'),planned=staffField(therapy,'Planned visits','number',{min:1,max:999,step:1}),review=staffField(therapy,'Next review','date');
- const log=staffGroup(therapy,'Session log');
- const read=staffRows(log,'session',[['day','Session date','date',{required:true}],['minutes','Minutes','number',{min:1,max:1440,required:true}],['activity','Activity','textarea',{required:true,maxLength:600}],['response','Response','textarea',{required:true,maxLength:600}]],20);
+ const physioEditor=mountPhysioReportFields(therapy,physioOptions);
  const study=input(xray,'Examination',{required:true}),view=input(xray,'View / projection'),ref=input(xray,'Study ID'),reason=input(xray,'Reason for study'),tech=input(xray,'Technique / comparison'),image=input(xray,'Image reference');
- const wording={letter:['Letter text','Plan agreed at the visit'],physio:['Progress so far','Care plan'],xray:['Findings','Impression'],report:['Findings / observations','Conclusion / follow-up']};
+ const wording={letter:['Letter text','Plan agreed at the visit'],physio:['Progress / clinical response','Treatment process / care plan'],xray:['Findings','Impression'],report:['Findings / observations','Conclusion / follow-up']};
  let previousTitle='';
  function select(){
   const key=layout.value;
@@ -1122,7 +1148,7 @@ function reportLayouts(controls,f){
   if(!controls.title.value||previousTitle===controls.title.value)controls.title.value=layout.selectedOptions[0].textContent;
   previousTitle=layout.selectedOptions[0].textContent;
   controls.findings.previousElementSibling.textContent=wording[key][0];
-  controls.impression.previousElementSibling.textContent=wording[key][1]+' (optional)';
+  controls.impression.previousElementSibling.textContent=wording[key][1]+' (optional)';if(key==='physio')void physioEditor.refreshCatalog();
  }
  layout.addEventListener('change',select);
  controls.report_date.value=istDate();select();
@@ -1131,16 +1157,12 @@ function reportLayouts(controls,f){
   if(!v.findings)throw Error('Enter the clinical content before saving.');
   const sections=key==='letter'?[['To',to.value],['Subject',subject.value]]:
    key==='xray'?[['Examination',study.value],['View / projection',view.value],['Study ID',ref.value],['Reason for study',reason.value],['Technique / comparison',tech.value]]:
-   key==='physio'?[['Functional goal',goal.value],['Planned visits',planned.value]]:
+   key==='physio'?[]:
    [['Reason for report',purpose.value],['Relevant history',history.value]];
-  const sessionRows=key==='physio'?read().map(r=>{
-   if(!r.activity||!r.response)throw Error('Each session needs an activity and response.');
-   return [r.day,r.minutes,r.activity,r.response];
-  }):[];
-  if(key==='physio'&&planned.value&&Number(planned.value)<sessionRows.length)throw Error('Check planned visits against the session count.');
+  const report=key==='physio'?physioEditor.read():{sessionRows:[],physio:null};
   sections.push([first,v.findings],[second,v.impression]);
-  if(key==='physio'||key==='letter')sections.push(['Next review',key==='letter'?next.value:review.value]);
+  if(key==='letter')sections.push(['Next review',next.value]);
   if(key==='xray')sections.push(['Image reference',image.value]);
-  return {layout:key,sessionRows,sections};
+  return {layout:key,...report,sections};
  };
 }
