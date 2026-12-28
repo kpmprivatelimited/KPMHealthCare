@@ -576,7 +576,7 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  root.prepend(btn('Refresh records',async()=>{}));status.textContent='Patient accounts loaded. Access requires verified identities.';return;
  }
  if(id==='patient-app'&&has('patient')){
- const links=check(await c.from('patient_accounts').select('patient_id').eq('hospital_id',h).eq('user_id',uid).eq('active',true).limit(100));
+ const links=check(await c.from('patient_accounts').select('patient_id').eq('hospital_id',h).eq('user_id',uid).limit(100));
  if(!isCurrent())return;const ids=links.map(x=>x.patient_id);if(!ids.length){status.textContent='No verified patient link. Contact your hospital.';return;}
  const own=async(t,extra)=>{let q=c.from(t).select('*').eq('hospital_id',h).in('patient_id',ids).limit(250);if(extra)q=extra(q);return check(await q);};
  const [visits,followups,medicines,reports,invoices,notices]=await Promise.all([own('appointments'),own('followups'),own('prescriptions',q=>q.eq('released',true)),own('reports',q=>q.eq('released',true)),own('invoices',q=>q.eq('status','issued')),own('notifications',q=>q.eq('recipient_id',uid))]);if(!isCurrent())return;
