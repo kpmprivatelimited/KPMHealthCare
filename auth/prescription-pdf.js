@@ -1,10 +1,11 @@
+import {resolveHospitalTheme} from './hospital-theme.js?v=1';
 import {assembleInvoicePdf} from './clinic-operations.js?v=reference-pdfs1';
 
 // Reference-style A4 prescription: actual stored released orders only. No external
 // rendering service, invented clinical fields, or fabricated handwritten signature.
-export function prescriptionReferencePdf({hospitalName,identity,patient,record,reportDate,clinical=null,demo=false}){
+export function prescriptionReferencePdf({hospitalName,identity,patient,record,reportDate,clinical=null,demo=false,theme='teal'}){
  if(!record?.released||record.cancelled_at||!identity?.display_name||!patient?.full_name||!patient?.mrn||!hospitalName||!record.id||identity.prescriber_id!==record.prescriber_id||patient.id!==record.patient_id)throw Error('Released prescription identity or patient details are unavailable.');
- const W=1240,H=1754,M=80,CW=W-2*M,BOTTOM=H-120,teal='#16887c',dark='#20364d',muted='#526872',line='#cbd4d6',images=[];
+ const palette=resolveHospitalTheme(theme),W=1240,H=1754,M=80,CW=W-2*M,BOTTOM=H-120,teal=palette.accent,dark=palette.navy,muted=palette.muted,line=palette.line,images=[];
  let canvas,ctx,y,page=0;
  const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ').trim();
  const parts=s=>typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(s),v=>v.segment):Array.from(s);
@@ -49,7 +50,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
   const subY=83+(names.length-1)*39+35;
   text('KPM HEALTH CARE  |  PRESCRIPTION RECORD',nameX,subY,'22px sans-serif',muted);
   if(demo){
-   const badgeX=W-M-148;ctx.fillStyle='#e7f5f2';ctx.fillRect(badgeX,52,148,44);ctx.strokeStyle=teal;ctx.lineWidth=2;ctx.strokeRect(badgeX,52,148,44);
+   const badgeX=W-M-148;ctx.fillStyle=palette.pale;ctx.fillRect(badgeX,52,148,44);ctx.strokeStyle=teal;ctx.lineWidth=2;ctx.strokeRect(badgeX,52,148,44);
    text('SAMPLE',badgeX+74,83,'bold 24px sans-serif',teal,'center');
   }
   const ruleY=Math.max(143,subY+28);ctx.fillStyle=teal;ctx.fillRect(M,ruleY,CW,3);
@@ -58,7 +59,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
  }
  function ensure(height){if(y+height>BOTTOM)newPage();}
  function section(title){
-  ensure(60);ctx.fillStyle='#e7f5f1';ctx.fillRect(M,y,CW,46);ctx.strokeStyle=line;ctx.lineWidth=2;ctx.strokeRect(M,y,CW,46);
+  ensure(60);ctx.fillStyle=palette.pale;ctx.fillRect(M,y,CW,46);ctx.strokeStyle=line;ctx.lineWidth=2;ctx.strokeRect(M,y,CW,46);
   text(title,M+18,y+31,'bold 25px sans-serif',dark);y+=60;
  }
  function block(label,value){
@@ -87,7 +88,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
  }
  const widths=[245,130,145,180,380],headers=['MEDICINE','DOSE','FREQUENCY','DURATION','INSTRUCTIONS'];
  function tableHead(){
-  ensure(64);let x=M;ctx.fillStyle='#e7f5f1';ctx.fillRect(M,y,CW,56);ctx.strokeStyle=line;ctx.lineWidth=2;
+  ensure(64);let x=M;ctx.fillStyle=palette.pale;ctx.fillRect(M,y,CW,56);ctx.strokeStyle=line;ctx.lineWidth=2;
   for(let i=0;i<headers.length;i++){ctx.strokeRect(x,y,widths[i],56);text(headers[i],x+12,y+36,'bold 19px sans-serif',dark);x+=widths[i];}
   y+=56;
  }
