@@ -24,8 +24,8 @@ insert into public.hospitals(id,name,code,active) values
 insert into kpm_private.clinical_release_approvals(hospital_id,approved_by,security_reviewed,privacy_reviewed,recovery_tested,clinical_accepted,billing_reconciled) values
  ('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000010',true,true,true,true,true),
  ('00000000-0000-4c99-8a00-000000000002','00000000-0000-4c99-8a00-000000000010',true,true,true,true,true);
-insert into kpm_private.hospital_plan_assignments(hospital_id,plan_key,monthly_minor,modules,template_revision,assigned_by,starts_on,expires_on,included_users,additional_users)
- values('00000000-0000-4c99-8a00-000000000001','basic',0,array['patients','appointments','consultation'],1,'00000000-0000-4c99-8a00-000000000010',current_date-1,current_date+30,3,0);
+insert into kpm_private.hospital_plan_assignments(hospital_id,plan_key,monthly_minor,modules,template_revision,assigned_by,starts_on,included_users,additional_users,payment_confirmed_at,payment_confirmed_by)
+ values('00000000-0000-4c99-8a00-000000000001','basic',0,array['patients','appointments','consultation'],1,'00000000-0000-4c99-8a00-000000000010',current_date-1,3,0,now(),'00000000-0000-4c99-8a00-000000000010');
 insert into public.memberships(hospital_id,user_id,role,active) values
  ('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000011','hospital_admin',true),
  ('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000011','doctor',true),
@@ -148,7 +148,7 @@ rollback to savepoint target_has_appointment;
 reset role;
 -- Expired license blocks even a genuine operator.
 savepoint expired_license;
-update kpm_private.hospital_plan_assignments set expires_on=current_date-1 where hospital_id='00000000-0000-4c99-8a00-000000000001';
+update kpm_private.hospital_plan_assignments set starts_on=current_date-60 where hospital_id='00000000-0000-4c99-8a00-000000000001';
 set local role authenticated;
 do $$ begin
  perform public.kpm_identity_continuity_review('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000011','00000000-0000-4c99-8a00-000000000012','00000000-0000-4c99-8a00-000000000040','preview','{}');
