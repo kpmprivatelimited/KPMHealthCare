@@ -573,3 +573,38 @@ body{font-family:Inter,system-ui,sans-serif}
 .workspace-brand-motion-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#workspace-brand-mark .workspace-physio-figure,#workspace-brand-mark .workspace-physio-trace{animation:none!important;transform:none!important}.workspace-brand-motion-toggle{display:none!important}}
 @media print{#workspace-brand-mark .workspace-physio-figure,#workspace-brand-mark .workspace-physio-trace{animation:none!important;transform:none!important}.workspace-brand-motion-toggle{display:none!important}}
+
+/* Physiotherapy course workspace: actual identity, longitudinal history, completed session editor. */
+#clinical-workspace .kpm-physio-identity,#clinical-workspace .kpm-physio-course-overview,
+#clinical-workspace .kpm-physio-session-editor,#clinical-workspace .kpm-physio-session-history{
+ min-width:0;box-sizing:border-box;border:1px solid var(--theme-control-border,var(--line));
+ background:#fff;border-radius:14px;padding:18px;overflow-wrap:anywhere
+}
+#clinical-workspace .kpm-physio-identity{background:var(--theme-pale,#eef8f6);border-left:4px solid var(--theme-accent,var(--teal));margin:16px 0}
+#clinical-workspace .kpm-physio-identity h3,#clinical-workspace .kpm-physio-course-overview h3,
+#clinical-workspace .kpm-physio-session-editor h3,#clinical-workspace .kpm-physio-session-history h3{margin:0 0 12px;color:var(--dark)}
+#clinical-workspace .kpm-physio-identity-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:8px 16px}
+#clinical-workspace .kpm-physio-identity-facts p,#clinical-workspace .kpm-physio-course-overview p{margin:4px 0 10px;line-height:1.55;overflow-wrap:anywhere}
+#clinical-workspace .kpm-physio-course-overview{margin-bottom:16px}
+#clinical-workspace .kpm-physio-course-progress{margin:10px 0 14px}
+#clinical-workspace .kpm-physio-course-progress progress{display:block;width:100%;height:10px;accent-color:var(--theme-accent,var(--teal));margin-top:10px}
+#clinical-workspace .kpm-physio-course-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:16px;align-items:start}
+#clinical-workspace .kpm-physio-course-grid>section{min-width:0;max-width:100%}
+#clinical-workspace :is(.kpm-physio-session-editor,.kpm-physio-session-history) :is(form,details){min-width:0}
+#clinical-workspace .kpm-physio-optional,#clinical-workspace :is(.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history) details{
+ border:1px solid var(--theme-control-border,var(--line));border-radius:10px;background:var(--theme-pale,#f5faf9);
+ margin:12px 0;padding:0 12px;min-width:0
+}
+#clinical-workspace .kpm-physio-optional[open],#clinical-workspace :is(.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history) details[open]{padding-bottom:12px}
+#clinical-workspace .kpm-physio-optional>summary,#clinical-workspace :is(.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history) summary{cursor:pointer;min-height:44px;padding:11px 0;font-weight:650;color:var(--dark);line-height:1.45}
+#clinical-workspace .kpm-physio-optional>summary:focus-visible,#clinical-workspace :is(.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history) summary:focus-visible{outline:2px solid var(--theme-accent,var(--teal));outline-offset:2px}
+#clinical-workspace .kpm-physio-history-card{background:#fff!important}
+#clinical-workspace .kpm-physio-history-card[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+#clinical-workspace .kpm-physio-history-fields p{margin:7px 0;line-height:1.55;font-size:14px;overflow-wrap:anywhere}
+#clinical-workspace .kpm-physio-history-fields strong{color:var(--dark)}
+#clinical-workspace .kpm-physio-treatment-actions{gap:8px;margin:10px 0 16px}
+#clinical-workspace .kpm-physio-treatment-actions button{flex:1 1 145px;min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+#clinical-workspace .kpm-physio-session-history .clinical-actions{margin-top:16px;gap:8px}
+#clinical-workspace .kpm-physio-session-history .clinical-actions>button{min-height:44px;white-space:normal}
+@media(max-width:1060px){#clinical-workspace .kpm-physio-course-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#clinical-workspace :is(.kpm-physio-identity,.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history){padding:13px}#clinical-workspace .kpm-physio-identity-facts{grid-template-columns:1fr}#clinical-workspace .kpm-physio-treatment-actions button{flex:1 1 100%}}
