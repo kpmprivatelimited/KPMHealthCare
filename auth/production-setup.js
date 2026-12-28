@@ -1,19 +1,24 @@
+import {renderDoctorSignatureSettings} from './doctor-signature.js?v=doctor-signature1';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub} from './patient-hub.js?v=slot-flow1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=reference-pdfs1';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=branding1';
 
-import {renderSubscriptionBilling} from './subscription-billing.js?v=2';
+import {renderSubscriptionBilling} from './subscription-billing.js?v=branding1';
+import {mountInvoiceAddresses} from './hospital-invoice-addresses.js?v=1';
+import {fetchHospitalTheme,applyHospitalTheme,resetHospitalTheme,mountHospitalTheme} from './hospital-theme.js?v=1';
 const $=id=>document.getElementById(id);
 const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=reference-pdfs1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=branding1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
 
-let workspaceBrandName='KPM Health Care',brandVersion=0,brandLoadSeq=0,activeKpmDialog=null;
+let workspaceBrandName='KPM Health Care',brandVersion=0,brandLoadSeq=0,activeKpmDialog=null,workspaceThemeSeq=0;
+function clearWorkspaceTheme(){workspaceThemeSeq++;resetHospitalTheme();}
+function applyWorkspaceThemeFor(h,seq){if(!h)return;void fetchHospitalTheme(client,h).then(t=>{if(seq===workspaceThemeSeq&&workspaceMode!=='super')applyHospitalTheme(t);}).catch(()=>{});}
 function closeKpmDialog(){activeKpmDialog?.finish(false);}
 function kpmDialog({title='Confirm action',message,button='Confirm',danger=false,inputLabel='',account='',role=''}){
  const version=accessVersion;closeKpmDialog();
@@ -156,16 +161,18 @@ function show(id){
   $('production-shell').classList.toggle('production-workspace',dashboard);
   $('production-sidebar').hidden=!dashboard;$('production-topbar').hidden=!dashboard;
   $('release-panel').hidden=true;$('release-documents-panel').hidden=true;$('patient-hub-panel').hidden=true;$('hospital-subscription-panel').hidden=true;$('hospital-branding-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;$('dashboard-security-shortcut').hidden=true;
-  if(!dashboard){setWorkspaceBrand('KPM Health Care',true);document.title=loginTitle?loginTitle+' | KPM Health Care':'KPM Health Care | Sign in';clinical?.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
+  if(!dashboard){clearWorkspaceTheme();setWorkspaceBrand('KPM Health Care',true);document.title=loginTitle?loginTitle+' | KPM Health Care':'KPM Health Care | Sign in';clinical?.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
   $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':id==='login'?(loginTitle||'Welcome back'):'Secure your hospital account';
   $('setup-description').hidden=id==='admin'||id==='hospital-admin'||id==='limited-account';
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';if(id==='patient-register')$('page-heading').textContent='Create patient account';
 }
 function clearAccess(){
+  $('doctor-signature-panel')?.remove();
+  clearWorkspaceTheme();$('hospital-theme-editor')?.replaceChildren();
   planLoadSeq++;subscriptionSeq++;planNotificationSeq++;clearInterval(planNotificationTimer);clearInterval(expiryTimer);$('plan-upgrade-badge').hidden=true;$('plan-upgrade-banner').hidden=true;$('hospital-subscription-panel').hidden=true;$('hospital-subscription-content').replaceChildren();$('platform-plans').hidden=true;$('plan-content').replaceChildren();
   revenueSeq++;clearInterval(revenueTimer);$('hospital-revenue-panel').hidden=true;$('revenue-content').replaceChildren();$('revenue-hospital').replaceChildren();
   patientHub?.hide();$('patient-hub-panel').hidden=true;
-  closeKpmDialog();$('clinic-feedback')?.remove();brandVersion++;brandLoadSeq++;$('hospital-branding-panel').hidden=true;$('branding-name').value='';$('branding-status').textContent='';$('branding-hospital').replaceChildren();currentProfile=null;clearProfileDraft();
+  closeKpmDialog();$('clinic-feedback')?.remove();$('invoice-address-settings')?.remove();brandVersion++;brandLoadSeq++;$('hospital-branding-panel').hidden=true;$('branding-name').value='';$('branding-status').textContent='';$('branding-hospital').replaceChildren();currentProfile=null;clearProfileDraft();
   releaseSeq++;$('release-documents-list').replaceChildren();$('release-documents-hospital').replaceChildren();$('release-documents-status').textContent='';$('release-feedback').hidden=true;
   closeAccountControls();
   sessionMfa=false;sessionClinicalVerified=false;verifiedClinicalItems=[];clinical?.reset();$('limited-identity').textContent='';$('security-status').textContent='';clearEmployeeSecret();$('staff-username').value='';$('employee-new-password').value='';$('employee-confirm-password').value='';
@@ -180,6 +187,7 @@ function clearAccess(){
   $('admin').hidden=true;
 }
 function resetLocal(message){
+  $('doctor-signature-panel')?.remove();
   stopIdle();clearAccess();clearSecret();inviteToken=null;factorId=null;$('signout').hidden=true;show('login');status(message);
 }
 async function loadAccess(){
@@ -718,6 +726,13 @@ function setWorkspaceTab(tab,context={}){
   if(!allowed.includes(tab)&&(workspaceMode==='patient'||!clinical.allowed().includes(tab)))return;
   saveWorkspaceTab(tab);
   clinical.hide();
+  // No global preference leaks into an unrelated hospital. Clinical routes
+  // apply the authorized selected hospital theme inside their own generation.
+  clearWorkspaceTheme();const routeThemeSeq=workspaceThemeSeq;
+  if(workspaceMode!=='super'&&!clinical.allowed().includes(tab)&&tab!=='patient-connect'){
+   const ids=[...new Set(verifiedClinicalItems.filter(x=>x.approved&&x.membership_active&&x.hospital_active).map(x=>x.id))];
+   applyWorkspaceThemeFor(ids.includes(context.hospitalId)?context.hospitalId:ids.length===1?ids[0]:'',routeThemeSeq);
+  }
   const patientSelected=tab==='patient-connect'&&workspaceMode==='patient';$('patient-hub-panel').hidden=!patientSelected;if(patientSelected)void patientHub.show();else patientHub.hide();
   $('hospital-overview').hidden=tab!=='overview';$('platform-overview').hidden=tab!=='overview';
   clearInterval(revenueTimer);revenueSeq++;const canRevenue=tab==='overview'&&workspaceMode==='hospital'&&verifiedClinicalItems.some(x=>x.role==='hospital_admin'&&!x.plan_unavailable&&x.plan_modules?.includes('billing'));$('hospital-revenue-panel').hidden=!canRevenue;if(canRevenue){void prepareRevenueDashboard();revenueTimer=setInterval(()=>{if(!document.hidden&&idleRemaining()&&!$('hospital-revenue-panel').hidden)void refreshRevenueDashboard();},30000);}
@@ -733,6 +748,7 @@ function setWorkspaceTab(tab,context={}){
   const showRelease=(tab==='security'&&['hospital','super'].includes(workspaceMode)&&!allSubscriptionsExpired())||(tab==='readiness'&&workspaceMode==='super');
   $('release-documents-panel').hidden=!showRelease;if(showRelease)void prepareReleaseDocuments();else{releaseSeq++;$('release-documents-list').replaceChildren();dismissReleaseFeedback();}
   $('release-panel').hidden=tab!=='readiness';if(tab==='readiness')void refreshReadiness();else readinessSeq++;$('account-security-panel').hidden=tab!=='security';if(tab==='security'&&allSubscriptionsExpired()&&workspaceMode==='staff')$('security-status').textContent='Subscription expired. Contact your Hospital Admin for renewal.';$('dashboard-security-shortcut').hidden=tab!=='overview';
+ if(tab==='security'&&['hospital','staff'].includes(workspaceMode)&&!allSubscriptionsExpired()){const signatureAccessVersion=accessVersion;void renderDoctorSignatureSettings($('account-security-panel'),verifiedClinicalItems,client,()=>signatureAccessVersion===accessVersion&&['hospital','staff'].includes(workspaceMode)&&!$('account-security-panel').hidden,kpmConfirm);}else $('doctor-signature-panel')?.remove();
   const titles={'patient-connect':'My hospitals & appointments',overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',plans:'Subscription plans',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status',security:'Account security'};
   const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | '+workspaceBrandName;$('workspace-breadcrumb').textContent=title;
   if(clinical.allowed().includes(tab))clinical.show(tab,context.hospitalId||'',false,context);
@@ -940,9 +956,13 @@ async function prepareBranding(){
  const prev=brandSelect.value;brandSelect.replaceChildren(...opts.map(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;return o;}));if(opts.some(x=>x.id===prev))brandSelect.value=prev;await refreshBranding();
 }
 async function refreshBranding(){
+ clearWorkspaceTheme();const themeSeq=workspaceThemeSeq;
+ let themeHost=$('hospital-theme-editor');if(!themeHost){themeHost=document.createElement('section');themeHost.id='hospital-theme-editor';themeHost.className='panel';$('hospital-branding-panel').append(themeHost);}themeHost.replaceChildren();
  const seq=++brandVersion,h=brandSelect.value;currentProfile=null;clearProfileDraft();brandEdit.disabled=true;brandStatus.textContent='Loading hospital profile…';$('branding-registered').textContent='';
+ $('invoice-address-settings')?.remove();
  if(!h){brandStatus.textContent='No approved Hospital Admin assignment is available.';return;}
- try{const d=await profileRPC(h);if(brandCurrent(seq,h))applyProfile(d);}
+ void mountInvoiceAddresses($('hospital-branding-panel'),client,h,{isCurrent:()=>brandCurrent(seq,h),confirm:kpmConfirm});
+ try{const d=await profileRPC(h);if(brandCurrent(seq,h)){applyProfile(d);const themeCurrent=()=>themeSeq===workspaceThemeSeq&&brandSelect.value===h&&workspaceMode==='hospital'&&!$('hospital-branding-panel').hidden;void mountHospitalTheme(themeHost,client,h,{isCurrent:themeCurrent,onLoaded:t=>{if(themeCurrent())applyHospitalTheme(t);},onSaved:t=>{if(themeCurrent())applyHospitalTheme(t);}});}}
  catch(e){if(brandCurrent(seq,h))brandStatus.textContent='Unable to load profile: '+e.message;}
 }
 brandSelect.addEventListener('change',refreshBranding);
@@ -973,7 +993,7 @@ brandForm.addEventListener('submit',e=>{e.preventDefault();void saveBranding();}
 async function patientAPI(h,op,payload={}){const {data,error}=await client.rpc(['doctors','slots'].includes(op)?'kpm_appointment_availability':'kpm_patient_portal',{h,op,payload});if(error)throw Error(error.message);return data;}
 patientHub=createPatientHub($('patient-hub'),patientAPI,{
  confirm:message=>kpmConfirm(message,{title:'Patient account',button:'Continue'}),
- onSelect(h){if(workspaceMode!=='patient')return;clinical?.hide();brandLoadSeq++;setWorkspaceBrand(h?.name||'My health account');$('workspace-name').textContent=h?.registered_name||'My hospitals';},
+ onSelect(h){if(workspaceMode!=='patient')return;clinical?.hide();clearWorkspaceTheme();brandLoadSeq++;setWorkspaceBrand(h?.name||'My health account');$('workspace-name').textContent=h?.registered_name||'My hospitals';},
  async onRecords(h,same){
   if(workspaceMode!=='patient'||!same())return;
   const version=accessVersion,seq=++brandLoadSeq;

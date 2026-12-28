@@ -1,5 +1,7 @@
 import {upiQrDataUrl} from './upi-qr.js?v=dynamic-upi1';
 import {labChoices} from './lab-catalog.js?v=clinic-ops1';
+import {invoiceBranchChoices} from './hospital-invoice-addresses.js?v=1';
+import {resolveHospitalTheme,fetchHospitalTheme} from './hospital-theme.js?v=1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(name,fn,primary=false)=>{const b=el('button',name,primary?'primary':'secondary');b.type='button';b.onclick=fn;return b;};
 const fmt=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(n||0)/100);
@@ -108,12 +110,13 @@ export function assembleInvoicePdf(images){
  append('trailer\n<< /Size '+n+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
  return new Blob(chunks,{type:'application/pdf'});
 }
-export function localInvoicePdf(data,{withPages=false,allowUnpaid=false}={}){
+export function localInvoicePdf(data,{withPages=false,allowUnpaid=false,theme}={}){
  const number=value=>{const n=Number(value);if(value==null||!Number.isSafeInteger(n)||n<0)throw Error('Invoice amount exceeds supported exact range');return n;};
  const currency=String(data.currency||'INR');if(!/^[A-Z]{3}$/.test(currency))throw Error('Invalid invoice currency');
  const cash=n=>currency+' '+(number(n)/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
  const total=number(data.total_minor),received=number(data.paid_minor),balance=number(data.balance_minor);
  if((!received&&!allowUnpaid)||balance!==Math.max(total-received,0)||!Array.isArray(data.items)||!Array.isArray(data.payments)||(!received&&data.payments.length!==0)||data.items.some(x=>number(x.quantity)*number(x.unit_minor)!==number(x.line_minor))||data.items.reduce((sum,x)=>sum+number(x.line_minor),0)!==total||data.payments.reduce((sum,x)=>sum+number(x.amount_minor),0)!==received)throw Error('Invoice totals could not be verified');
+ const palette=resolveHospitalTheme(theme);
  const W=1240,H=1754,M=78,R=W-M,CONTENT=R-M,LIMIT=H-156,images=[];let canvas,ctx,y,page=0;
  const demo=String(data.invoice_no||'').startsWith('DEMO-');
  const clean=value=>String(value??'Not recorded').replace(/[\u0000-\u001f\u007f]/g,' ');
@@ -128,16 +131,16 @@ export function localInvoicePdf(data,{withPages=false,allowUnpaid=false}={}){
   }
   if(line||!lines.length)lines.push(line);return lines;
  }
- function paint(value,x,at,{size=29,bold=false,color='#183d39',align='left',maxWidth=Infinity}={}){
+ function paint(value,x,at,{size=29,bold=false,color=palette.ink,align='left',maxWidth=Infinity}={}){
   ctx.font=(bold?'bold ':'')+size+'px sans-serif';const v=clean(value);
   while(size>17&&ctx.measureText(v).width>maxWidth){size--;ctx.font=(bold?'bold ':'')+size+'px sans-serif';}
   ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(v,x,at);ctx.textAlign='left';
  }
- function rule(at,color='#d7e7e3'){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(M,at);ctx.lineTo(R,at);ctx.stroke();}
+ function rule(at,color=palette.line){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(M,at);ctx.lineTo(R,at);ctx.stroke();}
  function finishPage(){
   if(!canvas)return;
-  rule(H-106,'#a6c9c1');paint(demo?'SAMPLE ONLY · NOT FOR BILLING OR PAYMENT':'Private hospital record · Share only with the verified authorized recipient.',M,H-67,{size:23,color:demo?'#9c381e':'#55736e',bold:demo,maxWidth:CONTENT-150});
-  paint('Page '+page,R,H-67,{size:23,color:'#55736e',align:'right'});
+  rule(H-106,palette.line);paint(demo?'SAMPLE ONLY · NOT FOR BILLING OR PAYMENT':'Private hospital record · Share only with the verified authorized recipient.',M,H-67,{size:23,color:demo?'#9c381e':palette.muted,bold:demo,maxWidth:CONTENT-150});
+  paint('Page '+page,R,H-67,{size:23,color:palette.muted,align:'right'});
   const jpeg=canvas.toDataURL('image/jpeg',0.88);
   if(!jpeg.startsWith('data:image/jpeg;base64,'))throw Error('Local PDF image encoder unavailable');
   images.push({width:W,height:H,bytes:Uint8Array.from(atob(jpeg.split(',')[1]),c=>c.charCodeAt(0))});
@@ -148,28 +151,28 @@ export function localInvoicePdf(data,{withPages=false,allowUnpaid=false}={}){
   canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');if(!ctx)throw Error('Local PDF drawing is not supported by this browser');
   page++;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
   // White A4 stationery, teal medical cross, navy title and restrained SAMPLE badge.
-  const logoX=M,logoY=61;ctx.fillStyle='#0a9b91';ctx.fillRect(logoX+23,logoY,24,70);ctx.fillRect(logoX,logoY+23,70,24);
+  const logoX=M,logoY=61;ctx.fillStyle=palette.accent;ctx.fillRect(logoX+23,logoY,24,70);ctx.fillRect(logoX,logoY+23,70,24);
   const titleX=M+94,nameWidth=R-titleX-(demo?175:0);ctx.font='bold 50px sans-serif';
   const allHospitalLines=wrap(data.hospital,nameWidth),hospitalLines=allHospitalLines.slice(0,3);
-  hospitalLines.forEach((part,j)=>paint(part,titleX,91+j*54,{size:50,bold:true,color:'#132d4a',maxWidth:nameWidth}));
+  hospitalLines.forEach((part,j)=>paint(part,titleX,91+j*54,{size:50,bold:true,color:palette.navy,maxWidth:nameWidth}));
   const captionY=91+(hospitalLines.length-1)*54+39;
-  paint('HOSPITAL BILLING',titleX,captionY,{size:22,color:'#52737b',maxWidth:nameWidth});
-  if(demo){ctx.fillStyle='#e7f7f3';ctx.fillRect(R-145,58,145,53);ctx.strokeStyle='#0a9b91';ctx.lineWidth=2;ctx.strokeRect(R-145,58,145,53);paint('SAMPLE',R-72,93,{size:26,bold:true,color:'#13766e',align:'center'});}
-  const mastheadRule=Math.max(155,captionY+24);rule(mastheadRule,'#0a9b91');y=mastheadRule+65;
-  paint(page===1?'Hospital Invoice':'Hospital Invoice · Continued',M,y,{size:49,bold:true,color:'#132d4a'});y+=52;
+  paint('HOSPITAL BILLING',titleX,captionY,{size:22,color:palette.muted,maxWidth:nameWidth});
+  if(demo){ctx.fillStyle=palette.pale;ctx.fillRect(R-145,58,145,53);ctx.strokeStyle=palette.accent;ctx.lineWidth=2;ctx.strokeRect(R-145,58,145,53);paint('SAMPLE',R-72,93,{size:26,bold:true,color:palette.accent,align:'center'});}
+  const mastheadRule=Math.max(155,captionY+24);rule(mastheadRule,palette.accent);y=mastheadRule+65;
+  paint(page===1?'Hospital Invoice':'Hospital Invoice · Continued',M,y,{size:49,bold:true,color:palette.navy});y+=52;
   if(demo){paint('DEMO SAMPLE — NOT FOR BILLING OR PAYMENT',M,y,{size:27,bold:true,color:'#9c381e'});y+=37;}
-  if(page>1){paint('Invoice: '+data.invoice_no,M,y,{size:25,color:'#55736e',maxWidth:CONTENT});y+=42;}
+  if(page>1){paint('Invoice: '+data.invoice_no,M,y,{size:25,color:palette.muted,maxWidth:CONTENT});y+=42;}
  }
- function line(value,{size=29,bold=false,color='#183d39',gap=9}={}){
+ function line(value,{size=29,bold=false,color=palette.ink,gap=9}={}){
   ctx.font=(bold?'bold ':'')+size+'px sans-serif';
   for(const part of wrap(value,CONTENT)){if(y+size+gap>LIMIT)newPage();paint(part,M,y,{size,bold,color});y+=size+gap;}
  }
- function section(label){if(y>LIMIT-120)newPage();y+=16;paint(label,M,y,{size:31,bold:true,color:'#135d55'});y+=42;}
+ function section(label){if(y>LIMIT-120)newPage();y+=16;paint(label,M,y,{size:31,bold:true,color:palette.accent});y+=42;}
  function field(label,value){line(label+': '+clean(value),{size:28});}
- function tableGrid(top,height){ctx.strokeStyle='#c9d2d6';ctx.lineWidth=1.5;ctx.strokeRect(M,top,CONTENT,height);for(const x of [M+518,M+632,M+849]){ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+height);ctx.stroke();}}
+ function tableGrid(top,height){ctx.strokeStyle=palette.line;ctx.lineWidth=1.5;ctx.strokeRect(M,top,CONTENT,height);for(const x of [M+518,M+632,M+849]){ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+height);ctx.stroke();}}
  function tableHeader(){
-  if(y>LIMIT-135)newPage();ctx.fillStyle='#dff2ee';ctx.fillRect(M,y-28,CONTENT,54);tableGrid(y-28,54);
-  paint('Service / item',M+16,y+8,{size:27,bold:true,color:'#132d4a'});paint('Qty',M+615,y+8,{size:27,bold:true,color:'#132d4a',align:'right'});paint('Rate',M+832,y+8,{size:27,bold:true,color:'#132d4a',align:'right'});paint('Amount',R-16,y+8,{size:27,bold:true,color:'#132d4a',align:'right'});y+=58;
+  if(y>LIMIT-135)newPage();ctx.fillStyle=palette.pale;ctx.fillRect(M,y-28,CONTENT,54);tableGrid(y-28,54);
+  paint('Service / item',M+16,y+8,{size:27,bold:true,color:palette.navy});paint('Qty',M+615,y+8,{size:27,bold:true,color:palette.navy,align:'right'});paint('Rate',M+832,y+8,{size:27,bold:true,color:palette.navy,align:'right'});paint('Amount',R-16,y+8,{size:27,bold:true,color:palette.navy,align:'right'});y+=58;
  }
  function tableRow(item,index){
   ctx.font='27px sans-serif';const parts=wrap(item.description,500);let offset=0;
@@ -184,26 +187,27 @@ export function localInvoicePdf(data,{withPages=false,allowUnpaid=false}={}){
  }
  function totalRow(label,value,{large=false}={}){
   if(y>LIMIT-75)newPage();
-  if(large){ctx.fillStyle='#dff2ee';ctx.fillRect(M,y-31,CONTENT,57);}
-  paint(label,M+16,y,{size:large?32:28,bold:large,color:'#132d4a',maxWidth:570});
-  paint(value,R-16,y,{size:large?32:28,bold:large,color:'#132d4a',align:'right',maxWidth:440});
+  if(large){ctx.fillStyle=palette.pale;ctx.fillRect(M,y-31,CONTENT,57);}
+  paint(label,M+16,y,{size:large?32:28,bold:large,color:palette.navy,maxWidth:570});
+  paint(value,R-16,y,{size:large?32:28,bold:large,color:palette.navy,align:'right',maxWidth:440});
   y+=large?62:45;
  }
  newPage();
  field('Hospital',data.hospital);if(data.registered_hospital&&data.registered_hospital!==data.hospital)field('Registered hospital',data.registered_hospital);
+ if(data.invoice_branch_name)field('Invoice branch',data.invoice_branch_name);if(data.invoice_address)field('Invoice address',data.invoice_address);else field('Invoice address','Not recorded at issuance');
  field('Invoice no.',data.invoice_no);field('Invoice date',dt(data.issued_at));field('Patient',data.patient_name);field('Patient ID',data.patient_id);field('MRN',data.mrn);
  field('Doctor',doctorNames||'Not recorded on invoice');field('Service category',serviceLabels[data.service_category]||'General');
  section('ITEMIZED SERVICES');tableHeader();data.items.forEach(tableRow);
  if(Array.isArray(data.availability)&&data.availability.length){
   section('UNAVAILABLE / PARTIALLY SUPPLIED ITEMS');
   data.availability.forEach(x=>{line(x.medicine,{bold:true,size:27});line('Prescribed: '+(x.prescribed==null?'Not recorded':number(x.prescribed))+' · Supplied: '+((x.supplied??x.dispensed)==null?'Not recorded':number(x.supplied??x.dispensed)),{size:26});if(x.reason)line('Reason: '+x.reason,{size:25});});
-  line('Unavailable quantities are not included in the invoice total.',{size:24,color:'#55736e'});
+  line('Unavailable quantities are not included in the invoice total.',{size:24,color:palette.muted});
  }
  section('BILLING SUMMARY');totalRow('Subtotal (recorded charges)',cash(total));totalRow('Discount','Not recorded');totalRow('Invoice total',cash(total),{large:true});totalRow('Paid (confirmed)',cash(received));totalRow('Balance due',cash(balance),{large:true});
- if(received>total)line('Confirmed receipts exceed invoice total; review the recorded payment history.',{size:24,color:'#55736e'});
- line(!received?'ISSUED INVOICE — NOT A PAYMENT RECEIPT':balance?'PARTIALLY PAID':'PAID IN FULL',{size:30,bold:true,color:'#135d55'});
- section('CONFIRMED PAYMENTS');if(!received)line('No confirmed payments recorded.',{size:27,color:'#55736e'});data.payments.forEach(x=>line(dt(x.recorded_at)+' · '+clean(x.method||'Not recorded').toUpperCase()+' · '+cash(x.amount_minor),{size:27}));
- if(y>LIMIT-150)newPage();y+=24;rule(y);y+=34;line('Authorized signature (if required)',{size:25,color:'#55736e'});line('Copy generated: '+dt(new Date()),{size:23,color:'#55736e'});
+ if(received>total)line('Confirmed receipts exceed invoice total; review the recorded payment history.',{size:24,color:palette.muted});
+ line(!received?'ISSUED INVOICE — NOT A PAYMENT RECEIPT':balance?'PARTIALLY PAID':'PAID IN FULL',{size:30,bold:true,color:palette.accent});
+ section('CONFIRMED PAYMENTS');if(!received)line('No confirmed payments recorded.',{size:27,color:palette.muted});data.payments.forEach(x=>line(dt(x.recorded_at)+' · '+clean(x.method||'Not recorded').toUpperCase()+' · '+cash(x.amount_minor),{size:27}));
+ if(y>LIMIT-150)newPage();y+=24;rule(y);y+=34;line('Authorized signature (if required)',{size:25,color:palette.muted});line('Copy generated: '+dt(new Date()),{size:23,color:palette.muted});
  finishPage();const blob=assembleInvoicePdf(images);return withPages?{blob,images}:blob;
 }
 function whatsappInvoiceNumber(value){
@@ -243,8 +247,8 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
  const prepareButton=button('Prepare invoice PDF',async()=>{
   const row=selected;if(!row||!isCurrent()||!copyVerified.checked||!row.can_collect||Number(row.paid_minor)<=0)return;
   clearPrepared();const token=copySeq;prepareButton.disabled=true;copyStatus.textContent='Verifying confirmed invoice items and payment history…';
-  try{const detail=await rpc(c,'kpm_paid_invoice_copy',{h,i:row.id,scope});if(token!==copySeq||!isCurrent()||row!==selected||!copyVerified.checked)return;
-   if(detail.invoice_id!==row.id)throw Error('Invoice mismatch');const {blob,images}=localInvoicePdf(detail,{withPages:true});const pages=[];try{for(const image of images)pages.push(URL.createObjectURL(new Blob([image.bytes],{type:'image/jpeg'})));}catch(e){pages.forEach(url=>URL.revokeObjectURL(url));throw e;}prepared={row,blob,pages};shareArea.hidden=false;copyStatus.textContent='Invoice PDF ready. Preview, print or download it, or verify consent and recipient before sharing.';
+  try{const [detail,theme]=await Promise.all([rpc(c,'kpm_paid_invoice_copy',{h,i:row.id,scope}),fetchHospitalTheme(c,h)]);if(token!==copySeq||!isCurrent()||row!==selected||!copyVerified.checked)return;
+   if(detail.invoice_id!==row.id)throw Error('Invoice mismatch');const {blob,images}=localInvoicePdf(detail,{withPages:true,theme});const pages=[];try{for(const image of images)pages.push(URL.createObjectURL(new Blob([image.bytes],{type:'image/jpeg'})));}catch(e){pages.forEach(url=>URL.revokeObjectURL(url));throw e;}prepared={row,blob,pages};shareArea.hidden=false;copyStatus.textContent='Invoice PDF ready. Preview, print or download it, or verify consent and recipient before sharing.';
   }catch(e){if(token===copySeq&&isCurrent())copyStatus.textContent='Unable to prepare invoice PDF: '+e.message;}
   finally{if(token===copySeq&&isCurrent())prepareButton.disabled=!copyVerified.checked;}
  },true);prepareButton.disabled=true;copyBox.append(prepareButton,shareArea);
@@ -466,7 +470,7 @@ export async function pharmacyWorkspace(root,h,c,{isCurrent,confirm,reload,presc
   let adjustKey=crypto.randomUUID();adjustment.addEventListener('input',()=>{adjustKey=crypto.randomUUID();});
   adjustBatch.onchange=()=>{const b=data.batches.find(x=>x.id===adjustBatch.value);newCount.value=b?.quantity??'';adjustKey=crypto.randomUUID();};
   submit(adjustment,'Save audited stock correction',async()=>{const b=data.batches.find(x=>x.id===adjustBatch.value);const q=Number(newCount.value);if(!b||!Number.isInteger(q)||q<0||q===b.quantity||reason.value.trim().length<5)throw Error('Choose a batch, enter the corrected count and a reason.');if(!await confirm('Change '+b.medicine+' stock from '+b.quantity+' to '+q+' '+b.unit_label+'? The original movement history will remain intact.')||!isCurrent())return;await rpc(c,'kpm_pharmacy_inventory',{h,op:'adjust_quantity',payload:{id:b.id,request_id:adjustKey,expected_quantity:b.quantity,new_quantity:q,reason:reason.value.trim()}});if(isCurrent()){notifyClinic('Stock correction recorded.');reload();}},s,isCurrent);
-  const order=form(p,'Create medicine bill & confirm dispensing');if(!prescriptions.some(x=>x.released))order.append(el('p','No released, undispensed prescriptions are available. A qualified doctor must create and release a prescription before adding medicines to a bill.','notice'));
+  const order=form(p,'Create medicine bill & confirm dispensing');const branches=await invoiceBranchChoices(c,h);if(!isCurrent())return;const invoiceBranch=input(order,'Invoice branch / address','select',{required:true});options(invoiceBranch,branches.options);invoiceBranch.value=branches.defaultValue;if(!prescriptions.some(x=>x.released))order.append(el('p','No released, undispensed prescriptions are available. A qualified doctor must create and release a prescription before adding medicines to a bill.','notice'));
   const patientPick=input(order,'Select patient','select',{required:true}),rx=input(order,'Released prescription medicine','select',{required:true}),stock=input(order,'Matching non-expired priced stock batch','select'),count=input(order,'Quantity actually dispensed (0 if unavailable)','number',{required:true,min:'0',step:'1'}),shortReason=input(order,'Reason if not fully supplied','text',{maxLength:500});
   const selectedBills=new Set();const cart=[];const cartBox=el('div');let key=crypto.randomUUID(),selectedPatient='';
   const patientIds=[...new Set(prescriptions.filter(x=>x.released).map(x=>x.patient_id))];options(patientPick,patientIds.map(id=>{const p=patients.find(x=>x.id===id);return [id,p?p.full_name+' · MRN '+p.mrn:'Patient '+id];}),'Choose a patient to see prescribed medicines');
@@ -487,7 +491,7 @@ export async function pharmacyWorkspace(root,h,c,{isCurrent,confirm,reload,presc
    // response retain its exact contents and request key for a safe retry.
    const controls=[...order.querySelectorAll('input,select,button'),...cartBox.querySelectorAll('button')];for(const x of controls)x.disabled=true;
    try{if(!await confirm('Confirm actual dispensing of '+cart.length+' prescription item(s) for this patient? The stock quantities and invoice will be recorded together and sent to Billing.')||!isCurrent())return;
-    attempted=true;const result=await rpc(c,'kpm_pharmacy_bill',{h,request_key:key,lines:cart.map(x=>({prescription_id:x.rx.id,batch_id:x.batch?.id??null,quantity:x.quantity,reason:x.reason}))});if(!isCurrent())return;
+    attempted=true;const result=await rpc(c,'kpm_pharmacy_bill_branch',{h,request_key:key,lines:cart.map(x=>({prescription_id:x.rx.id,batch_id:x.batch?.id??null,quantity:x.quantity,reason:x.reason})),...branches.branch(invoiceBranch.value)});if(!isCurrent())return;
     if(result===null&&cart.every(x=>x.quantity===0)){issued='unavailable';s.textContent='Availability recorded. No medicines supplied, no stock deducted, and no invoice or payment due. Unavailable items remain open for a later authorized supply.';notifyClinic(s.textContent);cart.splice(0);renderCart();handoff.replaceChildren(el('h3','No payment due'),el('p',s.textContent),button('Refresh pharmacy',()=>{if(isCurrent())reload();}));handoff.hidden=false;recover.hidden=true;return;}if(typeof result!=='string'||! /^[0-9a-f-]{36}$/i.test(result))throw Error('Invoice reference unavailable');issued=result;recover.hidden=true;s.textContent='Pharmacy bill issued and stock deducted once. Invoice PHARM-'+result;notifyClinic('Invoice sent to Billing & Payments.');cart.splice(0);renderCart();showHandoff(result);
    }catch(e){s.textContent='Pharmacy sale could not be confirmed: '+e.message+'. Retry this same cart to recover the existing invoice if the operation already succeeded.';recover.hidden=false;notifyClinic(s.textContent,true);}finally{submitting=false;if(isCurrent()&&!issued){if(!attempted)for(const x of controls)x.disabled=false;invoiceButton.disabled=cart.length===0;}}},true);invoiceButton.disabled=true;
   function renderCart(){cartBox.replaceChildren();table(cartBox,['Medicine','Batch','Prescribed','Supplied','Unit price','Total','Availability / reason','Action'],cart.map(x=>[stockItemLabel(x.rx.medicine,iconFor(x.batch?.item_category)),x.batch?.batch_no||'—',x.rx.quantity_prescribed??'—',x.quantity,fmt(x.batch?.unit_sale_minor??0),fmt(x.quantity*(x.batch?.unit_sale_minor??0)),x.reason||'Fully supplied',button('Remove',()=>{if(submitting||issued||attempted)return;cart.splice(cart.indexOf(x),1);selectedBills.delete(x.rx.id);key=crypto.randomUUID();updateRx();updateBatch();renderCart();})]));cartBox.append(el('p','Bill total: '+fmt(cart.reduce((n,x)=>n+x.quantity*(x.batch?.unit_sale_minor??0),0))));invoiceButton.disabled=!!issued||submitting||cart.length===0;patientPick.disabled=!!issued||submitting||attempted||cart.length>0;cartBox.append(invoiceButton);}
@@ -521,7 +525,8 @@ export async function billingServiceCharges(root,h,c,{isCurrent,confirm,reload,c
  const rows=await rpc(c,'kpm_clinical_charges',{h,op:'list',payload:{}});if(!isCurrent())return;
  table(p,['Service','Patient / MRN','Description','Date'],rows.map(x=>[serviceLabels[x.source_type],x.patient+' / '+x.mrn,x.label,dt(x.service_at)]));
  if(!canIssue||!rows.length)return;
- const f=form(p,'Issue categorized service invoice'),sel=input(f,'Service ready for billing','select',{required:true});options(sel,rows.map(x=>[x.source_type+'|'+x.source_id,serviceLabels[x.source_type]+' · '+x.patient+' · '+x.label]));
+ const branches=await invoiceBranchChoices(c,h);if(!isCurrent())return;const f=form(p,'Issue categorized service invoice'),sel=input(f,'Service ready for billing','select',{required:true});options(sel,rows.map(x=>[x.source_type+'|'+x.source_id,serviceLabels[x.source_type]+' · '+x.patient+' · '+x.label]));
  const amount=input(f,'Approved charge (₹)','number',{required:true,min:'0.01',step:'0.01'}),s=live(p);
- submit(f,'Issue service invoice',async()=>{const [source_type,source_id]=sel.value.split('|');if(!await confirm('Issue this service invoice for the approved charge of ₹'+amount.value+'? This service can be billed only once.')||!isCurrent())return;await rpc(c,'kpm_clinical_charges',{h,op:'issue',payload:{source_type,source_id,amount_minor:paise(amount.value)}});if(isCurrent()){notifyClinic('Change saved successfully.');reload();}},s,isCurrent);
+ const invoiceBranch=input(f,'Invoice branch / address','select',{required:true});options(invoiceBranch,branches.options);invoiceBranch.value=branches.defaultValue;
+ submit(f,'Issue service invoice',async()=>{const [source_type,source_id]=sel.value.split('|');if(!await confirm('Issue this service invoice for the approved charge of ₹'+amount.value+'? This service can be billed only once.')||!isCurrent())return;await rpc(c,'kpm_clinical_charges_branch',{h,payload:{source_type,source_id,amount_minor:paise(amount.value)},...branches.branch(invoiceBranch.value)});if(isCurrent()){notifyClinic('Change saved successfully.');reload();}},s,isCurrent);
 }
