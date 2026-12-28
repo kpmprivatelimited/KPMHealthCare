@@ -1,4 +1,5 @@
 import {renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
+import {createLoginEmailSettings} from './login-email-settings.js?v=secure-email1';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
 import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
@@ -9,7 +10,7 @@ import {mountInvoiceAddresses} from './hospital-invoice-addresses.js?v=1';
 import {selectHospitalTheme,neutralHospitalTheme,clearHospitalThemeSession,rememberHospitalTheme,mountHospitalTheme} from './hospital-theme.js?v=full-theme2';
 const $=id=>document.getElementById(id);
 const loginTitle=$('login').dataset.roleTitle;
-let clinical,patientHub;
+let clinical,patientHub,loginEmailSettings;
 async function ensureClinical(){
   if(clinical)return;
   const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=staff-forms1');
@@ -120,6 +121,8 @@ $('staff-toggle-password').addEventListener('click',()=>{const p=$('staff-temp-p
 $('staff-generate-password').addEventListener('click',()=>{const bytes=crypto.getRandomValues(new Uint8Array(18));$('staff-temp-password').value='Kp!'+Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');});
 const fragment=new URLSearchParams(location.hash.slice(1));
 const type=fragment.get('type');
+const callbackQuery=new URLSearchParams(location.search);
+const emailChangeReturn=type==='email_change'||callbackQuery.get('type')==='email_change'||/email change|other email/i.test(String(fragment.get('message')||callbackQuery.get('message')||fragment.get('error_description')||callbackQuery.get('error_description')||''));
 let inviteToken=type==='invite'?fragment.get('token_hash'):null;
 if(inviteToken)history.replaceState(null,'',location.pathname);
 const invite=type==='invite'||type==='recovery';
@@ -191,6 +194,7 @@ function show(id,keepLoading=false){
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';if(id==='patient-register')$('page-heading').textContent='Create patient account';
 }
 function clearAccess(){
+  loginEmailSettings?.hide();
   closeProfessionalCredentialDialog();closeStaffDetail();clearStaffIdentityWarning();$('staff-display-name').value='';
   $('doctor-signature-panel')?.remove();
   clearWorkspaceTheme();$('hospital-theme-editor')?.replaceChildren();
@@ -799,6 +803,28 @@ function configureNavigation(){
   $('dashboard-mfa-state').className='security-state '+(sessionMfa?'on':'off');$('dashboard-mfa-state').textContent=sessionMfa?'Enabled':'Off';$('dashboard-mfa-summary').textContent=sessionMfa?'Your account uses a second sign-in step.':'2FA is already off. You can turn it on at any time.';$('dashboard-mfa-action').textContent=sessionMfa?'Turn off 2FA':'Turn on 2FA';
   if(locked){setWorkspaceTab('security');showSubscriptionExpired();return;}expiryNoticeKey='';const saved=readWorkspaceTab();if(!saved||!setWorkspaceTab(saved))setWorkspaceTab(patientMode?'patient-connect':'overview');
 }
+// The self-service control is available only to an approved Hospital Admin currently
+// in their own authorized account security page. Employee-ID aliases cannot change email sign-in.
+function loginEmailScope(){
+ if(workspaceMode!=='hospital'||$('account-security-panel').hidden||!sessionClinicalVerified||!idleKey||!idleRemaining()
+ ||!verifiedClinicalItems.some(x=>x.role==='hospital_admin'&&x.approved&&x.membership_active))return null;
+ return {key:accessVersion+':'+idleKey,idleKey};
+}
+function accountLoginEmailSettings(){
+ loginEmailSettings??=createLoginEmailSettings({
+  host:$('account-security-panel'),auth:client.auth,getScope:loginEmailScope,confirm:kpmConfirm,
+  createCheckClient:()=>createClient('https://whkiqnytlecomiucyyeg.supabase.co',publicKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'kpm-password-check-'+crypto.randomUUID()}}),
+  readIdentity:async scope=>{
+   const [{data:s,error:se},{data:u,error:ue},{data:a,error:ae}]=await Promise.all([client.auth.getSession(),client.auth.getUser(),client.auth.mfa.getAuthenticatorAssuranceLevel()]);
+   if(se||ue||ae||!s?.session||!u?.user||u.user.id!==s.session.user.id||loginEmailScope()?.key!==scope.key
+   ||'kpm-idle-v2:'+sessionIdentity(s.session)!==scope.idleKey
+   ||!(a?.currentLevel==='aal2'||(a?.currentLevel==='aal1'&&a?.nextLevel!=='aal2')))throw Error('Verified current account required');
+   return u.user;
+  },
+  onVerifiedEmail:user=>{$('hospital-admin-email').textContent=user.email;}
+ });
+ return loginEmailSettings;
+}
 function setWorkspaceTab(tab,context={}){
   if(!workspaceMode)return;
   if(allSubscriptionsExpired()&&tab!=='security'){setWorkspaceTab('security');showSubscriptionExpired();return true;}
@@ -829,7 +855,7 @@ function setWorkspaceTab(tab,context={}){
   const showBrand=tab==='security'&&workspaceMode==='hospital'&&!allSubscriptionsExpired();$('hospital-branding-panel').hidden=!showBrand;if(showBrand)void prepareBranding(context.hospitalId||'');else{brandVersion++;currentProfile=null;clearProfileDraft();}
   const showRelease=workspaceMode==='super'&&['security','readiness'].includes(tab);
   $('release-documents-panel').hidden=!showRelease;if(showRelease)void prepareReleaseDocuments();else{releaseSeq++;$('release-documents-list').replaceChildren();dismissReleaseFeedback();}
-  $('release-panel').hidden=tab!=='readiness'||workspaceMode!=='super';if(!$('release-panel').hidden)void refreshReadiness();else readinessSeq++;$('account-security-panel').hidden=tab!=='security';if(tab==='security'&&allSubscriptionsExpired()&&workspaceMode==='staff')$('security-status').textContent='Subscription expired. Contact your Hospital Admin for renewal.';$('dashboard-security-shortcut').hidden=tab!=='overview';
+  $('release-panel').hidden=tab!=='readiness'||workspaceMode!=='super';if(!$('release-panel').hidden)void refreshReadiness();else readinessSeq++;$('account-security-panel').hidden=tab!=='security';if(tab==='security')void accountLoginEmailSettings().show();else loginEmailSettings?.hide();if(tab==='security'&&allSubscriptionsExpired()&&workspaceMode==='staff')$('security-status').textContent='Subscription expired. Contact your Hospital Admin for renewal.';$('dashboard-security-shortcut').hidden=tab!=='overview';
  if(tab==='security'&&['hospital','staff'].includes(workspaceMode)&&!allSubscriptionsExpired()){const signatureAccessVersion=accessVersion;void renderDoctorSignatureSettings($('account-security-panel'),verifiedClinicalItems,client,()=>signatureAccessVersion===accessVersion&&['hospital','staff'].includes(workspaceMode)&&!$('account-security-panel').hidden,kpmConfirm);}else $('doctor-signature-panel')?.remove();
   const titles={'patient-connect':'My hospitals & appointments',overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',plans:'Subscription plans',staff:'Staff management',invite:'Invite hospital administrator',readiness:'Production release status',security:'Account security'};
   const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | '+workspaceBrandName;$('workspace-breadcrumb').textContent=title;
@@ -1267,7 +1293,7 @@ function renderReleaseDocuments(h,seq,data){
   }
 }
 
-(async()=>{try{if(inviteToken){show('accept-invitation');status('Invitation received. Accept it to set up your account.');return;}const {data,error}=await client.auth.getSession();if(error)throw error; if(location.hash||location.search)history.replaceState(null,'',location.pathname);if(data.session){const freshLink=(invite||type==='magiclink'||type==='signup')&&!!fragment.get('access_token')&&fragment.get('access_token')===data.session.access_token;if(!startIdle(data.session,freshLink))return;$('signout').hidden=false;if(freshLink&&invite)markPasswordSetup(true);await advance();}else{show('login');status(loginTitle?'':'Use the account your hospital or KPM administrator invited.');}}catch{clearSecret();show('login');status('Unable to validate the setup link. Use your invited account or contact your administrator.');}})();
+(async()=>{try{if(inviteToken){show('accept-invitation');status('Invitation received. Accept it to set up your account.');return;}const {data,error}=await client.auth.getSession();if(error)throw error; if(location.hash||location.search)history.replaceState(null,'',location.pathname);if(data.session){const freshLink=(invite||type==='magiclink'||type==='signup'||type==='email_change')&&!!fragment.get('access_token')&&fragment.get('access_token')===data.session.access_token;if(!startIdle(data.session,freshLink))return;$('signout').hidden=false;if(freshLink&&invite)markPasswordSetup(true);await advance();if(emailChangeReturn&&workspaceMode==='hospital'){setWorkspaceTab('security');status('Email verification link opened. Account Security shows your actual verified login email and any pending change.');}}else{show('login');status(emailChangeReturn?'Sign in using your verified login email. If only one inbox has confirmed, keep using the current email until both confirmations finish.':loginTitle?'':'Use the account your hospital or KPM administrator invited.');}}catch{clearSecret();show('login');status(emailChangeReturn?'The email verification link could not be validated. Sign in using your current verified email and check Account Security.':'Unable to validate the setup link. Use your invited account or contact your administrator.');}})();
 
 // Subscription plans are separate from clinical activation and user permissions.
 // Templates are editable; each hospital assignment stores a deliberate snapshot.
