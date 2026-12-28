@@ -1,5 +1,6 @@
 import {decodeSignatureMark,renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
 import {mountPhysioReportFields,decodeHospitalReportLogo} from './physio-report.js?v=1';
+import {mountPhysioCourseWorkspace,courseReportLayout} from './physio-course.js?v=1';
 import {createReportPdf} from './report-pdf.js?v=physio1';
 import {prescriptionReferencePdf} from './prescription-pdf.js?v=staff-forms1';
 import {setupAppointmentSlots,istDate} from './appointment-slots.js?v=slot1';
@@ -918,10 +919,34 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  table(p,['Patient','Ordering clinician','Verifying clinician','Ordered category / test','Performed test','Specimen','Result','Units','Reference range','Remarks','Status','Action'],d.lab_orders.map(x=>{const actions=el('div');if(has('doctor')&&x.status==='result_entered'&&(!x.result_by||x.result_by===uid))actions.append(el('p','Independent doctor required','muted'));else if(has('doctor')&&x.status==='result_entered')actions.append(btn('Verify',()=>signAction('lab_verify',{id:x.id}),'Independently verify the actual performed test and result against the clinician order, attaching your configured visual mark if present as a separate attestation?'));if(has('doctor')&&x.ordered_by===uid)actions.append(correctionControls('lab_orders',x,{amend:x.status==='ordered',cancel:x.status==='ordered',history:true,amendLabel:'Correct ordered test',cancelLabel:'Cancel unperformed order'}));const author=labAuthors.get(x.id),verifier=labVerifiers.get(x.id);return [pname(x.patient_id),author?.doctor_id===x.ordered_by?clinicianDisplayName(author.display_name,author):'Not captured on this record',verifier?.doctor_id===x.verified_by?clinicianDisplayName(verifier.signer_name,verifier):'—',(x.test_category||'General')+' · '+x.test_name,x.performed_test_name||'—',x.specimen_ref,x.result_text,x.result_unit,x.reference_range,x.result_remarks,x.status,actions];}));
  table(p,['Patient','Test report','Status','PDF','Release','Correction'],d.reports.filter(x=>x.lab_order_id).map(x=>[pname(x.patient_id),x.title,reportState(x),downloadReport(x),releaseReport(x),reportCorrections(x)]));}
 
- if(id==='reports'){const p=panel('Medical reports','Choose a consultation letter, physiotherapy sessions, X-ray or medical report under Write medical report. You can also upload an existing PDF. Consultation and laboratory attachments are linked in their source module. Released reports become visible only to the authorized linked patient.');
+ if(id==='reports'){const p=panel('Medical reports','Use saved physiotherapy treatment courses for continuing care. Choose another document format or one-off report under Write medical report. You can also upload an existing PDF. Consultation and laboratory attachments are linked in their source module. Released reports become visible only to the authorized linked patient.');
  const reportAuthors=new Map();for(let i=0;i<d.reports.length;i+=50){const ids=d.reports.slice(i,i+50).map(x=>x.id),rows=await c.from('report_professional_signers').select('report_id,doctor_id,display_name,professional_designation,professional_qualification').eq('hospital_id',h).in('report_id',ids).then(check).catch(()=>[]);for(const row of rows)reportAuthors.set(row.report_id,row);}if(!isCurrent())return;
 
+
  if(has('doctor')){
+ const generateCourseReport=async(snapshot,patient,preview=false)=>{
+  const layout=courseReportLayout(snapshot,patient);if(!isCurrent())throw Error('Course workspace changed');
+  const meta=await reportMetadata({title:'Physiotherapy course report',layout:'physio',report_date:layout.reportDate},patient.id,'general');if(!isCurrent())throw Error('Course workspace changed');
+  const candidate=preview?null:crypto.randomUUID();let file=createReportPdf({...meta,...layout,reportId:candidate,preview});
+  if(preview)return file;
+  if(!isCurrent())throw Error('Course workspace changed');
+  const result=await rpc('kpm_physio_course_workflow',{op:'create_report',payload:{course_id:snapshot.course.id,report_id:candidate,expected_fingerprint:snapshot.fingerprint,confirmed:true}});
+  if(!isCurrent())throw Error('Course workspace changed');
+  const expected=h+'/'+patient.id+'/'+result?.report_id+'.pdf';
+  if(!result?.report_id||result.object_path!==expected)throw Error('Saved private report reference could not be confirmed.');
+  const storage=c.storage.from('kpm-medical-reports');
+  if(result.already_saved){
+   if(result.released||result.cancelled){notifyClinic('A released or cancelled report already exists for this exact saved course snapshot; it was not changed.');return {existingFinal:true};}
+   const existing=await storage.download(expected).catch(()=>null);if(!isCurrent())throw Error('Course workspace changed');
+   if(existing?.data&&!existing.error){notifyClinic('This exact course snapshot already has a private PDF; no duplicate report was created.');}
+   else{file=createReportPdf({...meta,...layout,reportId:result.report_id,preview:false});try{check(await storage.upload(expected,file,{contentType:'application/pdf',upsert:false}));}catch{throw Error('The existing private report was not overwritten. Check Medical reports before retrying.');}}
+  }else{try{check(await storage.upload(expected,file,{contentType:'application/pdf',upsert:false}));}catch{throw Error('Private course report reserved; PDF upload failed. Generate again from this exact saved course to retry the same report reference, not a new record.');}}
+  if(!isCurrent())return;
+  const rows=await c.from('reports').select('*').eq('hospital_id',h).eq('id',result.report_id).limit(1).then(check).catch(()=>[]);
+  if(isCurrent()&&rows.length){d.reports=[...d.reports.filter(x=>x.id!==rows[0].id),rows[0]];draw();}
+  notifyClinic('Private course PDF saved. Explicit release and electronic attestation remain separate.');return {saved:true,already_saved:!!result.already_saved};
+ };
+ void mountPhysioCourseWorkspace(p,{patients,today:istDate,api:(op,payload)=>rpc('kpm_physio_course_workflow',{op,payload}),loadCatalog:()=>rpc('kpm_physio_treatment_catalog',{op:'list',payload:{}}),saveTreatment:name=>rpc('kpm_physio_treatment_catalog',{op:'add',payload:{name,confirmed:true}}),isCurrent,confirm:confirmAction,generateReport:generateCourseReport,demo:!!workflow.demo,previewActions:get=>{const actions=pdfActions(get,'physiotherapy-course-preview.pdf',false,false);const buttons=actions.querySelectorAll('button');if(buttons[0])buttons[0].textContent='Preview saved course PDF';if(buttons[1])buttons[1].remove();return actions;}});
  const signature=el('details',undefined,'panel'),signatureSummary=el('summary','My clinical e-signature settings');signature.append(signatureSummary);p.append(signature);signature.append(el('p','Your own visual mark is captured only when you explicitly release a report. The original private PDF remains unchanged; the released report carries its separate bound electronic attestation.','muted'));if(workflow.demo){const open=el('button','Open fictional signature settings','secondary');open.type='button';open.onclick=()=>workflow.openSignatureSettings?.();signature.append(open);}else{let mounted=false;signature.addEventListener('toggle',()=>{if(!signature.open||mounted||!isCurrent())return;mounted=true;void renderDoctorSignatureSettings(signature,[{id:h,name:workflow.hospitalName||'Current hospital',role:'doctor',hospital_active:true,membership_active:true,approved:true}],c,isCurrent,confirmAction);});}
  const methods=reportOptions(p),categories=['category','Report type','select',Object.entries(categoryNames).filter(([k])=>!['consultation','laboratory'].includes(k))];
  form(methods,'Upload medical report (PDF)',[pfield,categories,...reportFields],'Save private report',v=>uploadReport({patient_id:v.p,title:v.title,file:v.file,report_date:v.report_date,report_category:v.category}));
@@ -1102,7 +1127,7 @@ function reportLayouts(controls,f,physioOptions){
  const section=staffGroup(f,'Document layout');
  controls.category.previousElementSibling.before(section);
  const layout=staffField(section,'Choose a format','select');
- for(const [key,name] of [['report','Medical report'],['letter','Consultation letter'],['physio','Physiotherapy report'],['xray','X-ray report']]){
+ for(const [key,name] of [['report','Medical report'],['letter','Consultation letter'],['physio','Physiotherapy report (manual one-off)'],['xray','X-ray report']]){
   const opt=el('option',name);opt.value=key;layout.append(opt);
  }
  const extras=el('div');section.append(extras);
