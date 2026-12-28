@@ -8,11 +8,10 @@ import {assembleInvoicePdf} from './clinic-operations.js?v=staff-forms1';
 // paginated without truncation and the final page count is accurate.
 function createPhysioTreatmentPdf({patientName,mrn,reportDate,hospitalName,hospitalLogo,reportId,physio,doctorName,doctorDesignation,doctorQualification,doctorSpecialty,doctorRegistration,signatureEvidence,signatureMark,sections,sessionRows,preview,isDemo,theme}){
  const W=1240,H=1754,PW=595.28,PH=841.89,S=W/PW,M=40,R=PW-40,WIDTH=R-M,BODY_END=715;
- const palette=resolveHospitalTheme(theme),referencePalette=theme?.key==='custom'&&String(theme.customColor||theme.custom_color).toLowerCase()==='#1b5c91'&&String(theme.secondaryColor||theme.secondary_color).toLowerCase()==='#38a68b';
- // Exact reference palette when selected; otherwise keep the verified
- // hospital's own accessible document theme rather than overriding it.
- const accent=referencePalette?'#1b5c91':palette.accent,secondary=referencePalette?'#38a68b':palette.secondaryColor||'#38a68b';
- const navy=referencePalette?'#17364b':palette.navy,ink=referencePalette?'#293e4b':palette.ink||palette.navy,muted=referencePalette?'#607684':palette.muted,pale=referencePalette?'#edf2f6':palette.pale,line=referencePalette?'#d5e0e4':palette.line;
+ // The approved physiotherapy template is blue/green independently of the
+ // portal theme. No hospital preference is changed; other layouts continue
+ // to render their verified hospital palette.
+ const accent='#1b5c91',secondary='#38a68b',navy='#17364b',ink='#293e4b',muted='#607684',pale='#edf2f6',line='#d5e0e4';
  const measureCanvas=document.createElement('canvas'),measure=measureCanvas.getContext('2d');if(!measure)throw Error('PDF generation unavailable');
  const safe=v=>String(v??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ').trim();
  const font=(size,bold=false)=>(bold?'bold ':'')+(size*S)+'px Arial, Helvetica, sans-serif';
