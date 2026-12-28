@@ -19,7 +19,7 @@ begin
  profile:=kpm_private.hospital_profile_action(h,'get','{}'::jsonb);
  editable:=coalesce((profile->>'editable')::boolean,false);
  if op='save' then
-  if not editable or not kpm_private.subscription_current(h) then raise exception 'Only the authorized Hospital Admin may change the active hospital theme' using errcode='42501';end if;
+  if not editable or not coalesce(kpm_private.subscription_current(h),false) then raise exception 'Only the authorized Hospital Admin may change the active hospital theme' using errcode='42501';end if;
   v_key:=payload->>'theme_key';
   if v_key is null or v_key not in('teal','blue','forest','plum','slate','amber','custom') then raise exception 'Choose a valid hospital theme';end if;
   if v_key='custom' then
@@ -34,7 +34,7 @@ begin
  elsif op is distinct from 'get' then raise exception 'Invalid hospital theme action' using errcode='42501';
  end if;
  select t.theme_key,t.custom_color,t.secondary_color into v_key,v_color,v_secondary from kpm_private.hospital_theme t where t.hospital_id=h;
- return jsonb_build_object('theme_key',coalesce(v_key,'teal'),'custom_color',v_color,'secondary_color',v_secondary,'editable',editable and kpm_private.subscription_current(h));
+ return jsonb_build_object('theme_key',coalesce(v_key,'teal'),'custom_color',v_color,'secondary_color',v_secondary,'editable',editable and coalesce(kpm_private.subscription_current(h),false));
 end;$f$;
 revoke all on function kpm_private.hospital_theme_action(uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function kpm_private.hospital_theme_action(uuid,text,jsonb) to authenticated;
