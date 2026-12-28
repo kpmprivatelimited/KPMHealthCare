@@ -17,7 +17,10 @@ begin
  -- Reuse the verified hospital-profile authorization, including linked patient
  -- identity and same-hospital membership. No direct public theme table access.
  profile:=kpm_private.hospital_profile_action(h,'get','{}'::jsonb);
- editable:=coalesce((profile->>'editable')::boolean,false);
+ -- Profile approval alone may cover onboarding administrators; theme requires
+ -- a live hospital membership, not an inactive/onboarding account.
+ if not exists(select 1 from public.memberships m join public.hospitals x on x.id=m.hospital_id where m.hospital_id=h and m.user_id=actor and m.active and x.active) then raise exception 'Active hospital membership required' using errcode='42501';end if;
+ editable:=coalesce((profile->>'editable')::boolean,false) and exists(select 1 from public.memberships m where m.hospital_id=h and m.user_id=actor and m.role='hospital_admin' and m.active);
  if op='save' then
   if not editable or not coalesce(kpm_private.subscription_current(h),false) then raise exception 'Only the authorized Hospital Admin may change the active hospital theme' using errcode='42501';end if;
   v_key:=payload->>'theme_key';
