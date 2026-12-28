@@ -2,11 +2,127 @@ import {clinicianDisplayName,clinicianRoleLabel} from './doctor-credentials.js?v
 import {resolveHospitalTheme} from './hospital-theme.js?v=full-theme2';
 import {assembleInvoicePdf} from './clinic-operations.js?v=staff-forms1';
 
+// Physio-only approved A4 layout. Positions and type sizes are in PDF points
+// matching the approved sample; the existing PDF assembler receives high-res
+// raster pages. Clinical fields are laid out before drawing so overflow is
+// paginated without truncation and the final page count is accurate.
+function createPhysioTreatmentPdf({patientName,mrn,reportDate,hospitalName,hospitalLogo,reportId,physio,doctorName,doctorDesignation,doctorQualification,doctorSpecialty,doctorRegistration,signatureEvidence,signatureMark,sections,sessionRows,preview,isDemo,theme}){
+ const W=1240,H=1754,PW=595.28,PH=841.89,S=W/PW,M=40,R=PW-40,WIDTH=R-M,BODY_END=715;
+ const palette=resolveHospitalTheme(theme),referencePalette=theme?.key==='custom'&&String(theme.customColor||theme.custom_color).toLowerCase()==='#1b5c91'&&String(theme.secondaryColor||theme.secondary_color).toLowerCase()==='#38a68b';
+ // Exact reference palette when selected; otherwise keep the verified
+ // hospital's own accessible document theme rather than overriding it.
+ const accent=referencePalette?'#1b5c91':palette.accent,secondary=referencePalette?'#38a68b':palette.secondaryColor||'#38a68b';
+ const navy=referencePalette?'#17364b':palette.navy,ink=referencePalette?'#293e4b':palette.ink||palette.navy,muted=referencePalette?'#607684':palette.muted,pale=referencePalette?'#edf2f6':palette.pale,line=referencePalette?'#d5e0e4':palette.line;
+ const measureCanvas=document.createElement('canvas'),measure=measureCanvas.getContext('2d');if(!measure)throw Error('PDF generation unavailable');
+ const safe=v=>String(v??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ').trim();
+ const font=(size,bold=false)=>(bold?'bold ':'')+(size*S)+'px Arial, Helvetica, sans-serif';
+ function width(v,size,bold=false){measure.font=font(size,bold);return measure.measureText(String(v)).width/S;}
+ function wrap(value,max,size,bold=false){
+  const out=[];for(const paragraph of safe(value).split('\n')){
+   let row='';for(const word of paragraph.split(/\s+/)){const combined=row?row+' '+word:word;if(width(combined,size,bold)<=max){row=combined;continue;}if(row){out.push(row);row='';}for(const ch of Array.from(word)){if(row&&width(row+ch,size,bold)>max){out.push(row);row='';}row+=ch;}}out.push(row);
+  }return out;
+ }
+ function dateLabel(v){const s=safe(v);if(/^\d{4}-\d{2}-\d{2}$/.test(s)){const [y,m,d]=s.split('-').map(Number),dt=new Date(Date.UTC(y,m-1,d));if(dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d)return String(d).padStart(2,'0')+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]+' '+y;}return s||'Not recorded';}
+ const pairs=(sections||[]).filter(x=>Array.isArray(x)&&safe(x[0])&&safe(x[1])).map(([k,v])=>[safe(k),safe(v)]),used=new Set();
+ function collect(...labels){const set=new Set(labels.map(k=>k.toLowerCase())),values=[];for(let i=0;i<pairs.length;i++)if(set.has(pairs[i][0].toLowerCase())){used.add(i);if(!values.includes(pairs[i][1]))values.push(pairs[i][1]);}return values.join('\n');}
+ const courseRef=collect('Course reference','Course ID'),courseStart=collect('Course started','Course start'),assessment=collect('Initial assessment'),plan=collect('Treatment process / care plan','Treatment process / plan','Treatment process','Care plan','Treatment plan'),progress=collect('Latest recorded progress','Progress / clinical response','Progress so far','Progress'),follow=collect('Next session / follow-up','Next review','Follow-up'),courseState=collect('Course status'),goalFromSection=collect('Functional goal'),goal=[safe(physio?.goal),goalFromSection].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join('\n'),reference=safe(physio?.reference)||'Nil',age=safe(physio?.age).replace(/^(\d+) years$/i,'$1')||'Not recorded',sex=safe(physio?.sex)||'Not recorded',ageSex=age==='Not recorded'&&sex==='Not recorded'?'Not recorded':age+' / '+sex;
+ const completed=safe(physio?.completed),planned=safe(physio?.planned),count=/^\d+$/.test(completed)&&/^\d+$/.test(planned)?completed+' of '+planned:/^\d+$/.test(completed)?completed+' documented':'Not recorded';
+ const name=safe(doctorName)||'Not recorded',qualification=[safe(doctorDesignation),safe(doctorQualification)].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join(', '),specialty=safe(doctorSpecialty),doctorLine=[name,qualification,specialty&&specialty!==doctorDesignation&&specialty!==doctorQualification?specialty:''].filter(Boolean).join('  |  ');
+ const signName=name+(safe(doctorQualification)?' ('+safe(doctorQualification)+')':safe(doctorDesignation)?' ('+safe(doctorDesignation)+')':'');
+ let y=0,ops,pages=[];
+ function rect(x,t,w,h,color,radius=0){ops.push(['rect',x,t,w,h,color,radius]);}
+ function rule(t,color=line,x=M,w=WIDTH,thick=.65){rect(x,t,w,color===accent?Math.max(.85,thick):thick,color);}
+ function txt(v,x,b,size=9.8,bold=false,color=ink,align='left'){ops.push(['text',String(v),align==='right'?x-width(v,size,bold):x,b,size,bold,color]);}
+ function picture(img,x,t,w,h){ops.push(['image',img,x,t,w,h]);}
+ function fitImage(img,x,t,w,h){const iw=img?.naturalWidth||img?.width,ih=img?.naturalHeight||img?.height;if(!iw||!ih)return false;const sc=Math.min(w/iw,h/ih),dw=iw*sc,dh=ih*sc;picture(img,x+(w-dw)/2,t+(h-dh)/2,dw,dh);return true;}
+ function startPage(first=false){
+  if(pages.length>=20)throw Error('Report exceeds the 20-page limit. Use a shorter report.');
+  ops=[];pages.push(ops);rect(0,0,PW,PH,'#ffffff');rect(0,0,PW*.78,7,accent);rect(PW*.78,0,PW*.22,7,secondary);
+  const brand=safe(hospitalName)||'Hospital',flag=isDemo?'SAMPLE':preview?'DRAFT':'';
+  if(!fitImage(hospitalLogo,M,34,37,37)){rect(M,34,37,37,accent,8);rect(M+15,41,7,23,'#fff');rect(M+7,49,23,7,'#fff');}
+  const brandLines=wrap(brand,flag?320:R-89,20,true);let by=48;
+  for(const v of brandLines){txt(v,89,by,20,true,accent);by+=22;}
+  txt('Physiotherapy',89,by-6,9,false,muted);
+  if(flag){txt(flag,R,48,8.5,true,accent,'right');txt(preview?'Unsigned draft preview':'Fictional demonstration',R,61,8,false,muted,'right');}
+  const top=Math.max(87,by+5);rule(top,accent);
+  const headline='Physiotherapy treatment report';
+  let headingSize=20;while(width(headline,headingSize,true)>WIDTH-180&&headingSize>16)headingSize-=.5;
+  txt(headline,M,top+31,headingSize,true,navy);
+  let ry=top+16;txt('VISIT REPORT',R,ry,7.6,true,muted,'right');
+  for(const v of wrap(safe(reportId)||'Not assigned — preview',174,9.2,true)){ry+=12;txt(v,R,ry,9.2,true,accent,'right');}
+  if(courseRef){for(const v of wrap('Course: '+courseRef,174,7.2,false)){ry+=10;txt(v,R,ry,7.2,false,muted,'right');}}
+  y=Math.max(top+46,ry+10);
+  if(!first){txt('Continued • '+safe(patientName)+' | '+safe(mrn),M,y+12,9,false,muted);y+=27;}
+ }
+ function ensure(amount){if(y+amount>BODY_END)startPage(false);}
+ function meta(){
+  const columns=[['PATIENT',patientName,158],['PATIENT ID',mrn,131],['AGE / SEX',ageSex,110],['VISIT DATE',dateLabel(reportDate),WIDTH-399]];
+  const lines=columns.map(([,v,w])=>wrap(v,w-22,10.4,true)),height=Math.max(54,41+Math.max(...lines.map(x=>x.length))*12.8);
+  if(y+height>BODY_END)throw Error('Patient identifiers exceed the printable area.');
+  rect(M,y,WIDTH,height,pale,7);let x=M;
+  columns.forEach(([label,,w],j)=>{txt(label,x+11,y+18,7.8,true,muted);lines[j].forEach((v,i)=>txt(v,x+11,y+38+i*12.8,10.4,true,navy));x+=w;});
+  y+=height+18;
+  function labeled(label,value){const values=wrap(value,WIDTH-56,9.8);ensure(15);txt(label,M,y,10,true,accent);for(const v of values){ensure(14);txt(v,M+56,y,9.8,false,ink);y+=13;}y+=4;}
+  labeled('Doctor',doctorLine);labeled('Reference',reference);if(safe(doctorRegistration))labeled('Registration',doctorRegistration);
+  y-=4;rule(y);
+  const facts=[['COURSE START',dateLabel(courseStart)],['SESSIONS COMPLETED',count],['NEXT SESSION',dateLabel(physio?.next)]],xs=[M,M+179,M+360],ws=[166,167,WIDTH-360];
+  const factLines=facts.map(([,v],j)=>wrap(v,ws[j]-10,10));const h=Math.max(47,34+Math.max(...factLines.map(x=>x.length))*12);
+  ensure(h+8);facts.forEach(([label],j)=>{txt(label,xs[j],y+17,7.8,true,muted);factLines[j].forEach((v,i)=>txt(v,xs[j],y+34+i*12,10,false,ink));});y+=h;rule(y);y+=11;
+ }
+ function heading(label){ensure(30);rect(M,y,2.5,13,accent,1);txt(label,M+9,y+11,11.5,true,accent);y+=21;}
+ function block(label,value){if(!safe(value))return;heading(label);const lines=wrap(value,WIDTH,9.8);for(const v of lines){ensure(15);txt(v,M,y+9,9.8,false,ink);y+=13;}y+=9;}
+ function log(){
+  if(!sessionRows?.length)return;heading('Session log');const col=[96,56,181,WIDTH-333],headers=['Date','Minutes','Treatment','Response / progress'];
+  function header(){ensure(40);rect(M,y,WIDTH,25,pale,6);let x=M;headers.forEach((v,i)=>{txt(v,x+7,y+16,8.6,true,accent);x+=col[i];});y+=25;}
+  header();
+  for(const raw of sessionRows){
+   if(!Array.isArray(raw)||raw.length!==4)throw Error('Saved session fields unavailable.');
+   const row=[dateLabel(raw[0]),safe(raw[1]),safe(raw[2]),safe(raw[3])||'—'],lines=row.map((v,i)=>wrap(v||'—',col[i]-14,8.8,i===0));let offset=0;const max=Math.max(...lines.map(x=>x.length));
+   while(offset<max){if(y+29>BODY_END){startPage();heading('Session log (continued)');header();}
+    const capacity=Math.floor((BODY_END-y-9)/12.5);if(capacity<1){startPage();heading('Session log (continued)');header();continue;}
+    const take=Math.min(capacity,max-offset),height=Math.max(29,9+take*12.5);if(y+height>BODY_END){startPage();heading('Session log (continued)');header();continue;}
+    let x=M;lines.forEach((values,i)=>{values.slice(offset,offset+take).forEach((v,k)=>txt(v,x+7,y+17+k*12.5,8.8,i===0,ink));x+=col[i];});y+=height;rule(y);offset+=take;
+   }
+  }y+=15;
+ }
+ startPage(true);meta();
+ block('Functional goal',goal);
+ block('Treatment process / plan',[assessment?'Initial assessment: '+assessment:'',plan].filter(Boolean).join('\n'));
+ log();
+ block('Progress so far',progress);
+ const next=safe(physio?.next),closed=courseState&&/^closed/i.test(courseState)?courseState:'';
+ block('Next session / follow-up',[next?'Next session: '+dateLabel(next):'Next session: Not recorded',follow,closed?'Course status: '+closed:''].filter(Boolean).join('\n'));
+ if(safe(physio?.pain))block('Pain score',physio.pain);
+ if(safe(physio?.home))block('Home care',physio.home);
+ const extra=pairs.filter((_,i)=>!used.has(i));if(extra.length)block('Additional recorded information',extra.map(([k,v])=>k+': '+v).join('\n'));
+ // Bottom sign-off: blank signature line is not a fabricated signature.
+ const signLines=wrap(signName,WIDTH-175,10,true),evidenceLines=signatureEvidence?wrap(signatureEvidence,WIDTH,7.4):[];
+ const signHeight=Math.max(62,32+signLines.length*12+evidenceLines.length*9);
+ if(y>PH-111-signHeight+62)startPage();
+ let sy=Math.min(731,PH-49-signHeight);rule(sy);txt('Doctor',M,sy+20,8.5,true,muted);signLines.forEach((v,i)=>txt(v,M,sy+36+i*12,10,true,navy));
+ const sameSigner=signatureMark?.image&&safe(signatureMark.signer_name)&&safe(signatureMark.signer_name)===safe(doctorName);
+ if(sameSigner){fitImage(signatureMark.image,R-147,sy+2,147,35);txt('Doctor’s recorded visual mark',R,sy+48,8.5,false,muted,'right');}
+ else{rule(sy+24,muted,R-147,147,.6);txt('Doctor’s own signature',R,sy+38,8.5,false,muted,'right');}
+ evidenceLines.forEach((v,i)=>txt(v,M,Math.max(sy+49,sy+36+signLines.length*12)+i*9,7.4,false,muted));
+ const total=pages.length,encoded=[];
+ for(let i=0;i<total;i++){
+  ops=pages[i];rule(793,accent);txt(isDemo?'SAMPLE ONLY  |  Not for medical care':preview?'DRAFT  |  Not released — review only':'Confidential patient report',M,809,7.8,false,muted);txt('Page '+(i+1)+' of '+total,R,809,7.8,false,muted,'right');
+  const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d');if(!ctx)throw Error('PDF generation unavailable');
+  for(const operation of ops){const [kind,...a]=operation;if(kind==='rect'){const [x,t,w,h,color,rad]=a;ctx.fillStyle=color;if(rad&&typeof ctx.roundRect==='function'){ctx.beginPath();ctx.roundRect(x*S,t*S,w*S,h*S,rad*S);ctx.fill();}else if(h<1)ctx.fillRect(Math.round(x*S),Math.round(t*S),Math.round(w*S),Math.max(1,Math.round(h*S)));else ctx.fillRect(x*S,t*S,w*S,h*S);}
+   else if(kind==='text'){const [v,x,b,size,bold,color]=a;ctx.font=font(size,bold);ctx.fillStyle=color;ctx.fillText(v,x*S,b*S);}
+   else if(kind==='image'){const [img,x,t,w,h]=a;ctx.drawImage(img,x*S,t*S,w*S,h*S);}}
+  const url=canvas.toDataURL('image/jpeg',.9);if(!url.startsWith('data:image/jpeg;base64,'))throw Error('Local report PDF encoder unavailable');encoded.push({width:W,height:H,bytes:Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0))});canvas.width=canvas.height=1;
+ }
+ measureCanvas.width=measureCanvas.height=1;
+ const blob=assembleInvoicePdf(encoded);if(blob.size>5242880)throw Error('Report PDF exceeds 5 MB. Use a shorter report.');return new File([blob],'physiotherapy-report.pdf',{type:'application/pdf'});
+}
+
 // Reference-aligned report layout. Render only values present in the authorized
 // record or clinician-entered report fields. Existing uploaded PDFs are untouched.
 export function createReportPdf({title,patientName,mrn,category,reportDate,hospitalName,hospitalLogo=null,reportId=null,physio=null,doctorName,doctorDesignation,doctorQualification,doctorSpecialty,doctorRegistration,doctorLabel='Doctor',signatureEvidence,signatureMark=null,sections=[],layout='',sessionRows=[],preview=false,isDemo=false,theme='teal'}){
  isDemo=isDemo||/^\/auth\/demo(?:\/|$)/.test(globalThis.location?.pathname||'');
  if(!String(title||'').trim()||!String(patientName||'').trim()||!String(mrn||'').trim())throw Error('Report title and verified patient identity are required');
+ if(layout==='physio'&&physio)return createPhysioTreatmentPdf({patientName,mrn,reportDate,hospitalName,hospitalLogo,reportId,physio,doctorName,doctorDesignation,doctorQualification,doctorSpecialty,doctorRegistration,signatureEvidence,signatureMark,sections,sessionRows,preview,isDemo,theme});
  const palette=resolveHospitalTheme(theme),W=1240,H=1754,M=86,right=W-M,width=right-M,footer=H-165,teal=palette.accent,navy=palette.navy,muted=palette.muted,mint=palette.pale,border=palette.line;
  const pages=[];let canvas,ctx,y,index=0;
  const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ').trim();

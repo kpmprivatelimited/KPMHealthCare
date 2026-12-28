@@ -50,7 +50,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
   if(names.length>3)throw Error('Hospital name is too long for the prescription header.');
   names.forEach((v,i)=>text(v,nameX,83+i*39,'bold '+mastFont+'px sans-serif',dark));
   const subY=83+(names.length-1)*39+35;
-  text('KPM HEALTH CARE  |  PRESCRIPTION RECORD',nameX,subY,'22px sans-serif',muted);
+  text('PRESCRIPTION RECORD',nameX,subY,'22px sans-serif',muted);
   if(demo){
    const badgeX=W-M-148;ctx.fillStyle=palette.pale;ctx.fillRect(badgeX,52,148,44);ctx.strokeStyle=teal;ctx.lineWidth=2;ctx.strokeRect(badgeX,52,148,44);
    text('SAMPLE',badgeX+74,83,'bold 24px sans-serif',teal,'center');

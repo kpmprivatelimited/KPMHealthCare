@@ -1,4 +1,4 @@
-import {createReportPdf} from './report-pdf.js?v=physio1';
+import {createReportPdf} from './report-pdf.js?v=physio-reference2';
 // Private browser-local adapter. No external service, network, authentication
 // token, production tenant, or record is stored or used here.
 export const H='demo-isolated-hospital', D='doctor-demo', D2='doctor-demo-alt', L='lab-demo', P='patient-demo', U='patient-login-demo', PH='pharmacy-demo', AC='accountant-demo';
