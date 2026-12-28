@@ -25,16 +25,19 @@ jobs:
       - name: Validate and build static frontend
         run: |
           for file in auth/*.js auth/demo/demo-assets/*.js; do node --input-type=module --check < "$file"; done
+          node --test deploy/login-email-settings.test.mjs
           rm -rf dist
           sh deploy/build-static.sh
-          test "$(find dist -type f | wc -l)" -eq 57
+          test "$(find dist -type f | wc -l)" -eq 58
           test "$(find dist/auth/demo -type f | wc -l)" -eq 19
-          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 38
+          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 39
           test -f dist/auth/demo/index.html
           test -f dist/auth/demo/sample-upi-qr.png
           for file in adapter.js portal.js demo.css dashboard.css clinical-workspace.js clinic-operations.js patient-hub.js lab-catalog.js upi-qr.js qrcode-generator.js appointment-slots.js prescription-pdf.js report-pdf.js hospital-theme.js hospital-invoice-addresses.js doctor-signature.js doctor-credentials.js; do test -f "dist/auth/demo/demo-assets/$file"; done
           grep -Fq "connect-src 'none'" dist/auth/demo/index.html
           grep -Fq "/auth/demo/*" dist/_headers
+          test -f dist/auth/login-email-settings.js
+          cmp auth/login-email-settings.js dist/auth/login-email-settings.js
           test -f dist/auth/clinical-workspace.js
           test -f dist/auth/appointment-slots.js
           test -f dist/auth/upi-qr.js
