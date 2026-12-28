@@ -6,6 +6,9 @@ cp index.html dist/index.html
 for f in index.html config.js app.js dashboard.css patients.js staff.js workflows.js integrations.js setup.js manifest.webmanifest icon.svg sw.js print.css production-setup.html production-setup.js clinical-workspace.js patient-hub.js appointment-slots.js clinic-operations.js lab-catalog.js upi-qr.js qrcode-generator.js; do
   cp "auth/$f" "dist/auth/$f"
 done
+mkdir -p dist/auth/demo/demo-assets
+cp auth/demo/index.html auth/demo/sample-upi-qr.png dist/auth/demo/
+for f in adapter.js portal.js demo.css dashboard.css clinical-workspace.js clinic-operations.js patient-hub.js lab-catalog.js upi-qr.js qrcode-generator.js appointment-slots.js; do cp "auth/demo/demo-assets/$f" "dist/auth/demo/demo-assets/$f"; done
 cp deploy/cloudflare-headers dist/_headers
 test -f dist/index.html
 test -f dist/auth/index.html
