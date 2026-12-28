@@ -561,3 +561,15 @@ body{font-family:Inter,system-ui,sans-serif}
 #clinical-workspace .kpm-report-layouts form.kpm-writer{order:-1;flex:2 1 510px}
 #clinical-workspace .kpm-staff-group{box-sizing:border-box}
 #clinical-workspace form .kpm-form-bar button{margin:0}
+
+/* Original SVG physiotherapy fallback only; verified uploaded client logos never animate. */
+#workspace-brand-mark .workspace-physio-figure{transform-box:fill-box;transform-origin:center 62%;animation:kpm-physio-logo-stride 4.2s ease-in-out infinite}
+#workspace-brand-mark .workspace-physio-trace{animation:kpm-physio-logo-trace 4.2s ease-in-out infinite}
+@keyframes kpm-physio-logo-stride{0%,100%{transform:translateY(.25px) rotate(-3deg)}50%{transform:translateY(-.65px) rotate(3deg)}}
+@keyframes kpm-physio-logo-trace{0%,100%{opacity:.45}50%{opacity:.82}}
+#workspace-brand-mark[data-motion-paused=true] .workspace-physio-figure,#workspace-brand-mark[data-motion-paused=true] .workspace-physio-trace{animation-play-state:paused}
+.workspace-brand-motion-toggle{display:inline-flex;align-items:center;justify-content:center;margin-top:5px;min-height:24px;padding:2px 6px;background:transparent;border:1px solid currentColor;border-radius:5px;color:inherit;font-size:11px;font-weight:500;line-height:1.25;cursor:pointer;text-align:left}
+.workspace-brand-motion-toggle[hidden]{display:none!important}
+.workspace-brand-motion-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#workspace-brand-mark .workspace-physio-figure,#workspace-brand-mark .workspace-physio-trace{animation:none!important;transform:none!important}.workspace-brand-motion-toggle{display:none!important}}
+@media print{#workspace-brand-mark .workspace-physio-figure,#workspace-brand-mark .workspace-physio-trace{animation:none!important;transform:none!important}.workspace-brand-motion-toggle{display:none!important}}
