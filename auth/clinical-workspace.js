@@ -447,7 +447,7 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
 
  // Rx signer metadata is separately scoped by the prescription's SELECT policy.
  // No admin name or primary-doctor branding can substitute for the actual prescriber.
- let currentPrescriber=null,rxHospitalName='';
+ let currentPrescriber=null,rxHospitalName='',uid=null;
  async function rxIdentity(records,includeSelf=false){
   const ids=[...new Set(records.map(x=>x.id).filter(Boolean))],profiles=new Map();
   const jobs=[rpc('kpm_hospital_profile',{op:'get',payload:{}}).catch(()=>null)];
@@ -531,7 +531,7 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
   return a;
  }
  try{
- const user=check(await c.auth.getUser()).user;if(!user||!isCurrent())return;const uid=user.id;
+ const user=check(await c.auth.getUser()).user;if(!user||!isCurrent())return;uid=user.id;
  // Each module requests only the necessary record types, scoped to a single hospital.
  if(id==='patient-app'&&has('hospital_admin')&&!has('patient')){
  await renderPatientQueue(root,h,async(h,op,payload)=>check(await c.rpc(['doctors','slots'].includes(op)?'kpm_appointment_availability':'kpm_patient_portal_hospital',{h,op,payload})),{isCurrent,confirm:confirmAction,reload,connections:true});if(!isCurrent())return;
