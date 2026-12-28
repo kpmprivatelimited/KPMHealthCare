@@ -124,4 +124,5 @@ const progress=all(root,n=>n.tagName==='PROGRESS')[0];assert.equal(progress.valu
 assert.match(read('auth/dashboard.css'),/\.kpm-physio-course-grid\{display:grid/);
 assert.match(read('auth/dashboard.css'),/@media\(max-width:1060px\)\{#clinical-workspace \.kpm-physio-course-grid\{grid-template-columns:minmax\(0,1fr\)/);
 assert.match(read('auth/demo/demo-assets/dashboard.css'),/\.kpm-physio-course-grid\{display:grid/);
+for(const path of ['auth/dashboard.css','auth/demo/demo-assets/dashboard.css']){const css=read(path);assert.match(css,/--physio-blue:#1b6485;--physio-teal:#08766d/);assert.match(css,/#clinical-workspace :is\(\.kpm-physio-session-editor,\.kpm-physio-session-history\) \.primary:not\(\.kpm-dialog-danger\)\{background:#1b6485/);}
 console.log('PASS structured optional clinician-entered notes, baseline pain/function, initial HEP, treatment dropdown, explicit prior-treatment reuse, true append-only persistence, longitudinal report, optional fields blank, responsive course UI.');
