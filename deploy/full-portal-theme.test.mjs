@@ -21,6 +21,7 @@ let b2=api.selectHospitalTheme(client,'B',{root});responses.shift().res({data:{t
 let c=api.selectHospitalTheme(client,'C',{root});api.clearHospitalThemeSession(root);responses.shift().res({data:{theme_key:'plum'},error:null});await c;assert(!root.dataset.hospitalTheme);assert(!root.dataset.hospitalThemePending);assert(!root.values.has('--theme-accent'));
 // Simulate a fresh authenticated reload fetching the persisted exact tenant.
 let r=api.selectHospitalTheme(client,'A',{root});assert.equal(root.dataset.hospitalThemePending,'true');responses.shift().res({data:{theme_key:'custom',custom_color:'#ff00aa',secondary_color:'#224466'},error:null});await r;assert.equal(root.values.get('--theme-accent'),savedAccent);
+let failed=api.selectHospitalTheme(client,'ERR',{root});responses.shift().res({data:null,error:{message:'Synthetic offline'}});await failed;assert.equal(root.dataset.hospitalThemePending,'true');assert.equal(root.dataset.hospitalThemeError,'true');assert(!root.dataset.hospitalTheme);api.clearHospitalThemeSession(root);assert(!root.dataset.hospitalThemePending);
 let minText=99,minBorder=99;
 for(let i=0;i<4096;i++){
  const x='#'+((i*4099)%0xffffff).toString(16).padStart(6,'0'),y='#'+((i*131071)%0xffffff).toString(16).padStart(6,'0'),t=api.resolveHospitalTheme({key:'custom',customColor:x,secondaryColor:y});
@@ -33,6 +34,6 @@ for(const semantic of ['.security-state.on','.security-state.off','.clinical-sta
 const production=read('auth/production-setup.js'),clinical=read('auth/clinical-workspace.js'),demo=read('auth/demo/demo-assets/portal.js');
 assert(production.includes('await preloadVerifiedTheme(plannedItems,version)'));assert(production.includes('await preloadVerifiedTheme(own.items,version)'));
 const route=production.slice(production.indexOf('function setWorkspaceTab('),production.indexOf("$('production-nav').addEventListener"));
-assert(!route.includes('clearWorkspaceTheme()'));assert(route.includes('applyWorkspaceThemeFor'));assert(clinical.includes('themeReady=selectHospitalTheme'));assert(clinical.includes('await selectHospitalTheme(c,h'));assert(demo.includes('await selectHospitalTheme(c,H'));assert(demo.includes('clearHospitalThemeSession()'));
+assert(!route.includes('clearWorkspaceTheme()'));assert(route.includes('applyWorkspaceThemeFor'));assert(production.includes("show('done',true)"));assert(clinical.includes("if(mode==='super'||!selected||!getClient)neutralHospitalTheme()"));assert(clinical.includes('themeReady=selectHospitalTheme'));assert(clinical.includes('await selectHospitalTheme(c,h'));assert(demo.includes('await selectHospitalTheme(c,H'));assert(demo.includes('clearHospitalThemeSession()'));
 assert(!/localStorage\s*\.\s*(setItem|getItem|removeItem)/.test(source));
 console.log('PASS full portal theme: first paint, same-tenant navigation, save, tenant switch, stale response, logout/reload, '+4096+' contrast pairs; min text '+minText.toFixed(4)+' border '+minBorder.toFixed(4)+'.');

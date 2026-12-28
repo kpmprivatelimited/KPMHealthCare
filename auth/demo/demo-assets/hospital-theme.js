@@ -29,10 +29,10 @@ export async function fetchHospitalTheme(client,h){
  return {key:p.key,customColor:p.key==='custom'?p.base:null,secondaryColor:p.secondaryColor,editable:data.editable===true};
 }
 const propertyNames=['--teal','--dark','--muted','--line','--bg','--ink','--theme-accent','--theme-navy','--theme-muted','--theme-pale','--theme-sidebar','--theme-sidebar-active','--theme-sidebar-muted','--theme-focus','--theme-surface','--theme-control-border','--theme-hover','--theme-shadow','--theme-backdrop'];
-export function resetHospitalTheme(root=document.documentElement){for(const k of propertyNames)root.style.removeProperty(k);delete root.dataset.hospitalTheme;root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content',root.dataset.hospitalThemePending?'#eef2f5':'#0f2a2e');}
+export function resetHospitalTheme(root=document.documentElement){for(const k of propertyNames)root.style.removeProperty(k);delete root.dataset.hospitalTheme;delete root.dataset.hospitalThemeFallback;root.ownerDocument?.getElementById?.('hospital-theme-fallback-notice')?.remove();root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content',root.dataset.hospitalThemePending?'#eef2f5':'#0f2a2e');}
 export function applyHospitalTheme(theme,root=document.documentElement){
  const t=resolveHospitalTheme(theme);const vars={'--teal':t.accent,'--dark':t.navy,'--muted':t.muted,'--line':t.line,'--bg':t.bg,'--ink':t.ink,'--theme-accent':t.accent,'--theme-navy':t.navy,'--theme-muted':t.muted,'--theme-pale':t.pale,'--theme-sidebar':t.sidebar,'--theme-sidebar-active':t.sidebarActive,'--theme-sidebar-muted':t.sidebarMuted,'--theme-focus':t.focus,'--theme-surface':t.surface,'--theme-control-border':t.controlBorder,'--theme-hover':t.hover,'--theme-shadow':t.shadow,'--theme-backdrop':t.backdrop};
- for(const [k,v] of Object.entries(vars))root.style.setProperty(k,v);root.dataset.hospitalTheme=t.key;root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content',t.sidebar);return t;
+ for(const [k,v] of Object.entries(vars))root.style.setProperty(k,v);root.dataset.hospitalTheme=t.key;delete root.dataset.hospitalThemeFallback;root.ownerDocument?.getElementById?.('hospital-theme-fallback-notice')?.remove();root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content',t.sidebar);return t;
 }
 
 // One portal theme controller per ES module instance. The cache only exists in
@@ -41,7 +41,23 @@ export function applyHospitalTheme(theme,root=document.documentElement){
 // PDF renderers continue to fetch the exact authorized hospital independently.
 let themeGeneration=0,activeHospital='',pendingHospital='';
 const sessionThemes=new Map();
-function pending(root,on){if(on){root.dataset.hospitalThemePending='true';root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content','#eef2f5');}else delete root.dataset.hospitalThemePending;}
+function pending(root,on){delete root.dataset.hospitalThemeError;root.ownerDocument?.getElementById?.('hospital-theme-load-error')?.remove();if(on){root.dataset.hospitalThemePending='true';root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content','#eef2f5');}else delete root.dataset.hospitalThemePending;}
+
+function themeFailure(root,retry,continueNeutral){
+ root.dataset.hospitalThemeError='true';
+ const doc=root.ownerDocument,card=doc?.querySelector?.('.kpm-loading-card');if(!card?.append||!doc.createElement)return;
+ doc.getElementById('hospital-theme-load-error')?.remove();
+ const box=doc.createElement('div');box.id='hospital-theme-load-error';box.className='hospital-theme-load-error';box.setAttribute('role','alert');
+ const msg=doc.createElement('p');msg.textContent='The hospital theme could not be verified. Retry, or explicitly continue with neutral colors.';
+ const button=doc.createElement('button'),fallback=doc.createElement('button');button.type=fallback.type='button';button.textContent='Retry hospital theme';fallback.textContent='Continue with neutral colors';button.onclick=retry;fallback.onclick=continueNeutral;box.append(msg,button,fallback);card.append(box);
+}
+function neutralFallbackNotice(root,retry){
+ root.dataset.hospitalThemeFallback='true';
+ const doc=root.ownerDocument;if(!doc?.createElement||!doc.body?.append)return;
+ doc.getElementById('hospital-theme-fallback-notice')?.remove();
+ const box=doc.createElement('div');box.id='hospital-theme-fallback-notice';box.setAttribute('role','status');const msg=doc.createElement('span');msg.textContent='Hospital colors unavailable. Using neutral colors temporarily.';const b=doc.createElement('button');b.type='button';b.textContent='Retry theme';b.onclick=retry;box.append(msg,b);doc.body.append(box);
+}
+
 function normalizeTheme(value){const t=resolveHospitalTheme(value);return {key:t.key,customColor:t.key==='custom'?t.base:null,secondaryColor:t.secondaryColor,editable:value?.editable===true};}
 export function currentThemeHospital(){return activeHospital;}
 export function neutralHospitalTheme(root=document.documentElement){
@@ -71,7 +87,10 @@ export async function selectHospitalTheme(client,h,{isCurrent=()=>true,root=docu
   if(token!==themeGeneration||!isCurrent())return null;
   sessionThemes.set(h,value);activeHospital=h;pendingHospital='';applyHospitalTheme(value,root);pending(root,false);return value;
  }catch{
-  if(token===themeGeneration&&isCurrent()){pendingHospital='';if(!same){activeHospital='';resetHospitalTheme(root);}pending(root,false);}
+  if(token===themeGeneration&&isCurrent()){
+   if(same){pendingHospital='';pending(root,false);}
+   else{activeHospital='';resetHospitalTheme(root);const retry=()=>{if(token===themeGeneration&&isCurrent())void selectHospitalTheme(client,h,{isCurrent,root,force:true});};const fallback=()=>{if(token!==themeGeneration||!isCurrent())return;themeGeneration++;activeHospital=h;pendingHospital='';applyHospitalTheme('slate',root);root.dataset.hospitalTheme='neutral';pending(root,false);neutralFallbackNotice(root,()=>{if(activeHospital===h&&isCurrent())void selectHospitalTheme(client,h,{isCurrent,root,force:true});});};themeFailure(root,retry,fallback);}
+  }
   return null;
  }finally{
   if(token===themeGeneration&&!isCurrent()){activeHospital='';pendingHospital='';resetHospitalTheme(root);pending(root,false);}

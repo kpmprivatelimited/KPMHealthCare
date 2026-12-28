@@ -156,8 +156,8 @@ function workspaceRouteKey(){return idleKey?'kpm-workspace-route:'+idleKey:null;
 function readWorkspaceTab(){try{const key=workspaceRouteKey();const x=key&&JSON.parse(sessionStorage.getItem(key));return x?.mode===workspaceMode&&typeof x.tab==='string'?x.tab:null;}catch{return null;}}
 function saveWorkspaceTab(tab){try{const key=workspaceRouteKey();if(key)sessionStorage.setItem(key,JSON.stringify({mode:workspaceMode,tab}));}catch{}}
 function clearWorkspaceTab(){try{const key=workspaceRouteKey();if(key)sessionStorage.removeItem(key);}catch{}}
-function show(id){
-  setWorkspaceLoading(false);
+function show(id,keepLoading=false){
+  setWorkspaceLoading(keepLoading);
   for(const x of ['login','patient-register','accept-invitation','password-setup','employee-password-change','limited-account','enroll','qr','verify','done','hospital-admin','admin'])$(x).hidden=x!==id;
   const dashboard=id==='admin'||id==='hospital-admin';
   $('production-card').classList.toggle('production-admin',dashboard);
@@ -195,7 +195,7 @@ function resetLocal(message){
   stopIdle();clearAccess();clearSecret();inviteToken=null;factorId=null;$('signout').hidden=true;show('login');status(message);
 }
 async function loadAccess(){
-  setWorkspaceLoading(true);clearAccess();const version=accessVersion;show('done');setWorkspaceLoading(true);
+  setWorkspaceLoading(true);clearAccess();const version=accessVersion;show('done',true);
   $('access-message').textContent='Checking your production permissions…';status('Checking secure access…');
   try{
     const [{data:s,error:se},{data:a,error:ae}]=await Promise.all([client.auth.getSession(),client.auth.mfa.getAuthenticatorAssuranceLevel()]);if(se||!s.session||ae)throw Error();
