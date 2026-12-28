@@ -97,7 +97,7 @@ export function createReportPdf({title,patientName,mrn,category,reportDate,hospi
   for(const [k,v] of sectionsToShow){section(k.toUpperCase());writeBlock(v);}
  }
  if(signatureMark?.image){ensure(220);section(clinicianRoleLabel('DOCTOR VISUAL E-SIGNATURE',signatureMark?.professional_designation?signatureMark:professional).toUpperCase());ctx.drawImage(signatureMark.image,M,y,300,100);y+=112;writeBlock((signatureMark?.professional_designation&&signatureMark.professional_designation!=='Medical Doctor'?'Clinician-owned visual mark captured on ':'Doctor-owned visual mark captured on ')+String(signatureMark.captured_at||'')+'. Clinician name remains the official identity. Not a cryptographic digital signature.','22px sans-serif');}
- if(has(signatureEvidence)||doctor){ensure(100);rule(y+7);y+=32;if(doctor){drawText(clean(doctorLabel)+': '+doctor,M,y+24,'bold 26px sans-serif');y+=38;}if(has(signatureEvidence))writeBlock(signatureEvidence,'22px sans-serif');}
+ if(has(signatureEvidence)||doctor){ensure(100);rule(y+7);y+=32;if(doctor){for(const line of wrapped(clean(doctorLabel)+': '+doctor,width,'bold 26px sans-serif')){ensure(38);drawText(line,M,y+24,'bold 26px sans-serif');y+=38;}}if(has(signatureEvidence))writeBlock(signatureEvidence,'22px sans-serif');}
  finish();const blob=assembleInvoicePdf(pages);if(blob.size>5242880)throw Error('Report PDF exceeds 5 MB. Use a shorter report.');
  return new File([blob],'medical-report.pdf',{type:'application/pdf'});
 }

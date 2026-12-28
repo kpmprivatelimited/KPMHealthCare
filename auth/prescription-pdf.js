@@ -99,7 +99,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
   // Dose/frequency are not separately structured in current records. Do not
   // infer them from the free-text instructions or invent a treatment schedule.
   const interval=[record.starts_on?'Start: '+record.starts_on:'',record.ends_on?'End: '+record.ends_on:''].filter(Boolean).join('\n');
-  const raw=[record.medicine||'Not recorded','Not separately recorded','Not separately recorded',interval||'Not recorded',clean(record.instructions)||'Not recorded'];
+  const raw=[record.medicine||'Not recorded','—','—',interval||'Not recorded',clean(record.instructions)||'Not recorded'];
   if(record.quantity_prescribed!=null)raw[0]+='\nTotal units: '+record.quantity_prescribed;
   ctx.font='24px sans-serif';const rows=raw.map((v,i)=>wrap(v,widths[i]-24));const count=Math.max(...rows.map(v=>v.length));let index=0;tableHead();
   while(index<count){
