@@ -51,3 +51,23 @@ do $t$declare h uuid:='00000000-0000-4c00-8a00-000000000011';i uuid:=current_set
  if not exists(select 1 from public.clinical_signature_attestations where hospital_id=h and kind='lab' and record_ref=i::text and doctor_id=auth.uid()) then raise exception 'Independent lab verifier mark absent';end if;
 end;$t$;
 reset role;select 'Prescription, lab verification and medical report release signature capture passed' as result;
+-- No retroactive lab mark on existing released file; only exact new report release binds.
+insert into public.reports(hospital_id,id,patient_id,title,object_path,uploaded_by,report_category,lab_order_id,released) values('00000000-0000-4c00-8a00-000000000011','00000000-0000-4c00-8a00-000000000096','00000000-0000-4c00-8a00-000000000013','Synthetic existing report','00000000-0000-4c00-8a00-000000000011/00000000-0000-4c00-8a00-000000000013/00000000-0000-4c00-8a00-000000000096.pdf','00000000-0000-4c00-8a00-000000000023','laboratory',current_setting('sig.test.lab')::uuid,true);
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000023","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000023"}',true);
+do $t$declare h uuid:='00000000-0000-4c00-8a00-000000000011';p uuid:='00000000-0000-4c00-8a00-000000000013';i uuid:=current_setting('sig.test.lab')::uuid;r uuid:='00000000-0000-4c00-8a00-000000000097';path text:=h::text||'/'||p::text||'/'||r::text||'.pdf';begin
+ insert into public.reports(hospital_id,id,patient_id,title,object_path,uploaded_by,report_category,lab_order_id) values(h,r,p,'Synthetic freshly released report',path,auth.uid(),'laboratory',i);
+ insert into storage.objects(bucket_id,name,owner_id) values('kpm-medical-reports',path,auth.uid()::text);
+ update public.reports set released=true where hospital_id=h and id=r;
+ if not exists(select 1 from public.report_lab_signature_bindings where hospital_id=h and report_id=r and lab_order_id=i) or exists(select 1 from public.report_lab_signature_bindings where hospital_id=h and report_id='00000000-0000-4c00-8a00-000000000096') then raise exception 'Exact lab release binding failed';end if;
+end;$t$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000027","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000027"}',true);
+do $t$declare h uuid:='00000000-0000-4c00-8a00-000000000011';begin
+ if not exists(select 1 from public.report_lab_signature_bindings where hospital_id=h and report_id='00000000-0000-4c00-8a00-000000000097') or exists(select 1 from public.report_lab_signature_bindings where hospital_id=h and report_id='00000000-0000-4c00-8a00-000000000096') then raise exception 'Patient old report retroactively attached';end if;
+end;$t$;
+reset role;
+update public.lab_orders set result_text='Synthetic amended result' where hospital_id='00000000-0000-4c00-8a00-000000000011' and id=current_setting('sig.test.lab')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4c00-8a00-000000000027","role":"authenticated","aal":"aal1","amr":[{"method":"password"}],"session_id":"00000000-0000-4c00-8a00-000000000027"}',true);
+do $t$begin if exists(select 1 from public.report_lab_signature_bindings where report_id='00000000-0000-4c00-8a00-000000000097') or exists(select 1 from public.clinical_signature_attestations where kind='lab' and record_ref=current_setting('sig.test.lab')) then raise exception 'Stale lab fingerprint attestation exposed';end if;end;$t$;
+reset role;select 'Exact report-specific lab signature bindings, no retroactive or stale mark passed' as result;

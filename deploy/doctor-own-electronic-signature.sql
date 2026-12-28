@@ -67,13 +67,45 @@ create function kpm_private.release_attestation_visible(h uuid,ref text,d uuid) 
 $f$;
 revoke all on function kpm_private.release_attestation_visible(uuid,text,uuid) from public,anon,authenticated;
 grant execute on function kpm_private.release_attestation_visible(uuid,text,uuid) to authenticated;
+-- A lab attestation belongs to a verified result, not every PDF linked to it.
+-- Bind it to the actual report release event only. Existing reports never gain a link.
+create table public.report_lab_signature_bindings(
+ hospital_id uuid not null,report_id uuid not null,lab_order_id uuid not null,doctor_id uuid not null references auth.users(id),record_hash text not null,
+ bound_at timestamptz not null default now(),primary key(hospital_id,report_id),
+ foreign key(hospital_id,report_id) references public.reports(hospital_id,id),
+ foreign key(hospital_id,lab_order_id) references public.lab_orders(hospital_id,id)
+);
+alter table public.report_lab_signature_bindings enable row level security;
+revoke all on public.report_lab_signature_bindings from public,anon,authenticated;
+grant select on public.report_lab_signature_bindings to authenticated;
+create function kpm_private.current_lab_mark(h uuid,i uuid,d uuid,fingerprint text) returns boolean language sql stable security definer set search_path='' as $f$
+ select coalesce(kpm_private.clinical_ready(h),false) and exists(select 1 from public.lab_orders x where x.hospital_id=h and x.id=i and x.status='verified' and x.verified_by=d and md5(to_jsonb(x)::text)=fingerprint)
+$f$;
+revoke all on function kpm_private.current_lab_mark(uuid,uuid,uuid,text) from public,anon,authenticated;
+grant execute on function kpm_private.current_lab_mark(uuid,uuid,uuid,text) to authenticated;
+create policy bound_lab_report_read on public.report_lab_signature_bindings for select to authenticated using (
+ kpm_private.current_lab_mark(hospital_id,lab_order_id,doctor_id,record_hash)
+ and exists(select 1 from public.reports r where r.hospital_id=report_lab_signature_bindings.hospital_id and r.id=report_lab_signature_bindings.report_id and r.lab_order_id=report_lab_signature_bindings.lab_order_id and r.released and r.cancelled_at is null)
+);
+create function kpm_private.bind_lab_signature_at_release() returns trigger language plpgsql security definer set search_path='' as $f$
+begin
+ if new.released and not old.released and new.cancelled_at is null and new.lab_order_id is not null then
+  insert into public.report_lab_signature_bindings(hospital_id,report_id,lab_order_id,doctor_id,record_hash)
+  select new.hospital_id,new.id,l.id,a.doctor_id,a.record_hash from public.lab_orders l join public.clinical_signature_attestations a on a.hospital_id=l.hospital_id and a.kind='lab' and a.record_ref=l.id::text and a.doctor_id=l.verified_by and a.record_hash=md5(to_jsonb(l)::text)
+  where l.hospital_id=new.hospital_id and l.patient_id=new.patient_id and l.id=new.lab_order_id and l.status='verified' on conflict do nothing;
+ end if;
+ return new;
+end;$f$;
+revoke all on function kpm_private.bind_lab_signature_at_release() from public,anon,authenticated;
+create trigger bind_lab_signature_at_release after update of released on public.reports for each row execute function kpm_private.bind_lab_signature_at_release();
+
 create policy signature_document_read on public.clinical_signature_attestations for select to authenticated using (
  kpm_private.clinical_ready(hospital_id) and
  ((kind='consultation' and exists(select 1 from public.encounters e where e.hospital_id=clinical_signature_attestations.hospital_id and e.id::text=record_ref and e.clinician_id=doctor_id and md5(to_jsonb(e)::text)=record_hash))
  or (kind='prescription' and exists(select 1 from public.prescriptions e where e.hospital_id=clinical_signature_attestations.hospital_id and e.id::text=record_ref and e.prescriber_id=doctor_id and e.released and md5(to_jsonb(e)::text)=record_hash))
  or (kind='consultation_release' and kpm_private.release_attestation_visible(hospital_id,record_ref,doctor_id))
  or (kind='lab' and exists(select 1 from public.lab_orders e where e.hospital_id=clinical_signature_attestations.hospital_id and e.id::text=record_ref and e.verified_by=doctor_id and md5(to_jsonb(e)::text)=record_hash))
- or (kind='lab' and exists(select 1 from public.reports r where r.hospital_id=clinical_signature_attestations.hospital_id and r.lab_order_id::text=record_ref and r.released and r.cancelled_at is null))
+ or (kind='lab' and exists(select 1 from public.report_lab_signature_bindings b where b.hospital_id=clinical_signature_attestations.hospital_id and b.lab_order_id::text=record_ref and b.doctor_id=clinical_signature_attestations.doctor_id and b.record_hash=clinical_signature_attestations.record_hash))
  or (kind='report' and exists(select 1 from public.reports e where e.hospital_id=clinical_signature_attestations.hospital_id and e.id::text=record_ref and e.uploaded_by=doctor_id and e.released and md5(to_jsonb(e)::text)=record_hash)))
 );
 create function kpm_private.capture_document_mark(h uuid,k text,ref text,d uuid,name text,fingerprint text) returns void language plpgsql security definer set search_path='' as $f$
