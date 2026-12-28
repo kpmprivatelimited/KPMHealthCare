@@ -48,6 +48,16 @@ export function subscriptionBillingPdf(data,{withPages=false}={}){
 
 const el=(tag,value,cls)=>{const d=document.createElement(tag);if(value!==undefined)d.textContent=value;if(cls)d.className=cls;return d;};
 const button=(label,action)=>{const b=el('button',label,'secondary');b.type='button';b.onclick=action;return b;};
+const shareFallback='File sharing is unavailable here. Download the PDF and attach it manually to an authorized recipient.';
+export async function shareSubscriptionPdf(blob,{filename,title,isCurrent,nav=globalThis.navigator,fileCtor=globalThis.File}){
+ if(!isCurrent())return null;
+ let file;
+ try{if(typeof fileCtor!=='function'||typeof nav?.share!=='function'||typeof nav?.canShare!=='function')return shareFallback;file=new fileCtor([blob],filename,{type:'application/pdf'});if(!nav.canShare({files:[file]}))return shareFallback;}catch{return shareFallback;}
+ if(!isCurrent())return null;
+ // Invoke the device's native share sheet from the original button click.
+ // The administrator selects the app and recipient; KPM does not send it.
+ try{await nav.share({files:[file],title});return isCurrent()?'Share sheet closed. KPM does not verify delivery.':null;}catch(e){return isCurrent()?(e?.name==='AbortError'?'Sharing canceled.':shareFallback):null;}
+}
 export async function renderSubscriptionBilling(root,client,h,{isCurrent,expectedRevision}){
  const card=el('section',undefined,'plan-request-row'),status=el('p','Loading subscription billing…','notice');status.setAttribute('role','status');card.append(el('h3','Subscription Billing'),status);root.append(card);
  const valid=()=>isCurrent()&&card.isConnected;
@@ -57,7 +67,7 @@ export async function renderSubscriptionBilling(root,client,h,{isCurrent,expecte
   if(expectedRevision!=null&&String(data.current.revision)!==String(expectedRevision))throw Error('Subscription changed. Refresh to view the latest billing record.');
   status.textContent=data.invoice?'Payment-verified subscription invoice is available.':'Current subscription statement is available; original invoice payment details cannot be verified.';
   card.append(el('p','Separate from patient invoices. Current recurring price: '+money(data.current.recurring_monthly_minor)+' / month.','muted'));
-  const preview=el('div',undefined,'invoice-preview');preview.hidden=true;const actions=el('div',undefined,'account-actions');let prepared=null,printing=false;
+  const preview=el('div',undefined,'invoice-preview');preview.hidden=true;const actions=el('div',undefined,'account-actions');let prepared=null,printing=false,sharing=false;
   const prepare=()=>{if(!valid())throw Error('Subscription view changed');return prepared||(prepared=subscriptionBillingPdf(data,{withPages:true}));};
   const pageNodes=p=>p.pages.map((src,i)=>{const im=el('img');im.src=src;im.alt='Subscription invoice page '+(i+1);im.style.cssText='display:block;width:100%;max-width:840px;height:auto;margin:0 auto 1rem';return im;});
   const run=fn=>{try{if(valid())fn(prepare());}catch(e){if(valid())status.textContent=e.message;}};
@@ -67,6 +77,8 @@ export async function renderSubscriptionBilling(root,client,h,{isCurrent,expecte
    const cleanup=()=>{clearTimeout(timer);observer?.disconnect();window.removeEventListener('afterprint',cleanup);window.removeEventListener('beforeprint',check);doc.remove();printing=false;print.disabled=false;};const check=()=>{if(!valid())cleanup();};
    try{document.body.append(doc);window.addEventListener('afterprint',cleanup);window.addEventListener('beforeprint',check);if(typeof MutationObserver==='function'){observer=new MutationObserver(check);observer.observe(document.body,{childList:true,subtree:true});}await Promise.all(nodes.map(im=>im.decode?im.decode():new Promise((resolve,reject)=>{if(im.complete&&im.naturalWidth)resolve();else{im.onload=resolve;im.onerror=reject;}})));if(!valid()||!doc.isConnected){cleanup();return;}timer=setTimeout(cleanup,30*60*1000);window.print();}catch(e){cleanup();if(valid())status.textContent='Unable to print here. Download the PDF and print it from your PDF viewer.';}
   }));
-  actions.append(view,download,print);card.append(actions,preview);
+  const shareStatus=el('p','Share this private document only with authorized hospital representatives.','muted');shareStatus.setAttribute('role','status');
+  const share=button('Share PDF',()=>run(async p=>{if(sharing||!valid())return;sharing=true;share.disabled=true;try{const result=await shareSubscriptionPdf(p.blob,{filename:data.invoice?'KPM-subscription-invoice.pdf':'KPM-subscription-statement.pdf',title:data.invoice?'KPM subscription invoice':'KPM subscription statement',isCurrent:valid});if(valid()&&result)shareStatus.textContent=result;}finally{sharing=false;if(valid())share.disabled=false;}}));
+  actions.append(view,download,print,share);card.append(actions,shareStatus,preview);
  }catch(e){if(valid())status.textContent=e.message;}
 }
