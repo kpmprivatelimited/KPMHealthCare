@@ -109,13 +109,15 @@ export function assembleInvoicePdf(images){
  return new Blob(chunks,{type:'application/pdf'});
 }
 export function localInvoicePdf(data,{withPages=false}={}){
- const number=value=>{const n=Number(value);if(!Number.isSafeInteger(n)||n<0)throw Error('Invoice amount exceeds supported exact range');return n;};
+ const number=value=>{const n=Number(value);if(value==null||!Number.isSafeInteger(n)||n<0)throw Error('Invoice amount exceeds supported exact range');return n;};
  const currency=String(data.currency||'INR');if(!/^[A-Z]{3}$/.test(currency))throw Error('Invalid invoice currency');
  const cash=n=>currency+' '+(number(n)/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
  const total=number(data.total_minor),received=number(data.paid_minor),balance=number(data.balance_minor);
- if(!received||balance!==Math.max(total-received,0)||!Array.isArray(data.items)||!Array.isArray(data.payments)||data.items.reduce((sum,x)=>sum+number(x.line_minor),0)!==total||data.payments.reduce((sum,x)=>sum+number(x.amount_minor),0)!==received)throw Error('Invoice totals could not be verified');
- const W=1240,H=1754,M=88,images=[];let canvas,ctx,y,page=0;
- const clean=value=>String(value??'—').replace(/[\u0000-\u001f\u007f]/g,' ');
+ if(!received||balance!==Math.max(total-received,0)||!Array.isArray(data.items)||!Array.isArray(data.payments)||data.items.some(x=>number(x.quantity)*number(x.unit_minor)!==number(x.line_minor))||data.items.reduce((sum,x)=>sum+number(x.line_minor),0)!==total||data.payments.reduce((sum,x)=>sum+number(x.amount_minor),0)!==received)throw Error('Invoice totals could not be verified');
+ const W=1240,H=1754,M=78,R=W-M,CONTENT=R-M,LIMIT=H-156,images=[];let canvas,ctx,y,page=0;
+ const demo=String(data.invoice_no||'').startsWith('DEMO-');
+ const clean=value=>String(value??'Not recorded').replace(/[\u0000-\u001f\u007f]/g,' ');
+ const doctorNames=Array.isArray(data.doctor_names)?data.doctor_names.filter(x=>typeof x==='string'&&x.trim()).join(', '):'';
  function wrap(value,maxWidth){
   const lines=[];let line='';
   for(const word of clean(value).split(/\s+/)){
@@ -126,10 +128,17 @@ export function localInvoicePdf(data,{withPages=false}={}){
   }
   if(line||!lines.length)lines.push(line);return lines;
  }
+ function paint(value,x,at,{size=29,bold=false,color='#183d39',align='left',maxWidth=Infinity}={}){
+  ctx.font=(bold?'bold ':'')+size+'px sans-serif';const v=clean(value);
+  while(size>17&&ctx.measureText(v).width>maxWidth){size--;ctx.font=(bold?'bold ':'')+size+'px sans-serif';}
+  ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(v,x,at);ctx.textAlign='left';
+ }
+ function rule(at,color='#d7e7e3'){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(M,at);ctx.lineTo(R,at);ctx.stroke();}
  function finishPage(){
   if(!canvas)return;
-  ctx.font='27px sans-serif';ctx.fillStyle='#42665f';ctx.fillText('Hospital invoice copy • Page '+page,M,H-60);
-  const jpeg=canvas.toDataURL('image/jpeg',0.87);
+  rule(H-106);paint('Private hospital record · Share only with the verified authorized recipient.',M,H-67,{size:23,color:'#55736e',maxWidth:CONTENT-150});
+  paint('Page '+page,R,H-67,{size:23,color:'#55736e',align:'right'});
+  const jpeg=canvas.toDataURL('image/jpeg',0.88);
   if(!jpeg.startsWith('data:image/jpeg;base64,'))throw Error('Local PDF image encoder unavailable');
   images.push({width:W,height:H,bytes:Uint8Array.from(atob(jpeg.split(',')[1]),c=>c.charCodeAt(0))});
   canvas.width=canvas.height=1;
@@ -137,33 +146,57 @@ export function localInvoicePdf(data,{withPages=false}={}){
  function newPage(){
   finishPage();if(images.length>=100)throw Error('Invoice is too long for a local PDF');
   canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');if(!ctx)throw Error('Local PDF drawing is not supported by this browser');
-  page++;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#135d55';ctx.fillRect(0,0,W,24);y=M;
-  ctx.font='bold 30px sans-serif';ctx.fillStyle='#135d55';ctx.fillText(page===1?'HOSPITAL INVOICE COPY':'HOSPITAL INVOICE COPY • CONTINUED',M,y);y+=50;
+  page++;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  ctx.font='bold 46px sans-serif';const allHospitalLines=wrap(data.hospital,CONTENT),hospitalLines=allHospitalLines.slice(0,4),band=90+hospitalLines.length*53;
+  ctx.fillStyle='#135d55';ctx.fillRect(0,0,W,band);hospitalLines.forEach((part,j)=>paint(part,M,58+j*53,{size:46,bold:true,color:'#fff',maxWidth:CONTENT}));
+  paint('HOSPITAL BILLING',M,band-22,{size:24,bold:true,color:'#d4eee9'});y=band+65;
+  paint(page===1?'Hospital Invoice':'Hospital Invoice · Continued',M,y,{size:48,bold:true,color:'#135d55'});y+=52;
+  if(demo){paint('DEMO SAMPLE — NOT FOR BILLING',M,y,{size:30,bold:true,color:'#9c381e'});y+=44;}
+  if(page>1){paint('Invoice: '+data.invoice_no,M,y,{size:25,color:'#55736e',maxWidth:CONTENT});y+=42;}
  }
- function line(value,{size=31,bold=false,color='#173c37',gap=9}={}){
-  const setStyle=()=>{ctx.font=(bold?'bold ':'')+size+'px sans-serif';ctx.fillStyle=color;};setStyle();
-  for(const part of wrap(value,W-2*M)){
-   if(y+size+gap>H-120){newPage();setStyle();}
-   ctx.fillText(part,M,y);y+=size+gap;
+ function line(value,{size=29,bold=false,color='#183d39',gap=9}={}){
+  ctx.font=(bold?'bold ':'')+size+'px sans-serif';
+  for(const part of wrap(value,CONTENT)){if(y+size+gap>LIMIT)newPage();paint(part,M,y,{size,bold,color});y+=size+gap;}
+ }
+ function section(label){if(y>LIMIT-120)newPage();y+=16;paint(label,M,y,{size:31,bold:true,color:'#135d55'});y+=42;}
+ function field(label,value){line(label+': '+clean(value),{size:28});}
+ function tableHeader(){
+  if(y>LIMIT-135)newPage();ctx.fillStyle='#135d55';ctx.fillRect(M,y-28,CONTENT,54);
+  paint('Service / item',M+16,y+8,{size:27,bold:true,color:'#fff'});paint('Qty',M+615,y+8,{size:27,bold:true,color:'#fff',align:'right'});paint('Rate',M+832,y+8,{size:27,bold:true,color:'#fff',align:'right'});paint('Amount',R-16,y+8,{size:27,bold:true,color:'#fff',align:'right'});y+=58;
+ }
+ function tableRow(item,index){
+  ctx.font='27px sans-serif';const parts=wrap(item.description,500);let offset=0;
+  while(offset<parts.length){
+   if(y+55>LIMIT){newPage();tableHeader();}
+   const take=Math.max(1,Math.min(parts.length-offset,Math.floor((LIMIT-y-20)/37)));
+   const height=take*37+24;ctx.fillStyle=index%2===0?'#f1f7f5':'#fff';ctx.fillRect(M,y-28,CONTENT,height);
+   for(let j=0;j<take;j++)paint(parts[offset+j],M+16,y+j*37,{size:27,maxWidth:500});
+   if(offset===0){paint(number(item.quantity),M+615,y,{size:26,align:'right',maxWidth:92});paint(cash(item.unit_minor),M+832,y,{size:26,align:'right',maxWidth:208});paint(cash(item.line_minor),R-16,y,{size:26,bold:true,align:'right',maxWidth:218});}
+   y+=height;offset+=take;if(offset<parts.length){newPage();tableHeader();}
   }
  }
- function section(label){if(y>H-250)newPage();y+=15;line(label,{size:32,bold:true,color:'#135d55'});}
+ function totalRow(label,value,{large=false}={}){
+  if(y>LIMIT-75)newPage();
+  if(large){ctx.fillStyle='#e5f3f0';ctx.fillRect(M,y-31,CONTENT,57);}
+  paint(label,M+16,y,{size:large?32:28,bold:large,color:'#135d55',maxWidth:570});
+  paint(value,R-16,y,{size:large?32:28,bold:large,color:'#183d39',align:'right',maxWidth:440});
+  y+=large?62:45;
+ }
  newPage();
- line(data.hospital,{size:50,bold:true});if(data.registered_hospital&&data.registered_hospital!==data.hospital)line('Registered hospital: '+data.registered_hospital,{size:25});
- line('Invoice: '+data.invoice_no,{bold:true});line('Issued: '+dt(data.issued_at));line('Service: '+(serviceLabels[data.service_category]||'General'));
- line('Patient: '+data.patient_name,{bold:true});line('MRN: '+data.mrn);line('Patient ID: '+data.patient_id,{size:25});
- section('ITEMIZED CHARGES');
- data.items.forEach((x,i)=>{if(y>H-230)newPage();line((i+1)+'. '+x.description,{bold:true});line('Quantity: '+number(x.quantity)+'  ×  '+cash(x.unit_minor)+'  =  '+cash(x.line_minor),{size:28});y+=10;});
+ field('Hospital',data.hospital);if(data.registered_hospital&&data.registered_hospital!==data.hospital)field('Registered hospital',data.registered_hospital);
+ field('Invoice no.',data.invoice_no);field('Invoice date',dt(data.issued_at));field('Patient',data.patient_name);field('Patient ID',data.patient_id);field('MRN',data.mrn);
+ field('Doctor',doctorNames||'Not recorded on invoice');field('Service category',serviceLabels[data.service_category]||'General');
+ section('ITEMIZED SERVICES');tableHeader();data.items.forEach(tableRow);
  if(Array.isArray(data.availability)&&data.availability.length){
   section('UNAVAILABLE / PARTIALLY SUPPLIED ITEMS');
-  data.availability.forEach(x=>{if(y>H-230)newPage();line(x.medicine,{bold:true});line('Prescribed: '+(x.prescribed==null?'Not recorded':number(x.prescribed))+'  •  Supplied: '+number(x.dispensed),{size:28});if(x.reason)line('Reason: '+x.reason,{size:28});});
-  line('Unavailable quantities are not included in the invoice total.',{size:25});
+  data.availability.forEach(x=>{line(x.medicine,{bold:true,size:27});line('Prescribed: '+(x.prescribed==null?'Not recorded':number(x.prescribed))+' · Supplied: '+((x.supplied??x.dispensed)==null?'Not recorded':number(x.supplied??x.dispensed)),{size:26});if(x.reason)line('Reason: '+x.reason,{size:25});});
+  line('Unavailable quantities are not included in the invoice total.',{size:24,color:'#55736e'});
  }
- section('CONFIRMED PAYMENTS');
- data.payments.forEach(x=>line(dt(x.recorded_at)+'  •  '+String(x.method).toUpperCase()+'  •  '+cash(x.amount_minor),{size:28}));
- section('TOTALS AND PAYMENT STATUS');
- line('Invoice total: '+cash(total),{bold:true});line('Confirmed amount received: '+cash(received),{bold:true});line('Outstanding balance: '+cash(balance),{bold:true});line(balance?'PARTIALLY PAID':'PAID IN FULL',{size:35,bold:true,color:'#135d55'});
- line('Copy generated: '+dt(new Date()),{size:24});line('Private hospital record. Share only with the verified authorized recipient.',{size:24});
+ section('BILLING SUMMARY');totalRow('Subtotal (recorded charges)',cash(total));totalRow('Discount','Not recorded');totalRow('Invoice total',cash(total),{large:true});totalRow('Paid (confirmed)',cash(received));totalRow('Balance due',cash(balance),{large:true});
+ if(received>total)line('Confirmed receipts exceed invoice total; review the recorded payment history.',{size:24,color:'#55736e'});
+ line(balance?'PARTIALLY PAID':'PAID IN FULL',{size:30,bold:true,color:'#135d55'});
+ section('CONFIRMED PAYMENTS');data.payments.forEach(x=>line(dt(x.recorded_at)+' · '+clean(x.method||'Not recorded').toUpperCase()+' · '+cash(x.amount_minor),{size:27}));
+ if(y>LIMIT-150)newPage();y+=24;rule(y);y+=34;line('Authorized signature (if required)',{size:25,color:'#55736e'});line('Copy generated: '+dt(new Date()),{size:23,color:'#55736e'});
  finishPage();const blob=assembleInvoicePdf(images);return withPages?{blob,images}:blob;
 }
 function whatsappInvoiceNumber(value){
