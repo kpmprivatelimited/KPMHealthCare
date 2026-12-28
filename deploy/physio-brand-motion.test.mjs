@@ -62,5 +62,5 @@ test('motion is scoped, supports pause and reduced-motion, and is disabled for p
  assert.doesNotMatch(motion,/\.hospital-custom-logo\s*\{/);
  assert.match(html,/id="workspace-brand-motion-toggle"[^>]*hidden[^>]*aria-pressed="false"/);
  assert.match(html,/dashboard\.css\?v=physio-logo-motion1/);
- assert.match(html,/production-setup\.js\?v=physio-logo-motion1/);
+ assert.match(html,/production-setup\.js\?v=physio-course-motion1/);
 });
