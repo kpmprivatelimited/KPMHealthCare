@@ -795,7 +795,50 @@ async function advance(){
   else{factorId=null;await showLimitedAccount();}
 }
 async function run(button,action){button.disabled=true;try{await action();}catch{setWorkspaceLoading(false);status('Unable to complete this step. Check the details and try again.');}finally{button.disabled=false;}}
-$('login').addEventListener('submit',e=>{e.preventDefault();run(e.submitter||e.currentTarget.querySelector('button[type=submit]'),async()=>{const email=$('login-mode').value==='employee'?employeeAlias($('login-username').value):$('email').value.trim(),password=$('password').value; $('password').value='';setWorkspaceLoading(true);const {data,error}=await client.auth.signInWithPassword({email,password});if(error||!data.session)throw error||Error();if(!startIdle(data.session,true))return;await advance();});});
+// Password sign-in feedback is shared by every generated role-specific login page.
+const credentialFailure='Incorrect username/email or password. Please try again.';
+const loginForm=$('login'),loginFeedback=document.createElement('p');
+loginFeedback.id='login-feedback';loginFeedback.className='notice';loginFeedback.hidden=true;loginFeedback.setAttribute('role','alert');loginFeedback.setAttribute('aria-atomic','true');
+$('password').insertAdjacentElement('afterend',loginFeedback);
+const describedBy=$('password').getAttribute('aria-describedby');
+$('password').setAttribute('aria-describedby',[describedBy,loginFeedback.id].filter(Boolean).join(' '));
+function clearLoginFeedback(){loginFeedback.hidden=true;loginFeedback.textContent='';$('password').removeAttribute('aria-invalid');}
+function signInFailure(error){
+  const code=error?.code||'',http=Number(error?.status),message=String(error?.message||'');
+  if(['invalid_credentials','user_not_found','email_not_confirmed','phone_not_confirmed','user_banned'].includes(code)||(!code&&/^(invalid login credentials|invalid credentials|invalid username or password|invalid email or password)\.?$/i.test(message)))return credentialFailure;
+  if(http===429||['over_request_rate_limit','over_email_send_rate_limit'].includes(code))return 'Too many sign-in attempts. Please wait a moment before trying again.';
+  if(http>=500||error?.name==='AuthRetryableFetchError'||error instanceof TypeError)return 'Unable to reach the secure sign-in service. Check your connection and try again.';
+  return 'Sign-in could not be completed. Please try again or contact your administrator.';
+}
+function showLoginFeedback(message){
+  setWorkspaceLoading(false);status('');loginFeedback.hidden=false;loginFeedback.textContent=message;
+  if(message===credentialFailure)$('password').setAttribute('aria-invalid','true');
+  $('password').focus();
+}
+loginForm.addEventListener('input',clearLoginFeedback);
+loginForm.addEventListener('change',clearLoginFeedback);
+loginForm.addEventListener('submit',async e=>{
+  e.preventDefault();const button=e.submitter||loginForm.querySelector('button[type=submit]');if(button.disabled)return;
+  button.disabled=true;clearLoginFeedback();
+  let password=$('password').value,authenticated=false;$('password').value='';
+  try{
+    let email;
+    try{email=$('login-mode').value==='employee'?employeeAlias($('login-username').value):$('email').value.trim();}
+    catch{showLoginFeedback(credentialFailure);return;}
+    setWorkspaceLoading(true);
+    const {data,error}=await client.auth.signInWithPassword({email,password});password='';
+    if(error||!data?.session){showLoginFeedback(signInFailure(error));return;}
+    authenticated=true;
+    if(!startIdle(data.session,true))return;
+    await advance();
+  }catch(error){
+    if(!authenticated)showLoginFeedback(signInFailure(error));
+    else{
+      // Password was accepted. Never label a later session/MFA/permission problem a bad password.
+      clearAccess();$('signout').hidden=false;show('none');status('Signed in, but secure workspace access could not be verified. Refresh to retry or sign out.');
+    }
+  }finally{password='';button.disabled=false;setWorkspaceLoading(false);}
+});
 $('password-setup').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{const password=$('new-password').value;$('new-password').value='';const {error}=await client.auth.updateUser({password});if(error)throw error;markPasswordSetup(false);await advance();});});
 $('employee-password-change').addEventListener('submit',e=>{e.preventDefault();run(e.submitter,async()=>{const password=$('employee-new-password').value,confirm=$('employee-confirm-password').value;if(password!==confirm){status('Passwords do not match.');return;}$('employee-new-password').value='';$('employee-confirm-password').value='';const {data:u}=await client.auth.getUser();const {response,data}=u?.user?.app_metadata?.kpm_password_recovery===true?await employeeRecoveryRequest({action:'complete',password}):await staffRequest({action:'change_employee_password',password});if(!response.ok||!data.changed){status(data.error||'Password change failed.');return;}await client.auth.signOut({scope:'global'});resetLocal('Password saved. Sign in with your new password.');});});
 $('start-enrollment').addEventListener('click',e=>run(e.currentTarget,async()=>{const {data,error}=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'KPM Health Care'});if(error)throw error;factorId=data.id;show('verify');if(data.totp.qr_code.startsWith('data:image/svg+xml'))$('qr-image').src=data.totp.qr_code;$('setup-key').textContent=data.totp.secret;$('qr').hidden=false;status('Scan the QR code and verify the six-digit code.');}));
