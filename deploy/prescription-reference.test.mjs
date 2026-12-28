@@ -1,0 +1,36 @@
+// Synthetic-only renderer and authorization checks; no network, storage or real patient data.
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {File} from 'node:buffer';
+const read=name=>readFileSync(new URL('../auth/'+name,import.meta.url),'utf8');
+const operations=read('clinic-operations.js');
+const a=operations.indexOf('export function assembleInvoicePdf'),b=operations.indexOf('export function localInvoicePdf',a);
+assert(a>=0&&b>a,'Existing A4 PDF assembler unavailable');
+const assembler=operations.slice(a,b).replace(/^export /,'');
+const renderer=read('prescription-pdf.js').replace(/^import .*$/gm,'').replace(/^export /gm,'');
+const drawn=[],grid=[];
+const doc={createElement(){return {getContext(){return {font:'',fillStyle:'',measureText(s){return {width:String(s).length*14}},fillRect(){},strokeRect(...args){grid.push(args)},fillText(s){drawn.push(String(s))}}},toDataURL(){return 'data:image/jpeg;base64,/9j/2Q=='}}}};
+const render=new Function('document','File','atob',assembler+renderer+';return prescriptionReferencePdf;')(doc,File,atob);
+const data={hospitalName:'Synthetic clinic',identity:{prescriber_id:'doctor',display_name:'Original synthetic clinician',specialty:'Synthetic specialty',source:'at_creation'},patient:{id:'p',full_name:'Synthetic patient',mrn:'DEMO-1'},record:{id:'r',patient_id:'p',prescriber_id:'doctor',released:true,medicine:'Synthetic medicine',quantity_prescribed:3,instructions:'Synthetic instruction\n'.repeat(200),starts_on:'2026-12-28'},reportDate:'2026-12-28',clinical:{clinical_note:'Actual synthetic note',care_plan:'Actual synthetic advice'}};
+const pdf=render(data),bytes=Buffer.from(await pdf.arrayBuffer()),s=bytes.toString('latin1');
+assert.equal(pdf.name,'prescription.pdf');assert.equal(pdf.type,'application/pdf');assert(s.startsWith('%PDF-1.4'));assert(s.endsWith('%%EOF\n'));
+const xref=Number(s.match(/startxref\n(\d+)/)[1]);assert.equal(bytes.subarray(xref,xref+4).toString(),'xref');
+assert(Number(s.match(/\/Count (\d+)/)[1])>1);assert.equal(drawn.filter(v=>v==='Synthetic instruction').length,200);
+assert(drawn.includes('Synthetic clinic'));assert(drawn.includes("DOCTOR'S PRESCRIPTION"));assert(drawn.indexOf('Original synthetic clinician')<drawn.indexOf('Synthetic patient'));
+for(const label of ['MEDICINE','DOSE','FREQUENCY','DURATION','INSTRUCTIONS'])assert(drawn.includes(label));
+assert(drawn.includes('Actual synthetic note'));assert(drawn.includes('Actual synthetic advice'));assert(!drawn.includes('Medical registration no.'));assert(!drawn.some(v=>v.includes('DEMO SAMPLE')));assert(grid.length>10);
+drawn.length=0;render({...data,demo:true});assert(drawn.includes('DEMO SAMPLE • NOT FOR CLINICAL USE'));
+assert.throws(()=>render({...data,record:{...data.record,released:false}}));assert.throws(()=>render({...data,identity:{...data.identity,prescriber_id:'wrong'}}));assert.throws(()=>render({...data,patient:{...data.patient,id:'wrong'}}));
+const clinical=read('clinical-workspace.js');
+const start=clinical.indexOf(' function rxPdfButton'),end=clinical.indexOf('\n // Every consultation PDF',start);assert(start>=0&&end>start);
+const source=clinical.slice(start,end);
+const tables={prescriptions:[{...data.record,hospital_id:'h',encounter_id:'e',created_at:'2026-12-28'}],prescription_signers:[{...data.identity,hospital_id:'h',prescription_id:'r'}],patients:[{...data.patient,hospital_id:'h'}],encounters:[{hospital_id:'h',id:'e',patient_id:'p',clinician_id:'doctor',clinical_note:'Private synthetic note'}]};
+const queried=[],generated=[];
+const client={from(table){let rows=[...(tables[table]||[])];queried.push(table);const q={select(){return q},eq(k,v){rows=rows.filter(r=>r[k]===v);return q},limit(n){return Promise.resolve({data:rows.slice(0,n),error:null})}};return q}};
+function action(role){const args={c:client,h:'h',isCurrent:()=>true,check:({data,error})=>{if(error)throw Error(error);return data},rxHospitalName:'Synthetic clinic',pdfActions:f=>f,has:r=>r===role,uid:role==='doctor'?'doctor':'patient',prescriptionReferencePdf:o=>{generated.push(o);return {type:'application/pdf'}},date:v=>v,workflow:{},location:{pathname:'/auth/production-setup.html'}};return new Function(...Object.keys(args),source+';return rxPdfButton;')(...Object.values(args));}
+const record=tables.prescriptions[0],signer=tables.prescription_signers[0],patient=tables.patients[0];
+await action('doctor')(record,signer,patient)();let before=queried.length;await action('patient')(record,signer,patient)();
+assert.equal(generated[0].clinical.clinical_note,'Private synthetic note');assert.equal(generated[1].clinical,null);assert(!queried.slice(before).includes('encounters'));
+record.released=false;await assert.rejects(()=>action('doctor')({...record,released:true},signer,patient)());
+record.released=true;signer.prescriber_id='wrong';await assert.rejects(()=>action('doctor')(record,{...signer,prescriber_id:'doctor'},patient)());
+console.log('PASS: A4 prescription header, grid, 200 wrapped instructions, PDF xref, demo-only marking, matching signer/patient, private notes, fresh release check.');
