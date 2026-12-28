@@ -1,3 +1,4 @@
+import {clinicianDisplayName,clinicianRoleLabel} from './doctor-credentials.js?v=1';
 import {resolveHospitalTheme} from './hospital-theme.js?v=1';
 import {assembleInvoicePdf} from './clinic-operations.js?v=branding1';
 
@@ -5,6 +6,7 @@ import {assembleInvoicePdf} from './clinic-operations.js?v=branding1';
 // rendering service, invented clinical fields, or fabricated handwritten signature.
 export function prescriptionReferencePdf({hospitalName,identity,patient,record,reportDate,clinical=null,signatureMark=null,demo=false,theme='teal'}){
  if(!record?.released||record.cancelled_at||!identity?.display_name||!patient?.full_name||!patient?.mrn||!hospitalName||!record.id||identity.prescriber_id!==record.prescriber_id||patient.id!==record.patient_id)throw Error('Released prescription identity or patient details are unavailable.');
+ const nonMedical=!!identity.professional_designation&&identity.professional_designation!=='Medical Doctor',qualifiedName=clinicianDisplayName(identity.display_name,identity);
  const palette=resolveHospitalTheme(theme),W=1240,H=1754,M=80,CW=W-2*M,BOTTOM=H-120,teal=palette.accent,dark=palette.navy,muted=palette.muted,line=palette.line,images=[];
  let canvas,ctx,y,page=0;
  const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,' ').trim();
@@ -54,7 +56,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
    text('SAMPLE',badgeX+74,83,'bold 24px sans-serif',teal,'center');
   }
   const ruleY=Math.max(143,subY+28);ctx.fillStyle=teal;ctx.fillRect(M,ruleY,CW,3);
-  y=ruleY+61;text("DOCTOR'S PRESCRIPTION",W/2,y,'bold 41px sans-serif',dark,'center');y+=52;
+  y=ruleY+61;text(nonMedical?"CLINICAL MEDICATION RECORD":"DOCTOR'S PRESCRIPTION",W/2,y,'bold 41px sans-serif',dark,'center');y+=52;
   if(page>1){ctx.font='bold 25px sans-serif';for(const v of wrap(patient.full_name+' · '+patient.mrn,CW)){text(v,M,y,'bold 25px sans-serif',dark);y+=33;}y+=12;}
  }
  function ensure(height){if(y+height>BOTTOM)newPage();}
@@ -72,7 +74,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
   // Center the actual captured prescriber under the document title. No invented
   // credentials and no substituted administrator or hospital primary doctor.
   const center=(value,font,color,lineHeight)=>{ctx.font=font;for(const v of wrap(value,CW)){text(v,W/2,y,font,color,'center');y+=lineHeight;}};
-  center(identity.display_name,'bold 33px sans-serif',dark,42);
+  center(qualifiedName,'bold 33px sans-serif',dark,42);
   if(identity.specialty)center(identity.specialty,'27px sans-serif',muted,36);
   if(identity.registration_verified===true&&clean(identity.registration_number))center('Medical registration no. '+identity.registration_number,'25px sans-serif',muted,34);
   if(identity.source==='legacy_profile')center('Clinician identity from existing hospital profile (historical record)','23px sans-serif',muted,32);
@@ -112,7 +114,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
  if(clinical){const noteFields=[['Presenting concern',clinical.chief_complaint],['Examination',clinical.examination],['Assessment',clinical.assessment],['Clinical notes',clinical.clinical_note]].filter(([,v])=>clean(v));if(noteFields.length){section('CLINICAL NOTES  |  LINKED CONSULTATION');for(const [label,value] of noteFields)block(label,value);}}
  rxTable();
  if(clinical&&clean(clinical.care_plan)){section('ADVICE / FOLLOW-UP  |  FROM RECORDED CONSULTATION');block('Care plan and follow-up',clinical.care_plan);}
- section('PRESCRIPTION RECORD');block('Prescription reference',record.id);block('Prescriber of record',identity.display_name);block('Record status','Released to Pharmacy. This is a generated copy of the recorded prescription.');if(signatureMark?.image){if(y+250>BOTTOM)newPage();section('DOCTOR VISUAL E-SIGNATURE');ctx.drawImage(signatureMark.image,M,y,300,100);y+=115;block('Signature evidence','Doctor-owned visual mark captured on '+String(signatureMark.captured_at||'')+'. Official clinician identity is the prescriber of record. Not a cryptographic digital signature.');}else block('Signature evidence','No visual signature mark is available for this recorded version.');
+ section('PRESCRIPTION RECORD');block('Prescription reference',record.id);block(nonMedical?'Clinician of record':'Prescriber of record',qualifiedName);block('Record status','Released to Pharmacy. This is a generated copy of the recorded prescription.');if(signatureMark?.image){if(y+250>BOTTOM)newPage();section(nonMedical?'CLINICIAN VISUAL E-SIGNATURE':'DOCTOR VISUAL E-SIGNATURE');ctx.drawImage(signatureMark.image,M,y,300,100);y+=115;block('Signature evidence',(nonMedical?'Clinician-owned visual mark captured on ':'Doctor-owned visual mark captured on ')+String(signatureMark.captured_at||'')+'. Official clinician identity is the prescriber of record. Not a cryptographic digital signature.');}else block('Signature evidence','No visual signature mark is available for this recorded version.');
  finish();const blob=assembleInvoicePdf(images);if(blob.size>5242880)throw Error('Generated prescription PDF exceeds 5 MB.');
  return new File([blob],'prescription.pdf',{type:'application/pdf'});
 }
