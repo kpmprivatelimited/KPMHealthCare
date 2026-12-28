@@ -1,0 +1,28 @@
+// Synthetic helper regression; no network or patient data.
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const live=await readFile(new URL('../auth/patient-care-summary.js',import.meta.url),'utf8');
+const demo=await readFile(new URL('../auth/demo/demo-assets/patient-care-summary.js',import.meta.url),'utf8');
+assert.equal(live,demo);
+globalThis.document={createElement(tag){return {tag,textContent:'',className:'',children:[],append(...x){this.children.push(...x)}}}};
+const {patientCareSummary,fetchPatientPhysioIds,renderPatientCareSummary}=await import('data:text/javascript;base64,'+Buffer.from(live).toString('base64'));
+const id=n=>'21000000-0000-4c13-8a00-'+String(n).padStart(12,'0'),h=id(11),p=id(31),other=id(32),now=Date.parse('2026-12-28T10:00Z');
+const r=(n,extra={})=>({id:id(n),hospital_id:h,patient_id:p,released:true,cancelled_at:null,report_date:'2026-12-28',...extra}),f=(n,due,extra={})=>({id:id(n),hospital_id:h,patient_id:p,completed:false,cancelled_at:null,due_at:due,...extra});
+const reports=[r(1),r(1),r(2,{released:false}),r(3,{cancelled_at:'date'}),r(4,{patient_id:other}),r(5,{hospital_id:id(12)}),r(6)];
+const followups=[f(11,'2026-12-30T10:00Z'),f(12,'2026-12-29T10:00Z'),f(13,'2026-12-27T10:00Z'),f(14,'2026-12-29T09:00Z',{completed:true}),f(15,'2026-12-29T08:00Z',{cancelled_at:'date'}),f(16,'2026-12-28T11:00Z',{patient_id:other}),f(17,'invalid')];
+const summary=patientCareSummary({hospitalId:h,patientIds:[p],followups,reports,physioIds:new Set([id(1),id(2),id(3),id(4),id(5)]),now});
+assert.deepEqual(summary.physioReports.map(x=>x.id),[id(1)]);
+assert.equal(summary.nextFollowup.id,id(12));assert.equal(summary.openFollowupCount,4);assert.equal(summary.earlierOpenCount,1);
+let request;const api={rpc:async(name,args)=>{request={name,args};return {data:[id(1)]}}};
+const matched=await fetchPatientPhysioIds(api,h,reports,{patientIds:[p]});
+assert.deepEqual([...matched],[id(1)]);assert.equal(request.name,'kpm_my_released_physio_report_ids');assert.deepEqual(request.args.report_ids.sort(),[id(1),id(6)].sort());
+assert.equal(await fetchPatientPhysioIds({rpc:async()=>({data:[id(4)]})},h,reports,{patientIds:[p]}),null);
+assert.equal(await fetchPatientPhysioIds(api,h,reports,{patientIds:[p],isCurrent:()=>false}),null);
+assert.equal(await fetchPatientPhysioIds({rpc:async()=>({error:{message:'failure'}})},h,reports,{patientIds:[p]}),null);
+let clicks=0,current=true;const parent=document.createElement('div');
+renderPatientCareSummary(parent,summary,{isCurrent:()=>current,dateLabel:x=>x,patientDetails:[{id:p,full_name:'Own'},{id:other,full_name:'Other'}],onFollowups:()=>clicks++,onPhysioReports:()=>clicks++});
+assert.equal(parent.children.length,2);assert(parent.children[0].children.some(x=>x.textContent.includes('2026-12-29')));assert(parent.children[1].children.some(x=>x.textContent==='View physiotherapy reports'));
+parent.children[1].children.find(x=>x.tag==='button').onclick();current=false;parent.children[0].children.find(x=>x.tag==='button').onclick();assert.equal(clicks,1);
+const unavailable=patientCareSummary({hospitalId:h,patientIds:[p],followups:[],reports,physioIds:null,now});assert.equal(unavailable.physioClassificationAvailable,false);assert.equal(unavailable.physioReports.length,0);
+const fallback=document.createElement('div');renderPatientCareSummary(fallback,unavailable,{dateLabel:x=>x,onFollowups(){},onPhysioReports(){}});assert.equal(fallback.children.length,1);
+console.log('PASS patient care summary: scope, release, next follow-up, safe classification fallback, guarded shortcuts, exact demo mirror');
