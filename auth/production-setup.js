@@ -1,6 +1,7 @@
 import {renderDoctorSignatureSettings} from './doctor-signature.js?v=doctor-signature1';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub} from './patient-hub.js?v=slot-flow1';
+import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
 import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=branding1';
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=branding1';
@@ -167,6 +168,7 @@ function show(id){
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';if(id==='patient-register')$('page-heading').textContent='Create patient account';
 }
 function clearAccess(){
+  closeProfessionalCredentialDialog();
   $('doctor-signature-panel')?.remove();
   clearWorkspaceTheme();$('hospital-theme-editor')?.replaceChildren();
   planLoadSeq++;subscriptionSeq++;planNotificationSeq++;clearInterval(planNotificationTimer);clearInterval(expiryTimer);$('plan-upgrade-badge').hidden=true;$('plan-upgrade-banner').hidden=true;$('hospital-subscription-panel').hidden=true;$('hospital-subscription-content').replaceChildren();$('platform-plans').hidden=true;$('plan-content').replaceChildren();
@@ -596,6 +598,7 @@ function parseDoctorTiming(value){const match=/^([A-Za-z, ]+) · (\d{2}:\d{2})�
 function formatDoctorTiming(days,from,to,from2='',to2=''){if(!days.length||days.some(d=>!timingDays.includes(d)))throw Error('Select working days.');if(!validTiming(from)||!validTiming(to,true)||from>=to)throw Error('Select a valid start and end time.');if(from2||to2){if(!validTiming(from2)||!validTiming(to2,true)||from2>=to2||from2<to)throw Error('Second shift must start after the first shift ends.');}return timingDays.filter(d=>days.includes(d)).join(', ')+' · '+from+'–'+to+(from2?'; '+from2+'–'+to2:'');}
 function doctorTimingSelect(label,selected,end=false){const wrap=document.createElement('label'),select=document.createElement('select'),blank=document.createElement('option');wrap.textContent=label;select.setAttribute('aria-label',label);blank.value='';blank.textContent='Select time';select.append(blank);for(let min=0;min<1440+(end?1:0);min+=15){const h=Math.floor(min/60),m=min%60,value=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'),option=document.createElement('option');option.value=value;option.textContent=min===1440?'12:00 AM (end of day)':(h%12||12)+':'+String(m).padStart(2,'0')+(h<12?' AM':' PM');select.append(option);}select.value=selected||'';wrap.append(select);return {wrap,select};}
 async function refreshStaff(action='list',target={}){
+  closeProfessionalCredentialDialog();
   const hospital_id=$('staff-hospital').value;if(!hospital_id){staffLicense=null;staffBusy(false);return;}
   const v=accessVersion,seq=++staffVersion;staffLicense=null;staffBusy(true);$('staff-license-notice')?.remove();$('staff-table').replaceChildren();$('staff-status').textContent='Checking staff onboarding…';
   try{
@@ -603,11 +606,13 @@ async function refreshStaff(action='list',target={}){
     if(v!==accessVersion||seq!==staffVersion)return;
     if(!response.ok){renderStaffLicense(hospital_id,null,true);$('staff-status').textContent=data.error||'Staff access could not be verified.';return;}
     await loadStaffLicense(hospital_id,v,seq);if(v!==accessVersion||seq!==staffVersion)return;
-    const {data:who}=await client.auth.getUser();if(v!==accessVersion||seq!==staffVersion)return;const actorId=who?.user?.id;const timingProfiles=await client.from('staff_profiles').select('user_id,display_name,consultation_hours').eq('hospital_id',hospital_id).eq('role','doctor');if(v!==accessVersion||seq!==staffVersion)return;const timingByDoctor=new Map((timingProfiles.data||[]).map(p=>[p.user_id,p]));
+    const {data:who}=await client.auth.getUser();if(v!==accessVersion||seq!==staffVersion)return;const actorId=who?.user?.id;const [timingProfiles,credentials]=await Promise.all([client.from('staff_profiles').select('user_id,role,display_name,consultation_hours').eq('hospital_id',hospital_id),fetchDoctorCredentials(client,hospital_id).catch(()=>null)]);if(v!==accessVersion||seq!==staffVersion)return;const profiles=timingProfiles.data||[],timingByDoctor=new Map(profiles.filter(p=>p.role==='doctor').map(p=>[p.user_id,p])),credentialsByDoctor=new Map((credentials||[]).map(p=>[p.user_id,p]));
     for(const m of data.staff){const tr=document.createElement('tr');
-      const login=m.account_type==='employee'?m.username+' (employee)':m.email;
-      for(const val of [login,roleLabel(m.role)+(m.role==='custom'?' · '+(m.modules||[]).map(id=>customOptions.find(x=>x[0]===id)?.[1]||id).join(', '):m.role==='doctor_admin'?' · '+(m.qualified_roles||[]).map(roleLabel).join(', '):''),m.verified?'Complete':'Pending',m.mfa?'Enabled':'Off (optional)',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){const td=document.createElement('td');td.textContent=val;tr.append(td);}
-      const timingCell=document.createElement('td'),doctorProfile=timingByDoctor.get(m.user_id);
+      const login=m.account_type==='employee'?m.username+' (employee)':m.email,doctorProfile=timingByDoctor.get(m.user_id),credential=credentialsByDoctor.get(m.user_id),employeeProfile=doctorProfile||profiles.find(p=>p.user_id===m.user_id&&p.role===m.role)||profiles.find(p=>p.user_id===m.user_id);
+      const identityCell=document.createElement('td'),name=document.createElement('strong'),account=document.createElement('p');name.textContent=employeeProfile?.display_name?clinicianDisplayName(employeeProfile.display_name,credential):'Name pending verification';account.textContent=login;account.className='muted';identityCell.append(name,account);
+      if(doctorProfile){if(!credentials){const warning=document.createElement('p');warning.textContent='Professional credentials unavailable';warning.className='muted';identityCell.append(warning);}else{if(!credential){const note=document.createElement('p');note.textContent='Professional designation not verified';note.className='muted';identityCell.append(note);}const current=()=>v===accessVersion&&seq===staffVersion&&$('staff-hospital').value===hospital_id&&workspaceMode==='hospital';identityCell.append(credentialControl(client,hospital_id,{...doctorProfile,...credential,user_id:m.user_id},{isCurrent:current,onSaved:()=>refreshStaff(),confirm:message=>kpmConfirm(message),disabled:!sessionClinicalVerified||!m.membership_active}));}}tr.append(identityCell);
+      for(const val of [roleLabel(m.role)+(m.role==='custom'?' · '+(m.modules||[]).map(id=>customOptions.find(x=>x[0]===id)?.[1]||id).join(', '):m.role==='doctor_admin'?' · '+(m.qualified_roles||[]).map(roleLabel).join(', '):''),m.verified?'Complete':'Pending',m.mfa?'Enabled':'Off (optional)',m.approved?'Active (onboarding)':'Pending approval',m.membership_active?'Active':'Inactive']){const td=document.createElement('td');td.textContent=val;tr.append(td);}
+      const timingCell=document.createElement('td');
       if(m.role==='doctor'||m.role==='doctor_admin'){
         if(timingProfiles.error)timingCell.textContent='Unable to load timing';
         else if(!doctorProfile)timingCell.textContent='—';
