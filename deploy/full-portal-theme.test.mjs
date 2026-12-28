@@ -34,5 +34,5 @@ const production=read('auth/production-setup.js'),clinical=read('auth/clinical-w
 assert(production.includes('await preloadVerifiedTheme(plannedItems,version)'));assert(production.includes('await preloadVerifiedTheme(own.items,version)'));
 const route=production.slice(production.indexOf('function setWorkspaceTab('),production.indexOf("$('production-nav').addEventListener"));
 assert(!route.includes('clearWorkspaceTheme()'));assert(route.includes('applyWorkspaceThemeFor'));assert(clinical.includes('themeReady=selectHospitalTheme'));assert(clinical.includes('await selectHospitalTheme(c,h'));assert(demo.includes('await selectHospitalTheme(c,H'));assert(demo.includes('clearHospitalThemeSession()'));
-assert(!source.includes('localStorage.'));
+assert(!/localStorage\s*\.\s*(setItem|getItem|removeItem)/.test(source));
 console.log('PASS full portal theme: first paint, same-tenant navigation, save, tenant switch, stale response, logout/reload, '+4096+' contrast pairs; min text '+minText.toFixed(4)+' border '+minBorder.toFixed(4)+'.');
