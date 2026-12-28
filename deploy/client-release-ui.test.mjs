@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 const js=read('auth/production-setup.js'),html=read('auth/production-setup.html'),clinical=read('auth/clinical-workspace.js');
 assert(html.includes('<title>Opening secure workspace…</title>'));
-assert(html.includes('<h1>Secure workspace</h1>'));
+assert(html.includes('<h1>Connecting securely</h1>'));
 assert(html.includes('<strong>KPM Health Care</strong>')); // public login branding remains
 assert(html.includes('id="nav-readiness" data-tab="readiness" hidden'));
 assert(js.includes("nav-readiness').hidden=workspaceMode!=='super'"));
