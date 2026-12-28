@@ -608,3 +608,35 @@ body{font-family:Inter,system-ui,sans-serif}
 #clinical-workspace .kpm-physio-session-history .clinical-actions>button{min-height:44px;white-space:normal}
 @media(max-width:1060px){#clinical-workspace .kpm-physio-course-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){#clinical-workspace :is(.kpm-physio-identity,.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history){padding:13px}#clinical-workspace .kpm-physio-identity-facts{grid-template-columns:1fr}#clinical-workspace .kpm-physio-treatment-actions button{flex:1 1 100%}}
+
+/* Approved blue-green treatment-course palette. Local only: hospital-wide theme is unchanged. */
+#clinical-workspace :is(.kpm-physio-identity,.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history){
+ --physio-blue:#1b6485;--physio-teal:#08766d;--physio-ink:#173648;--physio-line:#cbdde4;--physio-pale:#eef5f7;
+ border-color:var(--physio-line);color:var(--physio-ink)
+}
+#clinical-workspace .kpm-physio-identity{background:#fff;border-left-color:var(--physio-blue)}
+#clinical-workspace .kpm-physio-identity h3{font-size:22px}
+#clinical-workspace :is(.kpm-physio-identity,.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history) h3{color:var(--physio-ink)}
+#clinical-workspace .kpm-physio-course-overview{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:4px 24px;align-items:start}
+#clinical-workspace .kpm-physio-course-overview>h3{grid-column:1}
+#clinical-workspace .kpm-physio-course-overview>.kpm-physio-course-progress{grid-column:2}
+#clinical-workspace .kpm-physio-course-overview>p:nth-of-type(1){grid-column:1}
+#clinical-workspace .kpm-physio-course-overview>p:nth-of-type(2){grid-column:2}
+#clinical-workspace .kpm-physio-course-overview>details,#clinical-workspace .kpm-physio-course-overview>p:nth-of-type(n+3){grid-column:1/-1}
+#clinical-workspace .kpm-physio-course-progress .kpm-live-total{background:#e5f4f1;color:#17463f}
+#clinical-workspace .kpm-physio-course-progress progress{accent-color:var(--physio-teal)}
+#clinical-workspace :is(.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history) details,#clinical-workspace .kpm-physio-optional{
+ border-color:#cbdde4;background:#f3f8f9
+}
+#clinical-workspace .kpm-physio-history-card{background:#f3f8f9!important}
+#clinical-workspace :is(.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history) summary,#clinical-workspace .kpm-physio-optional>summary{color:#1b6485}
+#clinical-workspace :is(.kpm-physio-course-overview,.kpm-physio-session-editor,.kpm-physio-session-history) summary:focus-visible,#clinical-workspace .kpm-physio-optional>summary:focus-visible{outline-color:#1b6485}
+#clinical-workspace .kpm-physio-history-fields strong{color:var(--physio-ink)}
+#clinical-workspace .kpm-physio-session-history .notice{background:#e5f4f1;border-color:#b9dcd5;color:#17463f}
+#clinical-workspace :is(.kpm-physio-session-editor,.kpm-physio-session-history) .primary:not(.kpm-dialog-danger){background:#1b6485;border-color:#1b6485;color:#fff}
+#clinical-workspace :is(.kpm-physio-session-editor,.kpm-physio-session-history) .primary:not(.kpm-dialog-danger):hover{background:#174e68;border-color:#174e68}
+#clinical-workspace :is(.kpm-physio-session-editor,.kpm-physio-session-history) .secondary{background:#fff;border-color:#a9c5d3;color:#1b6485}
+#clinical-workspace :is(.kpm-physio-session-editor,.kpm-physio-session-history) .secondary:hover{background:#eef5f7;border-color:#1b6485}
+#clinical-workspace .kpm-physio-session-editor :is(input,select,textarea):not([disabled]):hover{border-color:#1b6485}
+#clinical-workspace .kpm-physio-session-editor :is(input,select,textarea):focus-visible{outline:2px solid #1b6485;outline-offset:2px}
+@media(max-width:1060px){#clinical-workspace .kpm-physio-course-overview{grid-template-columns:minmax(0,1fr)}#clinical-workspace .kpm-physio-course-overview>*{grid-column:1!important}}
