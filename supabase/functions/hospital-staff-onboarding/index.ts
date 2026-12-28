@@ -92,6 +92,31 @@ Deno.serve(async(req:Request)=>{
     if(role==="custom"&&selection)return await admin.rpc("kpm_stage_custom_staff",{h:id,target:uid,actor,requested:selection.modules,qualification:selection.qualification,verified:selection.verified});
     return await admin.from("memberships").insert({hospital_id:id,user_id:uid,role,active:false});
   }
+  async function identityRPC(op:string,payload:Record<string,unknown>={}){
+    const {data,error}=await admin.rpc("kpm_staff_identity_reservation",{h:id,actor,op,payload});
+    if(error||!data)throw Error("Staff identity check unavailable");
+    return data;
+  }
+  const claimedDisplay=typeof b.staff_display_name==="string"?b.staff_display_name.trim():"";
+  const identityRole=String(b.role||"");
+  const clinicalIdentity=["doctor","nurse","pharmacist","lab_technician"].includes(identityRole)||(identityRole==="custom"&&!!selection?.modules.some(x=>qualifiedModules.includes(x)));
+  async function reserveIdentity(login:string,reference:string){
+    if(claimedDisplay.length<2||claimedDisplay.length>120||/[\x00-\x1f\x7f]/.test(claimedDisplay))return {error:reply(400,{error:"Enter the staff member’s actual full name."})};
+    const credential=typeof b.identity_credential_reference==="string"?b.identity_credential_reference.trim():"";
+    if(reference&&!/^[A-Za-z0-9][A-Za-z0-9._/-]{2,79}$/.test(reference))return {error:reply(400,{error:"Enter the actual valid employee ID or staff reference."})};
+    if(credential&&(credential.length<5||credential.length>240||/[\x00-\x1f\x7f]/.test(credential)))return {error:reply(400,{error:"Enter a valid independently verified credential reference."})};
+    const result=await identityRPC("reserve",{display_name:claimedDisplay,staff_reference:reference,login_label:login,role:identityRole,clinical_identity:clinicalIdentity,credential_reference:credential,distinct_person_verified:b.identity_distinct_verified===true,match_token:typeof b.identity_match_token==="string"?b.identity_match_token:""});
+    if(!result.reserved)return {error:reply(409,{error:result.pending?"A matching account is being created or needs reconciliation. Check the existing staff account before retrying.":result.can_disambiguate?"A matching staff name exists in this hospital. Use that account if it is the same person; only verify a different person if independently confirmed.":"This employee ID or login already belongs to a staff account. Use View / Manage on the existing account.",duplicate_matches:result.matches,identity_match_token:result.match_token,can_disambiguate:result.can_disambiguate,clinical_identity:clinicalIdentity})};
+    return {token:String(result.reservation_id)};
+  }
+  function definiteAuthRejection(error:any){return [400,409,422].includes(Number(error?.status))&&["email_exists","user_already_exists","weak_password","validation_failed","email_address_invalid","bad_json"].includes(String(error?.code||""));}
+  async function releaseIdentity(token:string){try{return (await identityRPC("release",{reservation_id:token})).released===true;}catch{return false;}}
+  async function finalizeIdentity(token:string,uid:string){try{return (await identityRPC("finalize",{reservation_id:token,user_id:uid})).linked===true;}catch{return false;}}
+  if(b.action==="approve"&&h.active){
+    if(!uuid.test(String(b.user_id)))return reply(400,{error:"Invalid employee"});
+    const checked=await identityRPC("approval_name",{user_id:b.user_id,display_name:typeof b.display_name==="string"?b.display_name:null});
+    if(checked.allowed!==true)return reply(409,{error:"The verified name must match the staff account’s recorded name. Confirm the real identity; contact KPM for an audited name correction."});
+  }
   if(customRequested&&["approve","revoke"].includes(b.action)){
     const target=String(b.user_id);
     if(!h.active||!uuid.test(target)||!customBy.has(target))return reply(409,{error:"Custom role account unavailable."});
@@ -105,12 +130,15 @@ Deno.serve(async(req:Request)=>{
     const loginType=b.login_type;
     if((!roles.includes(role)&&!(role==="custom"&&selection))||!usernamePattern.test(username)||(username.includes("..")||username.endsWith("."))||!["employee_id","employee_name"].includes(loginType)||!validPassword(b.password))return reply(400,{error:"Enter a unique username (3–48 letters, numbers, dots, underscores or hyphens), staff role and strong temporary password (8–72 bytes)."});
     const email=internalEmail(username);
+    const reference=loginType==='employee_id'?username:typeof b.identity_staff_reference==='string'?b.identity_staff_reference.trim():'';
+    const reservation=await reserveIdentity(username,reference);if(reservation.error)return reservation.error;const token=reservation.token!;
     // Reserved internal login only; not a real mailbox. The administrator verifies employee identity.
     const {data:i,error:ie}=await admin.auth.admin.createUser({email,password:b.password,email_confirm:true,app_metadata:{kpm_employee:true,kpm_username:username,kpm_login_type:loginType,kpm_hospital_id:id,kpm_password_pending:true}});
-    if(ie||!i?.user?.id||i.user.email?.toLowerCase()!==email)return reply(409,{error:"Unable to create employee. Username may already exist or password may be invalid."});
+    if(ie||!i?.user?.id||i.user.email?.toLowerCase()!==email){if(!i?.user?.id&&definiteAuthRejection(ie))await releaseIdentity(token);return reply(409,{error:"Unable to create employee. Username may already exist or password may be invalid. If the outcome is uncertain, contact KPM before retrying."});}
     const uid=i.user.id;
     const {error:e}=await stage(uid,role);
-    if(e){const {error:cleanup}=await admin.auth.admin.deleteUser(uid);const seat=typeof e.message==="string"&&e.message.startsWith("Licensed user limit reached.");return reply(seat&&!cleanup?409:503,{error:cleanup?"Account staging incomplete; contact KPM before retrying.":seat?e.message:"Could not stage employee; retry."});}
+    if(e){const {error:cleanup}=await admin.auth.admin.deleteUser(uid);if(!cleanup)await releaseIdentity(token);const seat=typeof e.message==="string"&&e.message.startsWith("Licensed user limit reached.");return reply(seat&&!cleanup?409:503,{error:cleanup?"Account staging incomplete; contact KPM before retrying.":seat?e.message:"Could not stage employee; retry."});}
+    if(!await finalizeIdentity(token,uid))return reply(503,{error:"Employee staged inactive; identity reconciliation required. Contact KPM before retrying."});
     const {error:a}=await admin.from("audit_events").insert({hospital_id:id,actor_id:actor,entity:"staff_employee_"+role,operation:"INSERT",record_id:uid});
     if(a)return reply(503,{error:"Employee staged inactive, but audit incomplete. Contact KPM before retrying."});
     return reply(201,{username});
@@ -118,22 +146,26 @@ Deno.serve(async(req:Request)=>{
   if(b.action==="invite"){
     const role=String(b.role),email=typeof b.email==="string"?b.email.trim().toLowerCase():"";
     if((!roles.includes(role)&&!(role==="custom"&&selection))||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||email.split("@").length!==2||email.endsWith(".kpm.invalid")||email.endsWith("@kpm.invalid"))return reply(400,{error:"Invalid email or staff role"});
+    const reference=typeof b.identity_staff_reference==="string"?b.identity_staff_reference.trim():"";
+    const reservation=await reserveIdentity(email,reference);if(reservation.error)return reservation.error;const token=reservation.token!;
     let scanned=false;
     for(let page=1;page<=10;page++){
       const {data,error}=await admin.auth.admin.listUsers({page,perPage:1000});
-      if(error)throw error;if(data.users.some(x=>x.email?.toLowerCase()===email))return reply(409,{error:"Account already exists. Contact KPM for reassignment or recovery."});
+      if(error){await releaseIdentity(token);throw error;}if(data.users.some(x=>x.email?.toLowerCase()===email)){await releaseIdentity(token);return reply(409,{error:"Account already exists. Contact KPM for reassignment or recovery."});}
       if(data.users.length<1000){scanned=true;break;}
     }
-    if(!scanned)return reply(503,{error:"Account check requires a trusted operator"});
+    if(!scanned){await releaseIdentity(token);return reply(503,{error:"Account check requires a trusted operator"});}
     const {data:i,error:ie}=await admin.auth.admin.generateLink({type:"invite",email,options:{redirectTo:setup}});
-    if(ie||!i?.user?.id||!i.properties?.hashed_token||i.user.email?.toLowerCase()!==email||i.user.email_confirmed_at)return reply(409,{error:"Unable to generate a new staff invitation"});
+    if(ie||!i?.user?.id||!i.properties?.hashed_token||i.user.email?.toLowerCase()!==email||i.user.email_confirmed_at){if(!i?.user?.id&&definiteAuthRejection(ie))await releaseIdentity(token);return reply(409,{error:"Unable to generate a new staff invitation. If the outcome is uncertain, contact KPM before retrying."});}
     const {error:e}=await stage(i.user.id,role);
-    if(e){const {error:cleanup}=await admin.auth.admin.deleteUser(i.user.id);const seat=typeof e.message==="string"&&e.message.startsWith("Licensed user limit reached.");return reply(seat&&!cleanup?409:503,{error:cleanup?"Invitation incomplete. Contact KPM before retrying.":seat?e.message:"Invitation could not be staged."});}
+    if(e){const {error:cleanup}=await admin.auth.admin.deleteUser(i.user.id);if(!cleanup)await releaseIdentity(token);const seat=typeof e.message==="string"&&e.message.startsWith("Licensed user limit reached.");return reply(seat&&!cleanup?409:503,{error:cleanup?"Invitation incomplete. Contact KPM before retrying.":seat?e.message:"Invitation could not be staged."});}
+    if(!await finalizeIdentity(token,i.user.id))return reply(503,{error:"Invitation staged inactive; identity reconciliation required. Contact KPM before retrying."});
     const {error:a}=await admin.from("audit_events").insert({hospital_id:id,actor_id:actor,entity:"staff_invitation_"+role,operation:"INSERT",record_id:i.user.id});
     if(a)return reply(503,{error:"Invitation audit incomplete. Contact KPM."});
     return reply(200,{link:setup+"#"+new URLSearchParams({type:"invite",token_hash:i.properties.hashed_token})});
   }
   if(b.action!=="list"&&(customBy.has(b.user_id)||combinedBy.get(b.user_id)?.managed_roles.includes(b.role)||!roles.includes(b.role)||!uuid.test(String(b.user_id))||!members.some(m=>m.user_id===b.user_id&&m.role===b.role&&(h.active||!m.active))))return reply(409,{error:"Only staged staff can be reviewed"});
+  const identityNames=await identityRPC("list_names");
   const list=[];
   for(const m of members){
     const {data:a,error:ae}=await admin.auth.admin.getUserById(m.user_id);
@@ -151,7 +183,7 @@ Deno.serve(async(req:Request)=>{
         if(error)throw error;reviewed=desired;
       }
     }
-    list.push({user_id:m.user_id,role:m.role,email:employee?null:a.user?.email||"Unknown",username:employee?a.user.app_metadata.kpm_username:null,account_type:employee?"employee":"email",verified,mfa,approved:reviewed,membership_active:m.active});
+    list.push({user_id:m.user_id,identity_name:identityNames[m.user_id]||null,role:m.role,email:employee?null:a.user?.email||"Unknown",username:employee?a.user.app_metadata.kpm_username:null,account_type:employee?"employee":"email",verified,mfa,approved:reviewed,membership_active:m.active});
   }
   const grouped=[];
   const seen=new Set<string>();
