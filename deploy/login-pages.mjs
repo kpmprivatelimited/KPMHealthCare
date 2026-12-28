@@ -1,20 +1,20 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 const base=readFileSync('dist/auth/production-setup.html','utf8');
 const pages=[
- ['administrator','Administrator','Hospital administration','Manage your hospital and team','For Super Admin and Hospital Admin accounts.','Administrator email','Use your registered administrator email.','For help with your account, contact your KPM administrator.'],
+ ['administrator','Administrator','Hospital administration','Manage your hospital and team','For Super Admin, Hospital Admin and verified Doctor + Hospital Admin accounts.','Email or employee ID / username','Use your existing administrator email or employee ID / username.','Use the same account credentials. Hospital Admin access must already be approved. For help, contact your hospital administrator.'],
  ['staff','Staff','Clinical workspace','Care for your patients','For doctors, nurses and other staff invited by email.','Staff email','Use the email on your hospital invitation.','Ask your hospital administrator for help with your invitation or password.'],
  ['patient','Patient','Patient portal','Your health in one place','Create one account, connect to hospitals, request appointments and view your own verified health records.','Patient email','Use the email registered with your hospital.','Verify your email to create an account. Each hospital must verify your identity before sharing records.'],
  ['employee','Employee','Employee workspace','Your hospital workday','Use the employee account created by your hospital. No email address is required.','Employee ID or username','Enter the ID or username your hospital assigned.','Ask your hospital administrator for your username or a password reset.']
 ];
 for(const [path,role,section,heading,summary,label,hint,help] of pages){
- const employee=path==='employee';
+ const employee=path==='employee',administrator=path==='administrator';
  const field=employee?'login-username':'email';
- const mode=employee?'employee':'email';
+ const mode=employee?'employee':administrator?'administrator':'email';
  const form=`<form id="login" hidden data-role-title="${role} sign in">
  <h2>${section}</h2>
  <input id="login-mode" type="hidden" value="${mode}">
  <div id="email-login-fields"${employee?' hidden':''}><label for="email">${employee?'Email':label}</label>
- <input id="email" type="email" placeholder="name@example.com" autocomplete="username" autocapitalize="none" spellcheck="false" ${employee?'disabled':'required'}></div>
+ <input id="email" type="${administrator?'text':'email'}" placeholder="${administrator?'Email or employee ID / username':'name@example.com'}" maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" ${employee?'disabled':'required'}></div>
  <div id="employee-login-fields"${employee?'':' hidden'}><label for="login-username">Employee ID or username</label>
  <input id="login-username" maxlength="48" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Enter your employee ID or username" ${employee?'required':'disabled'}></div>
  <label for="password">Password</label><input id="password" placeholder="Enter password" type="password" required autocomplete="current-password">

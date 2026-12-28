@@ -51,6 +51,27 @@ function employeeAlias(username){
   if(!/^[a-z0-9][a-z0-9._-]{2,47}$/.test(username)||username.includes('..')||username.endsWith('.'))throw Error('Invalid employee login');
   return username+'@staff.kpm.invalid';
 }
+// Resolve admin email and employee username to an existing identity only.
+function resolveLoginIdentifier(mode,email,username){
+ if(mode==='employee')return employeeAlias(username);
+ const value=email.trim();
+ if(mode==='administrator'&&!value.includes('@'))return employeeAlias(value);
+ return value;
+}
+// Account overview is server-derived; input mode never conveys permission.
+function administratorPortalEligible(overview,user){
+ if(overview?.mode==='super')return true;
+ if(overview?.mode!=='staff'||!Array.isArray(overview.items))return false;
+ const employee=user?.app_metadata?.kpm_employee===true;
+ return overview.items.some(item=>item.role==='hospital_admin'&&(!employee||(item.approved===true&&item.membership_active===true&&item.hospital_active===true&&item.can_manage===true)));
+}
+function denyAdministratorPortal(overview,user){
+ show('done');
+ $('access-message').textContent='This account does not have active Hospital Admin access. Sign in through your assigned portal, or sign out to use another administrator account.';
+ const other=$('access-other-login');const employee=user?.app_metadata?.kpm_employee===true,patient=overview?.mode==='staff'&&Array.isArray(overview.items)&&overview.items.length>0&&overview.items.every(x=>x.role==='patient');
+ other.href=employee?'/auth/employee':patient?'/auth/patient':'/auth/staff';other.textContent=employee?'Open Employee Portal':patient?'Open Patient Portal':'Open Staff Portal';other.hidden=false;
+ status('Administrator access is unavailable for this account.');
+}
 function loginMode(){const employee=$('login-mode').value==='employee';$('email-login-fields').hidden=employee;$('employee-login-fields').hidden=!employee;$('email').disabled=employee;$('email').required=!employee;for(const id of ['login-username']){$(id).disabled=!employee;$(id).required=employee;}$('password').value='';}
 $('login-mode').addEventListener('change',loginMode);
 let staffLicense=null;
@@ -163,7 +184,7 @@ function show(id,keepLoading=false){
   $('production-card').classList.toggle('production-admin',dashboard);
   $('production-shell').classList.toggle('production-workspace',dashboard);
   $('production-sidebar').hidden=!dashboard;$('production-topbar').hidden=!dashboard;
-  $('release-panel').hidden=true;$('release-documents-panel').hidden=true;$('patient-hub-panel').hidden=true;$('hospital-subscription-panel').hidden=true;$('hospital-branding-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;$('dashboard-security-shortcut').hidden=true;
+  $('access-other-login').hidden=true;$('release-panel').hidden=true;$('release-documents-panel').hidden=true;$('patient-hub-panel').hidden=true;$('hospital-subscription-panel').hidden=true;$('hospital-branding-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;$('dashboard-security-shortcut').hidden=true;
   if(!dashboard){clearWorkspaceTheme();setWorkspaceBrand(keepLoading?'Secure workspace':'KPM Health Care',!keepLoading);document.title=keepLoading?'Opening secure workspace…':loginTitle?loginTitle+' | KPM Health Care':'KPM Health Care | Sign in';clinical?.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
   $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':id==='login'?(loginTitle||'Welcome back'):'Secure your hospital account';
   $('setup-description').hidden=id==='admin'||id==='hospital-admin'||id==='limited-account';
@@ -204,7 +225,9 @@ async function loadAccess(){
     const overview=await response.json();
     if(version!==accessVersion||!idleKey||!idleRemaining())return;
     sessionMfa=a.nextLevel==='aal2';sessionClinicalVerified=a.currentLevel==='aal2'||(a.currentLevel==='aal1'&&!sessionMfa);
+    // Pending password setup is self-service only, not workspace access.
     if(overview.mode==='setup'){show('employee-password-change');status('Set your private password to continue.');return;}
+    if(loginTitle==='Administrator sign in'&&!administratorPortalEligible(overview,u.user)){denyAdministratorPortal(overview,u.user);return;}
     if(overview.mode!=='super'){
       const own=overview;
       const patientOnly=(own.mode==='staff'&&Array.isArray(own.items)&&(own.items.length>0||loginTitle==='Patient sign in')&&own.items.every(x=>x.role==='patient'))||(own.mode==='unassigned'&&loginTitle==='Patient sign in');
@@ -898,7 +921,7 @@ loginForm.addEventListener('submit',async e=>{
   let password=$('password').value,authenticated=false;$('password').value='';
   try{
     let email;
-    try{email=$('login-mode').value==='employee'?employeeAlias($('login-username').value):$('email').value.trim();}
+    try{email=resolveLoginIdentifier($('login-mode').value,$('email').value,$('login-username').value);}
     catch{showLoginFeedback(credentialFailure);return;}
     setWorkspaceLoading(true);
     const {data,error}=await client.auth.signInWithPassword({email,password});password='';
