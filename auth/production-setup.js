@@ -3,7 +3,7 @@ import {createLoginEmailSettings} from './login-email-settings.js?v=secure-email
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
 import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=staff-forms1';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=physio-pro2';
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=full-theme2';
 import {mountInvoiceAddresses} from './hospital-invoice-addresses.js?v=1';
@@ -13,7 +13,7 @@ const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub,loginEmailSettings;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=physio-course1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=physio-pro2');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
@@ -864,7 +864,7 @@ function setWorkspaceTab(tab,context={}){
     $('page-heading').tabIndex=-1;
     $('page-heading').focus();
   }
-  for(const b of $('production-nav').querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
+  for(const b of $('production-nav').querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active){b.setAttribute('aria-current','page');const legacy=b.closest('details.clinical-legacy-modules');if(legacy)legacy.open=true;}else b.removeAttribute('aria-current');}
   $('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');
   if(tab==='staff'&&canManageStaff)void refreshStaff();
   if(tab==='hospitals'&&workspaceMode==='super'&&$('manage-hospital').value)void reviewOnboarding();
@@ -1326,9 +1326,9 @@ function planTitle(key){return ({basic:'Basic',premium:'Premium',enterprise:'Ent
 function planMoney(minor){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(minor)/100);}
 async function hospitalPlanItems(items){
  const ids=[...new Set(items.map(x=>x.id))];
- const results=await Promise.all(ids.map(async h=>{try{const {data,error}=await client.rpc('kpm_plan_access',{h});if(error||!Array.isArray(data?.modules))throw Error('Plan not verified');return [h,data];}catch{return [h,null];}}));
+ const results=await Promise.all(ids.map(async h=>{try{const [plan,profile]=await Promise.all([client.rpc('kpm_plan_access',{h}),Promise.resolve(client.rpc('kpm_hospital_workspace_profile',{h,op:'get',payload:{}})).catch(()=>({error:true}))]);const {data,error}=plan;if(error||!Array.isArray(data?.modules))throw Error('Plan not verified');return [h,{...data,workspace_key:!profile.error&&profile.data?.workspace_key==='physiotherapy'?'physiotherapy':'standard'}];}catch{return [h,null];}}));
  const byId=new Map(results);
- return items.map(x=>{const d=byId.get(x.id),actorAdmin=items.some(a=>a.id===x.id&&a.role==='hospital_admin'),licenseReady=!!d&&(d.license_version===1||Object.hasOwn(d,'included_users')||(!actorAdmin&&Object.hasOwn(d,'term_status'))),expired=licenseReady&&d?.term_status==='expired';return {...x,plan_key:d?.plan_key,plan_modules:expired&&x.role!=='patient'?[]:d?.modules||[],plan_monthly_minor:d?.monthly_minor,plan_unavailable:!d,plan_expired:expired,plan_expires_on:licenseReady?d.expires_on:null};});
+ return items.map(x=>{const d=byId.get(x.id),actorAdmin=items.some(a=>a.id===x.id&&a.role==='hospital_admin'),licenseReady=!!d&&(d.license_version===1||Object.hasOwn(d,'included_users')||(!actorAdmin&&Object.hasOwn(d,'term_status'))),expired=licenseReady&&d?.term_status==='expired';return {...x,workspace_key:d?.workspace_key||'standard',plan_key:d?.plan_key,plan_modules:expired&&x.role!=='patient'?[]:d?.modules||[],plan_monthly_minor:d?.monthly_minor,plan_unavailable:!d,plan_expired:expired,plan_expires_on:licenseReady?d.expires_on:null};});
 }
 function planNode(tag,text,className){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(className)x.className=className;return x;}
 function planAction(text,onClick,primary=false){const b=planNode('button',text,primary?'primary':'secondary');b.type='button';b.onclick=onClick;return b;}
@@ -1381,6 +1381,12 @@ async function renderSubscriptionPlans(preselected='',requestedPlan='',requested
    catch(e){if(current()){status.textContent='Unable to save template: '+e.message;notifyClinic(status.textContent,true);}}finally{if(current())save.disabled=false;}
   },true);card.append(save);grid.append(card);
  }
+ const profilePanel=planNode('section',undefined,'panel plan-assignment');profilePanel.append(planNode('h2','Workspace plan / specialty'),planNode('p','Choose the default module layout for a client. This does not change its commercial subscription, fees, licenses, data, approvals or assigned role permissions. Other included modules remain available.','muted'));root.append(profilePanel);
+ const profileHospital=planNode('select'),profileChoice=planNode('select'),profileStatus=planNode('p','Select a client hospital.','notice'),profileHospitalLabel=planNode('label','Client hospital'),profileChoiceLabel=planNode('label','Specialty workspace');profileHospitalLabel.append(profileHospital);profileChoiceLabel.append(profileChoice);profilePanel.append(profileHospitalLabel,profileChoiceLabel,profileStatus);
+ planOptions(profileHospital,superRows.map(h=>[h.id,h.name]),'Choose a client hospital');planOptions(profileChoice,[['standard','Standard hospital workspace'],['physiotherapy','Physiotherapy treatment workspace']]);profileChoice.disabled=true;let profileSeq=0,profileSaved='';
+ const profileSave=planAction('Apply workspace profile',async()=>{const token=profileSeq,h=profileHospital.value,key=profileChoice.value;if(!current()||!h||!key||key===profileSaved)return;if(!await kpmConfirm('Apply '+(key==='physiotherapy'?'Physiotherapy':'Standard')+' workspace to this client? Only navigation/layout changes; commercial plan, licenses, expiry and clinical records stay unchanged.',{title:'Apply workspace profile',button:'Apply profile'})||!current()||token!==profileSeq)return;profileSave.disabled=true;profileHospital.disabled=profileChoice.disabled=true;try{const {data,error}=await client.rpc('kpm_hospital_workspace_profile',{h,op:'set',payload:{workspace_key:key,confirmed:true}});if(error||data?.workspace_key!==key)throw Error(error?.message||'Workspace change could not be verified.');if(current()&&token===profileSeq){profileSaved=key;profileStatus.textContent='Workspace profile applied. Client sees the new layout on next sign-in or refresh.';notifyClinic(profileStatus.textContent);}}catch(e){if(current()&&token===profileSeq)profileStatus.textContent='Unable to apply workspace profile: '+e.message;}finally{if(current()&&token===profileSeq){profileHospital.disabled=profileChoice.disabled=false;profileSave.disabled=profileChoice.value===profileSaved;}}},true);profileSave.disabled=true;profilePanel.append(profileSave);
+ async function loadWorkspaceProfile(){const h=profileHospital.value,token=++profileSeq;profileSaved='';profileSave.disabled=true;profileChoice.disabled=true;if(!h){profileStatus.textContent='Choose a client hospital.';return;}profileStatus.textContent='Loading workspace profile…';try{const {data,error}=await client.rpc('kpm_hospital_workspace_profile',{h,op:'get',payload:{}});if(error||!['standard','physiotherapy'].includes(data?.workspace_key))throw Error('Workspace profile unavailable');if(current()&&token===profileSeq){profileSaved=data.workspace_key;profileChoice.value=profileSaved;profileChoice.disabled=false;profileStatus.textContent='Current profile: '+(profileSaved==='physiotherapy'?'Physiotherapy treatment':'Standard hospital')+'.';}}catch(e){if(current()&&token===profileSeq)profileStatus.textContent=e.message;}}
+ profileHospital.onchange=()=>void loadWorkspaceProfile();profileChoice.onchange=()=>{profileSave.disabled=!profileSaved||profileChoice.value===profileSaved;};if(preselected&&superRows.some(x=>x.id===preselected)){profileHospital.value=preselected;void loadWorkspaceProfile();}
  const assign=planNode('section',undefined,'panel plan-assignment');assign.append(planNode('h2','Assign plan to client hospital'),planNode('p','The assignment takes effect for that client only. Review removed modules before confirming. Existing records, clinical approval and staff roles are retained.','muted'));root.append(assign);
  const hospitalLabel=planNode('label','Client hospital'),hospital=planNode('select');hospitalLabel.append(hospital);assign.append(hospitalLabel);planOptions(hospital,superRows.map(h=>[h.id,h.name]),'Choose a client hospital');
  const active=planNode('div',undefined,'notice'),selectLabel=planNode('label','Select plan'),select=planNode('select'),preview=planNode('div'),periodLabel=planNode('label','Billing period'),period=planNode('select'),termSummary=planNode('div',undefined,'notice'),paidLabel=planNode('label',undefined,'plan-check'),paid=planNode('input');paid.type='checkbox';paidLabel.append(paid,planNode('span','I have independently verified the subscription payment for this client and period (or approved the selected zero-charge amount).'));selectLabel.append(select);periodLabel.append(period);assign.append(active,selectLabel,periodLabel,preview,termSummary,paidLabel);

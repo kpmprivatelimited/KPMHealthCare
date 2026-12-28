@@ -520,7 +520,50 @@ export async function revenueDashboard(root,h,c,isCurrent){
  table(sec,['Service','Total billed','Cash today','UPI today','Cash received','UPI received','Other payments','Outstanding'],d.service_totals.map(x=>[serviceLabels[x.category]||x.category,fmt(x.billed),fmt(x.cash_today),fmt(x.upi_today),fmt(x.cash),fmt(x.upi),fmt(x.other),fmt(x.outstanding)]));root.append(sec);
 }
 
-export async function billingServiceCharges(root,h,c,{isCurrent,confirm,reload,canIssue}){
+// Explicitly selected, documented physiotherapy care. No package credit or automatic charges.
+export async function physioBilling(root,h,c,{isCurrent,confirm,reload,canIssue}){
+ const p=panel(root,'Physiotherapy session & course billing','Choose a saved completed session or one agreed treatment-course package. Enter the actual approved fee and verify the care has not already been billed manually. Clinical visit counts are not a prepaid-credit ledger.');
+ const status=live(p,'Loading saved treatment courses…');let courses;
+ try{courses=await rpc(c,'kpm_physio_billing',{h,op:'list',payload:{}});}catch(e){if(isCurrent())status.textContent='Physiotherapy billing unavailable: '+e.message;return;}
+ if(!isCurrent())return;
+ if(!Array.isArray(courses)||!courses.length){status.textContent='No saved physiotherapy courses available. Create the actual care course in Treatment courses first.';return;}
+ status.textContent=courses.length+' recent saved courses (up to 100).';
+ const f=form(p,'Select treatment course'),course=input(f,'Patient / treatment course','select',{required:true});options(course,courses.map(x=>[x.id,x.patient+' · MRN '+x.mrn+' · Started '+x.started_on+' · '+x.completed_count+'/'+x.planned_visits+' sessions']));
+ const details=el('div');f.append(details);
+ let chosen=null,mode=null,amount=null,branch=null,attest=null,issue=null,branches=null,busy=false;
+ function render(){
+  chosen=courses.find(x=>x.id===course.value);mode=amount=branch=attest=issue=null;details.replaceChildren();if(!chosen)return;
+  details.append(el('p',chosen.patient+' · MRN '+chosen.mrn+' · '+chosen.completed_count+' documented sessions of '+chosen.planned_visits+' planned · '+(chosen.status==='active'?'Active':'Closed')));
+  if(chosen.package_invoice){details.append(el('p','Course package invoice already issued: '+chosen.package_invoice.invoice_no+'. Find this invoice in Billing & Payments. Individual invoices are blocked for this course.','notice'));}
+  table(details,['Completed session date','Billing reference'],chosen.sessions.map(x=>[x.session_date,x.invoice_no||(chosen.package_invoice?'Course package selected (not a redemption record)':'Not linked to an invoice')]));
+  if(chosen.prior_report_invoice){details.append(el('p','Previous report invoice: '+chosen.prior_report_invoice.invoice_no+'. Review this invoice with Billing; additional course charges are blocked.','notice'));return;}
+  if(!canIssue||chosen.package_invoice)return;
+  const choices=[];
+  if(chosen.status==='active'&&!chosen.sessions.some(x=>x.invoice_id))choices.push(['package','Course package · '+chosen.planned_visits+' planned sessions (one agreed total fee)']);
+  for(const x of chosen.sessions)if(!x.invoice_id)choices.push(['session|'+x.id,'Completed session · '+x.session_date]);
+  if(!choices.length){details.append(el('p','No eligible unbilled session or package. Review the existing invoice references above.','muted'));return;}
+  mode=input(details,'Bill this service','select',{required:true});options(mode,choices);
+  amount=input(details,'Actual approved total fee (₹)','number',{required:true,min:'0.01',max:'1000000',step:'0.01'});
+  branch=input(details,'Invoice branch / address','select',{required:true});options(branch,branches.options);branch.value=branches.defaultValue;
+  attest=input(details,'I verified the agreed fee and checked that this care has not been charged elsewhere','checkbox',{required:true});
+  issue=el('button','Issue physiotherapy invoice','primary');issue.type='submit';details.append(issue,el('p','This creates an unpaid itemized invoice only. Cash/UPI collection, receipt verification and invoice PDF are handled in Billing & Payments. A package invoice does not prove that visits were completed, redeemed or prepaid.','muted'));
+ }
+ if(canIssue){try{branches=await invoiceBranchChoices(c,h);}catch(e){if(isCurrent())status.textContent='Unable to load invoice addresses: '+e.message;return;}if(!isCurrent())return;}
+ course.addEventListener('change',render);
+ f.onsubmit=async e=>{
+  e.preventDefault();if(!canIssue||!chosen||!mode||!issue||issue.disabled||busy||!isCurrent()||!f.reportValidity()||!attest.checked||!mode.value)return;
+  const row=chosen,selected=mode.value,selectedBranch=branch.value,[kind,session_id]=selected.split('|'),fee=paise(amount.value),b=branches.branch(selectedBranch);
+  if(!Number.isSafeInteger(fee)||fee<1||fee>100000000){status.textContent='Enter an approved fee between ₹0.01 and ₹10,00,000.';return;}
+  if(!await confirm('Issue the actual '+(kind==='package'?'course package':'completed session')+' invoice for '+row.patient+' at '+fmt(fee)+'? No payment will be recorded. Verify it has not already been billed elsewhere.')||!isCurrent()||chosen!==row||mode.value!==selected||branch.value!==selectedBranch||paise(amount.value)!==fee||!attest.checked)return;
+  busy=true;issue.disabled=true;course.disabled=true;
+  try{const result=await rpc(c,'kpm_physio_billing',{h,op:'issue',payload:{kind,course_id:row.id,session_id:session_id||null,amount_minor:fee,confirmed:true},...b});
+   if(isCurrent()){status.textContent=(result.already_issued?'Existing invoice confirmed: ':'Issued invoice: ')+result.invoice_no+'. Find it in Billing & Payments. No payment recorded.';notifyClinic(status.textContent);await reload();}}
+  catch(err){if(isCurrent())status.textContent='Invoice issuance unconfirmed: '+err.message+'. Refresh and check the saved invoice reference before retrying.';}
+  finally{busy=false;if(isCurrent()){issue.disabled=false;course.disabled=false;}}
+ };
+}
+export async function billingServiceCharges(root,h,c,{isCurrent,confirm,reload,canIssue,physio=false}){
+ if(physio)await physioBilling(root,h,c,{isCurrent,confirm,reload,canIssue});if(!isCurrent())return;
  const p=panel(root,'Automatically detected service charges','New consultations, verified laboratory orders and released standalone reports appear here for billing. Historical records are not automatically re-billed. Linked visit or lab reports do not create duplicate charges. Enter the actual approved service fee; no price is invented.');
  const rows=await rpc(c,'kpm_clinical_charges',{h,op:'list',payload:{}});if(!isCurrent())return;
  table(p,['Service','Patient / MRN','Description','Date'],rows.map(x=>[serviceLabels[x.source_type],x.patient+' / '+x.mrn,x.label,dt(x.service_at)]));

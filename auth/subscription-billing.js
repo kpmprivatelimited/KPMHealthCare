@@ -1,4 +1,4 @@
-import {assembleInvoicePdf} from './clinic-operations.js?v=full-theme2';
+import {assembleInvoicePdf} from './clinic-operations.js?v=physio-pro2';
 import {resolveHospitalTheme,fetchHospitalTheme} from './hospital-theme.js?v=full-theme2';
 
 const money=n=>{if(n==null)throw Error('Subscription amount not recorded');const v=Number(n);if(!Number.isSafeInteger(v)||v<0)throw Error('Subscription amount could not be verified');return 'INR '+(v/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};

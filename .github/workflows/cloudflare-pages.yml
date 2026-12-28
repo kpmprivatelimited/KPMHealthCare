@@ -25,15 +25,15 @@ jobs:
       - name: Validate and build static frontend
         run: |
           for file in auth/*.js auth/demo/demo-assets/*.js; do node --input-type=module --check < "$file"; done
-          node --test deploy/login-email-settings.test.mjs deploy/physio-brand-motion.test.mjs deploy/physio-course.test.mjs deploy/physio-report.test.mjs
+          node --test $(find deploy -maxdepth 1 -name '*.test.mjs' ! -name '*.browser.test.mjs' | sort)
           rm -rf dist
           sh deploy/build-static.sh
-          test "$(find dist -type f | wc -l)" -eq 62
-          test "$(find dist/auth/demo -type f | wc -l)" -eq 21
-          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 41
+          test "$(find dist -type f | wc -l)" -eq 64
+          test "$(find dist/auth/demo -type f | wc -l)" -eq 22
+          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 42
           test -f dist/auth/demo/index.html
           test -f dist/auth/demo/sample-upi-qr.png
-          for file in adapter.js portal.js demo.css dashboard.css clinical-workspace.js clinic-operations.js patient-hub.js lab-catalog.js upi-qr.js qrcode-generator.js appointment-slots.js prescription-pdf.js report-pdf.js hospital-theme.js hospital-invoice-addresses.js doctor-signature.js doctor-credentials.js physio-report.js physio-course.js; do test -f "dist/auth/demo/demo-assets/$file"; done
+          for file in adapter.js portal.js demo.css dashboard.css clinical-workspace.js clinic-operations.js patient-hub.js patient-care-summary.js lab-catalog.js upi-qr.js qrcode-generator.js appointment-slots.js prescription-pdf.js report-pdf.js hospital-theme.js hospital-invoice-addresses.js doctor-signature.js doctor-credentials.js physio-report.js physio-course.js; do test -f "dist/auth/demo/demo-assets/$file"; done
           grep -Fq "connect-src 'none'" dist/auth/demo/index.html
           grep -Fq "/auth/demo/*" dist/_headers
           test -f dist/auth/login-email-settings.js
@@ -53,6 +53,10 @@ jobs:
           test -f dist/auth/physio-course.js
           cmp dist/auth/physio-report.js dist/auth/demo/demo-assets/physio-report.js
           cmp dist/auth/physio-course.js dist/auth/demo/demo-assets/physio-course.js
+          cmp dist/auth/report-pdf.js dist/auth/demo/demo-assets/report-pdf.js
+          cmp dist/auth/prescription-pdf.js dist/auth/demo/demo-assets/prescription-pdf.js
+          cmp dist/auth/appointment-slots.js dist/auth/demo/demo-assets/appointment-slots.js
+          cmp dist/auth/patient-care-summary.js dist/auth/demo/demo-assets/patient-care-summary.js
           test -f dist/auth/identity-continuity.html
           test -f dist/auth/identity-continuity.js
           test -f dist/auth/identity-continuity.css

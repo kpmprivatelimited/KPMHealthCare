@@ -1,6 +1,6 @@
 import {clinicianDisplayName,clinicianRoleLabel} from './doctor-credentials.js?v=1';
 import {resolveHospitalTheme} from './hospital-theme.js?v=full-theme2';
-import {assembleInvoicePdf} from './clinic-operations.js?v=full-theme2';
+import {assembleInvoicePdf} from './clinic-operations.js?v=physio-pro2';
 
 // Reference-style A4 prescription: actual stored released orders only. No external
 // rendering service, invented clinical fields, or fabricated handwritten signature.
@@ -43,20 +43,20 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
   canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');if(!ctx)throw Error('Local prescription PDF generation is unavailable.');
   page++;ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);
   // White reference masthead: medical cross, actual hospital name, thin teal rule.
-  const crossX=M+2,crossY=54;
+  ctx.fillStyle=teal;ctx.fillRect(0,0,W,12);ctx.fillStyle=palette.secondaryColor||palette.controlBorder;ctx.fillRect(935,0,W-935,12);const crossX=M+2,crossY=54;
   ctx.fillStyle=teal;ctx.fillRect(crossX+19,crossY,20,58);ctx.fillRect(crossX,crossY+19,58,20);
   const nameX=M+82,nameW=CW-82-(demo?178:0);let mastFont=39,names=[];
   do{ctx.font='bold '+mastFont+'px sans-serif';names=wrap(hospitalName,nameW);if(names.length<=3||mastFont<=25)break;mastFont-=3;}while(true);
   if(names.length>3)throw Error('Hospital name is too long for the prescription header.');
   names.forEach((v,i)=>text(v,nameX,83+i*39,'bold '+mastFont+'px sans-serif',dark));
   const subY=83+(names.length-1)*39+35;
-  text('KPM HEALTH CARE  |  PRESCRIPTION RECORD',nameX,subY,'22px sans-serif',muted);
+  text('PRESCRIPTION RECORD',nameX,subY,'22px sans-serif',muted);
   if(demo){
    const badgeX=W-M-148;ctx.fillStyle=palette.pale;ctx.fillRect(badgeX,52,148,44);ctx.strokeStyle=teal;ctx.lineWidth=2;ctx.strokeRect(badgeX,52,148,44);
    text('SAMPLE',badgeX+74,83,'bold 24px sans-serif',teal,'center');
   }
   const ruleY=Math.max(143,subY+28);ctx.fillStyle=teal;ctx.fillRect(M,ruleY,CW,3);
-  y=ruleY+61;text(nonMedical?"CLINICAL MEDICATION RECORD":"DOCTOR'S PRESCRIPTION",W/2,y,'bold 41px sans-serif',dark,'center');y+=52;
+  y=ruleY+61;text(nonMedical?'Clinical medication record':'Doctor’s prescription',M,y,'bold 46px sans-serif',dark);y+=52;
   if(page>1){ctx.font='bold 25px sans-serif';for(const v of wrap(patient.full_name+' · '+patient.mrn,CW)){text(v,M,y,'bold 25px sans-serif',dark);y+=33;}y+=12;}
  }
  function ensure(height){if(y+height>BOTTOM)newPage();}
@@ -85,10 +85,10 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
   const widths=[485,265,330],labels=['PATIENT NAME','MEDICAL RECORD NO.','PRESCRIPTION DATE'],values=[patient.full_name,patient.mrn,reportDate||'Not recorded'];
   ctx.font='bold 28px sans-serif';const wrapped=values.map((v,i)=>wrap(v,widths[i]-30));const height=63+Math.max(...wrapped.map(x=>x.length))*35;ensure(height+12);
   let x=M;
-  widths.forEach((w,i)=>{ctx.fillStyle='#ffffff';ctx.fillRect(x,y,w,height);ctx.strokeStyle=line;ctx.lineWidth=2;ctx.strokeRect(x,y,w,height);text(labels[i],x+15,y+28,'bold 20px sans-serif',muted);wrapped[i].forEach((v,j)=>text(v,x+15,y+59+j*35,'bold 26px sans-serif',dark));x+=w;});
+  widths.forEach((w,i)=>{ctx.fillStyle=palette.pale;ctx.fillRect(x,y,w,height);ctx.strokeStyle=line;ctx.lineWidth=2;ctx.strokeRect(x,y,w,height);text(labels[i],x+15,y+28,'bold 20px sans-serif',muted);wrapped[i].forEach((v,j)=>text(v,x+15,y+59+j*35,'bold 26px sans-serif',dark));x+=w;});
   y+=height+22;
  }
- const widths=[245,130,145,180,380],headers=['MEDICINE','DOSE','FREQUENCY','DURATION','INSTRUCTIONS'];
+ const widths=[236,128,160,195,361],headers=['MEDICINE','DOSE','FREQUENCY','DURATION','INSTRUCTIONS'];
  function tableHead(){
   ensure(64);let x=M;ctx.fillStyle=palette.pale;ctx.fillRect(M,y,CW,56);ctx.strokeStyle=line;ctx.lineWidth=2;
   for(let i=0;i<headers.length;i++){ctx.strokeRect(x,y,widths[i],56);text(headers[i],x+12,y+36,'bold 19px sans-serif',dark);x+=widths[i];}
@@ -96,10 +96,11 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
  }
  function rxTable(){
   section('Rx  |  MEDICATION ORDER');
-  // Dose/frequency are not separately structured in current records. Do not
-  // infer them from the free-text instructions or invent a treatment schedule.
-  const interval=[record.starts_on?'Start: '+record.starts_on:'',record.ends_on?'End: '+record.ends_on:''].filter(Boolean).join('\n');
-  const raw=[record.medicine||'Not recorded','—','—',interval||'Not recorded',clean(record.instructions)||'Not recorded'];
+  // Only consume the complete labeled format. Never infer a dose from prose.
+  const original=clean(record.instructions);
+  const fields=/^Dose: ([^\n]+)\nFrequency: ([^\n]+)\nDuration: ([^\n]+)\nDirections: ([\s\S]+)$/.exec(original);
+  const interval=[fields?.[3],record.starts_on?'Start: '+record.starts_on:'',record.ends_on?'End: '+record.ends_on:''].filter(Boolean).join('\n');
+  const raw=[record.medicine||'Not recorded',fields?.[1]||'—',fields?.[2]||'—',interval||'—',fields?.[4]||original||'Not recorded'];
   if(record.quantity_prescribed!=null)raw[0]+='\nTotal units: '+record.quantity_prescribed;
   ctx.font='24px sans-serif';const rows=raw.map((v,i)=>wrap(v,widths[i]-24));const count=Math.max(...rows.map(v=>v.length));let index=0;tableHead();
   while(index<count){
@@ -108,7 +109,7 @@ export function prescriptionReferencePdf({hospitalName,identity,patient,record,r
    rows.forEach((cell,i)=>{ctx.fillStyle='#ffffff';ctx.fillRect(x,y,widths[i],height);ctx.strokeStyle=line;ctx.lineWidth=2;ctx.strokeRect(x,y,widths[i],height);cell.slice(index,index+n).forEach((v,j)=>text(v,x+12,y+33+j*34,i===0?'bold 24px sans-serif':'24px sans-serif',dark));x+=widths[i];});
    y+=height;index+=n;
   }
-  y+=22;block('Medication instructions', 'Dose and frequency are not separately recorded in this portal. Follow the actual prescriber instructions shown above.'); 
+  y+=22; 
  }
  newPage();identityHeader();patientHeader();
  if(clinical){const noteFields=[['Presenting concern',clinical.chief_complaint],['Examination',clinical.examination],['Assessment',clinical.assessment],['Clinical notes',clinical.clinical_note]].filter(([,v])=>clean(v));if(noteFields.length){section('CLINICAL NOTES  |  LINKED CONSULTATION');for(const [label,value] of noteFields)block(label,value);}}

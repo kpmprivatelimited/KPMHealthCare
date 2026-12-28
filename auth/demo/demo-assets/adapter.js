@@ -1,4 +1,4 @@
-import {createReportPdf} from './report-pdf.js?v=physio1';
+import {createReportPdf} from './report-pdf.js?v=physio-pro2';
 // Private browser-local adapter. No external service, network, authentication
 // token, production tenant, or record is stored or used here.
 export const H='demo-isolated-hospital', D='doctor-demo', D2='doctor-demo-alt', L='lab-demo', P='patient-demo', U='patient-login-demo', PH='pharmacy-demo', AC='accountant-demo';
@@ -62,6 +62,7 @@ async function signedAction(op,v){
  case 'kpm_my_released_consultations':if(actor!==U)throw Error('Only fictional patient account can access released consultations');out=list('consultation_release_snapshots').filter(x=>list('patient_accounts').some(y=>y.user_id===actor&&y.patient_id===x.patient_id)).map(x=>({...x.snapshot,release_id:x.id,released_at:x.released_at})).reverse();break;
  case 'kpm_doctor_professional':{if(actor!==D)throw Error('Only the fictional Hospital Admin may change designation');const target=a.target;if(![D,D2].includes(target))throw Error('Select a fictional doctor');let x=list('doctor_professional_profiles').find(p=>p.user_id===target);if(op==='clear'){if(x)state.doctor_professional_profiles=state.doctor_professional_profiles.filter(p=>p.user_id!==target);out={};break;}if(op!=='save'||v.verified!==true||!Object.hasOwn(demoDesignation,v.designation_key)||v.qualification!==demoQualification||v.evidence_reference!==demoEvidence||v.designation_key==='other'&&v.other_designation!==demoDesignation.other||v.designation_key!=='other'&&v.other_designation!=null)throw Error('Only the fixed fictional verification choices are permitted');const fields={user_id:target,designation_key:v.designation_key,professional_designation:demoDesignation[v.designation_key],professional_qualification:demoQualification,verified_at:now()};if(x)Object.assign(x,fields);else x=add('doctor_professional_profiles',fields);out=x;break;}
  case 'kpm_doctor_signature':{if(actor!==D&&actor!==D2)throw Error('Only the fictional doctor may manage their own mark');let x=list('doctor_signatures').find(r=>r.user_id===actor);if(op==='get'){out=x?{has_signature:x.enabled,png_base64:x.enabled?x.png_base64:null,updated_at:x.updated_at,version:x.revision}:{has_signature:false,png_base64:null,version:0};break;}if(op==='save'){if(v.consent!==true)throw Error('Explicit fictional mark confirmation required');const png=makeDemoSignature();if(v.png_base64!==png)throw Error('Only the generated SAMPLE / NOT A SIGNATURE image is allowed in demo');if(!x)x=add('doctor_signatures',{user_id:actor,enabled:true,png_base64:png,revision:1,updated_at:now()});else Object.assign(x,{enabled:true,png_base64:png,revision:x.revision+1,updated_at:now()});out={has_signature:true,png_base64:x.png_base64,version:x.revision,updated_at:x.updated_at};break;}if(op==='disable'){if(v.consent!==true)throw Error('Explicit fictional mark confirmation required');if(x){x.enabled=false;x.revision++;x.updated_at=now();}out={has_signature:false,png_base64:null,version:x?.revision||0};break;}throw Error('Demo mark action unsupported');}
+ case 'kpm_my_released_physio_report_ids':{if(actor!==U||a.h!==H||!Array.isArray(a.report_ids)||a.report_ids.length>250)throw Error('Only linked fictional patient records are available');const links=list('patient_accounts').filter(x=>x.hospital_id===H&&x.user_id===actor&&x.active===true);if(!links.length)throw Error('Fictional patient link required');const requested=new Set(a.report_ids);out=list('reports').filter(r=>r.hospital_id===H&&requested.has(r.id)&&r.released===true&&!r.cancelled_at&&links.some(x=>x.patient_id===r.patient_id)&&list('physio_course_report_bindings').some(b=>b.hospital_id===H&&b.report_id===r.id&&list('physio_courses').some(c=>c.hospital_id===H&&c.id===b.course_id&&c.patient_id===r.patient_id))).map(r=>r.id);break;}
  case 'kpm_physio_course_workflow':{
   if(actor!==D&&actor!==D2)throw Error('Fictional treating doctor only');
   const currentDay=()=>new Date(Date.now()+19800000).toISOString().slice(0,10),visitDay=x=>new Date(new Date(x).getTime()+19800000).toISOString().slice(0,10);
@@ -130,6 +131,31 @@ async function signedAction(op,v){
  case 'kpm_clinical_charges_branch':case 'kpm_clinical_charges':{
  if(op==='issue'){const source=find(v.source_type==='consultation'?'encounters':v.source_type==='laboratory'?'lab_orders':'reports',v.source_id);if(!source||!billable.has(source.id)||v.amount_minor<1)throw Error('Choose a pending synthetic charge');out=issue(source.patient_id,v.source_type,source.test_name||source.title||'Demo consultation',v.amount_minor,false,a.branch??v.branch??null,a.branch_revision??v.branch_revision??null).id;billable.delete(source.id);}
  else out=[...list('encounters').map(x=>({...x,source_type:'consultation',label:'Demo consultation',service_at:x.occurred_at})),...list('lab_orders').map(x=>({...x,source_type:'laboratory',label:x.test_name,service_at:x.created_at}))].filter(x=>billable.has(x.id)).map(x=>({source_type:x.source_type,source_id:x.id,label:x.label,service_at:x.service_at,patient:patient(x.patient_id).full_name,mrn:patient(x.patient_id).mrn}));break;}
+ case 'kpm_physio_billing':{
+  if(![D,AC].includes(actor))throw Error('Fictional billing responsibility required');
+  const bindings=list('physio_invoice_bindings'),courses=list('physio_courses');
+  if(op==='list'){
+   out=[...courses].sort((x,y)=>y.started_on.localeCompare(x.started_on)).slice(0,100).map(co=>{
+    const sessions=list('physio_sessions').filter(t=>t.course_id===co.id).sort((x,y)=>x.session_date.localeCompare(y.session_date)),pkg=bindings.find(b=>b.course_id===co.id&&b.kind==='package');
+    return {id:co.id,patient:patient(co.patient_id).full_name,mrn:patient(co.patient_id).mrn,started_on:co.started_on,planned_visits:co.planned_visits,status:co.status,completed_count:sessions.length,
+     package_invoice:pkg?{invoice_id:pkg.invoice_id,invoice_no:find('invoices',pkg.invoice_id).invoice_no}:null,
+     sessions:sessions.map(t=>{const b=bindings.find(x=>x.session_id===t.id);return {id:t.id,session_date:t.session_date,invoice_id:b?.invoice_id??null,invoice_no:b?find('invoices',b.invoice_id).invoice_no:null};})};
+   });break;
+  }
+  if(op!=='issue'||v.confirmed!==true)throw Error('Explicit fictional invoice confirmation required');
+  const co=find('physio_courses',v.course_id),kind=v.kind,sid=v.session_id??null,fee=v.amount_minor;
+  if(!co||!['package','session'].includes(kind)||(kind==='session')!==(sid!==null)||!Number.isSafeInteger(fee)||fee<1||fee>100000000)throw Error('Choose a fictional course or completed session and approved fee');
+  const session=sid?find('physio_sessions',sid):null;if(sid&&(!session||session.course_id!==co.id))throw Error('Completed fictional session unavailable');
+  branchSnapshot(a.branch??null,a.branch_revision??null);
+  const prior=bindings.find(b=>b.course_id===co.id&&b.kind===kind&&b.session_id===sid);
+  if(prior){const i=find('invoices',prior.invoice_id),line=list('invoice_items').find(x=>x.invoice_id===i.id);if(line.unit_amount_minor!==fee)throw Error('Already invoiced with a different fee');out={invoice_id:i.id,invoice_no:i.invoice_no,already_issued:true};break;}
+  if(bindings.some(b=>b.course_id===co.id&&b.kind!==kind))throw Error('Do not invoice both a course package and individual sessions');
+  if(kind==='package'&&co.status!=='active')throw Error('Only an active fictional course may receive a package invoice');
+  const label=kind==='package'?'Physiotherapy course package ('+co.planned_visits+' planned sessions; course started '+co.started_on+')':'Physiotherapy completed session ('+session.session_date+')';
+  const i=issue(co.patient_id,'other',label,fee,false,a.branch??null,a.branch_revision??null);
+  add('physio_invoice_bindings',{course_id:co.id,session_id:sid,kind,invoice_id:i.id});
+  out={invoice_id:i.id,invoice_no:i.invoice_no,already_issued:false};break;
+ }
  case 'kpm_issue_service_invoice_branch':case 'kpm_issue_service_invoice':if(![D,AC].includes(actor))throw Error('Demo billing responsibility required');out=issue(a.p,a.category,a.description,a.amount,false,a.branch??null,a.branch_revision??null).id;break;
  case 'kpm_billing_counter':if(op==='list'){const s=(v.search||'').toLowerCase();out=invoiceRows(v.scope).filter(x=>[x.full_name,x.mrn,x.invoice_no,x.phone].join(' ').toLowerCase().includes(s));}else {const x=find('invoices',v.invoice_id);Object.assign(x,{collection_state:v.state,method_name:v.method});out=x;}break;
  case 'kpm_billing_invoice_items':case 'kpm_paid_invoice_copy':out=invDetail(a.i);break;

@@ -1,4 +1,4 @@
-import {setupAppointmentSlots} from './appointment-slots.js?v=slot1';
+import {setupAppointmentSlots} from './appointment-slots.js?v=physio-pro2';
 
 // Reuse the exact tenant-neutral startup ECG for blocking page/module loads.
 // Unique SVG definition IDs avoid duplicate gradients/patterns in the DOM.
