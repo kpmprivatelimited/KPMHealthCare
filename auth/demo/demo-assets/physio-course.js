@@ -76,21 +76,21 @@ export function courseReportLayout(snapshot,patient){
  sections:[['Course reference',c.id],['Course started',c.started_on],['Initial assessment',c.assessment],['Treatment process / care plan',c.care_plan],['Latest recorded progress',last.response],['Course status',c.status==='closed'?'Closed — '+(c.close_note||''):'Active']]};
 }
 export async function mountPhysioCourseWorkspace(parent,{patients,today,api,loadCatalog,saveTreatment,isCurrent,confirm,previewActions,generateReport,demo=false,verifiedClinicianName=''}){
- const panel=el('section',undefined,'panel');panel.append(el('h2','Physiotherapy treatment courses'),el('p','Start the actual treatment course once, record each completed daily session, reopen its saved history, then generate a private report from those records. Only your assigned patients are eligible.','muted'));parent.append(panel);
+ const panel=el('section',undefined,'panel kpm-physio-workspace');panel.append(el('h2','Physiotherapy treatment courses'),el('p','Start the actual treatment course once, record each completed daily session, reopen its saved history, then generate a private report from those records. Only your assigned patients are eligible.','muted'));parent.append(panel);
  if(demo)panel.append(el('p','FICTIONAL DEMO ONLY. Changes stay in this demo tab; do not enter real patient or credential information.','notice'));
  const patient=field(panel,'Assigned patient','select');option(patient,'','Choose patient…');for(const p of patients)option(patient,p.id,p.full_name+' · '+p.mrn);
  const status=el('p','Choose an assigned patient.','muted');status.setAttribute('role','status');const content=el('div'),detail=el('div');panel.append(status,content,detail);
- let generation=0,listGeneration=0,active=null,catalog=[],catalogLoaded=false;
+ let generation=0,listGeneration=0,active=null,catalog=[],catalogLoaded=false,courseSelect=null;
  const alive=token=>isCurrent()&&panel.isConnected&&generation===token;
  const selectedPatient=()=>patients.find(x=>x.id===patient.value);
  const warn=(message)=>{status.textContent=message;};
  function unlock(){patient.disabled=false;}
  function setBusy(on){patient.disabled=on;}
  async function list(preferred=''){
-  const token=++generation,listToken=++listGeneration,p=selectedPatient();active=null;content.replaceChildren();detail.replaceChildren();if(!p)return warn('Choose an assigned patient.');warn('Loading saved courses…');setBusy(true);
+  const token=++generation,listToken=++listGeneration,p=selectedPatient();active=null;courseSelect=null;content.replaceChildren();detail.replaceChildren();if(!p)return warn('Choose an assigned patient.');warn('Loading saved courses…');setBusy(true);
   try{
    const courses=await api('list',{patient_id:p.id});if(!alive(token))return;if(!Array.isArray(courses))throw Error('Course list unavailable.');
-   const select=field(content,'Saved treatment course','select');option(select,'','Choose course…');for(const c of courses)option(select,c.id,c.started_on+' · '+c.completed_count+'/'+c.planned_visits+' sessions · '+(c.status==='active'?'Active':'Closed'));
+   const select=field(content,'Saved treatment course','select');courseSelect=select;option(select,'','Choose course…');for(const c of courses)option(select,c.id,c.started_on+' · '+c.completed_count+'/'+c.planned_visits+' sessions · '+(c.status==='active'?'Active':'Closed'));
    const open=courses.find(x=>x.id===preferred)||courses.find(x=>x.status==='active')||courses[0];if(open)select.value=open.id;
    select.onchange=()=>{if(select.value)void showCourse(select.value);else{++generation;active=null;detail.replaceChildren();warn('Choose a saved course.');}};
    if(!courses.some(c=>c.status==='active'))createCourse(content,p,listToken);else content.append(el('p','An active course exists. Open it to record the next session; do not create a duplicate.','muted'));
@@ -132,12 +132,12 @@ export async function mountPhysioCourseWorkspace(parent,{patients,today,api,load
  async function showCourse(id){
   const token=++generation,p=selectedPatient();active=null;detail.replaceChildren();if(!p)return;warn('Loading saved course and sessions…');setBusy(true);
   try{
-   const snapshot=await api('get',{course_id:id});if(!alive(token))return;if(snapshot?.course?.id!==id||snapshot.course.patient_id!==p.id||!Array.isArray(snapshot.sessions)||snapshot.completed_count!==snapshot.sessions.length||snapshot.sessions.some(row=>row.course_id!==id||row.doctor_id!==snapshot.course.doctor_id||!row.session_date||!Array.isArray(row.treatments)))throw Error('Saved course state unavailable.');active=snapshot;renderCourse(snapshot,p,token);warn('Saved course loaded. Completed sessions: '+snapshot.completed_count+'.');
+   const snapshot=await api('get',{course_id:id});if(!alive(token))return;if(snapshot?.course?.id!==id||snapshot.course.patient_id!==p.id||!Array.isArray(snapshot.sessions)||snapshot.completed_count!==snapshot.sessions.length||snapshot.sessions.some(row=>row.course_id!==id||row.doctor_id!==snapshot.course.doctor_id||!row.session_date||!Array.isArray(row.treatments)))throw Error('Saved course state unavailable.');active=snapshot;const optionRow=courseSelect&&[...courseSelect.options].find(x=>x.value===snapshot.course.id);if(optionRow)optionRow.textContent=snapshot.course.started_on+' · '+snapshot.completed_count+'/'+snapshot.course.planned_visits+' sessions · '+(snapshot.course.status==='active'?'Active':'Closed');renderCourse(snapshot,p,token);warn('Saved course loaded. Completed sessions: '+snapshot.completed_count+'.');
   }catch(e){if(alive(token)){warn(e.message||'Unable to load the authorized course.');detail.replaceChildren();}}finally{if(alive(token))unlock();}
  }
  function renderCourse(snapshot,p,token){
   const c=snapshot.course,rows=sortedCourseSessions(snapshot.sessions),latest=rows.at(-1);detail.replaceChildren();
-  const appendFact=(host,label,value)=>{const line=el('p');line.append(el('strong',label+': '));appendRecordedText(line,value||'Not recorded');host.append(line);};
+  const appendFact=(host,label,value)=>{const line=el('p');line.append(el('strong',label+': '));appendRecordedText(line,value||'Not recorded');host.append(line);return line;};
   const identity=el('section',undefined,'kpm-physio-identity');identity.setAttribute('aria-label','Selected patient identity');
   identity.append(el('h3',p.full_name||'Assigned patient'));
   const facts=el('div',undefined,'kpm-physio-identity-facts');
@@ -145,7 +145,7 @@ export async function mountPhysioCourseWorkspace(parent,{patients,today,api,load
   appendFact(facts,'Age at '+(latest?'latest session':'assessment'),age===null?'Not recorded':age+' years');
   appendFact(facts,'Referring clinician',c.referring_doctor||'Not recorded');
   if(c.recorded_sex||p.sex)appendFact(facts,'Recorded sex',c.recorded_sex||p.sex);
-  if(noteText(verifiedClinicianName))appendFact(facts,'Verified treating clinician',noteText(verifiedClinicianName));
+  if(noteText(verifiedClinicianName))appendFact(facts,'Verified treating clinician',noteText(verifiedClinicianName)).className='kpm-physio-clinician-fact';
   identity.append(facts);detail.append(identity);
 
   const overview=el('section',undefined,'kpm-physio-course-overview');overview.append(el('h3','Treatment course · '+c.started_on));

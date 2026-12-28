@@ -643,3 +643,11 @@ body{font-family:Inter,system-ui,sans-serif}
 #clinical-workspace .kpm-physio-session-editor :is(input,select,textarea):not([disabled]):hover{border-color:#1b6485}
 #clinical-workspace .kpm-physio-session-editor :is(input,select,textarea):focus-visible{outline:2px solid #1b6485;outline-offset:2px}
 @media(max-width:1060px){#clinical-workspace .kpm-physio-course-overview{grid-template-columns:minmax(0,1fr)}#clinical-workspace .kpm-physio-course-overview>*{grid-column:1!important}}
+
+/* Clinical form controls are full-width, consistently styled and touch-friendly. */
+#clinical-workspace .kpm-physio-workspace .kpm-form-field{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:0;font-size:14px;font-weight:650;line-height:1.4;margin:0 0 13px;color:#173648}
+#clinical-workspace .kpm-physio-workspace .kpm-form-field :is(input,select,textarea){width:100%;max-width:100%;min-width:0;box-sizing:border-box;min-height:44px;border:1px solid #a9c5d3;border-radius:8px;padding:10px 12px;background:#fff;color:#173648;font:inherit;font-weight:400;line-height:1.4}
+#clinical-workspace .kpm-physio-workspace .kpm-form-field textarea{min-height:88px;resize:vertical}
+#clinical-workspace .kpm-physio-workspace .kpm-form-field :is(input,select,textarea):focus-visible{outline:2px solid #1b6485;outline-offset:2px}
+#clinical-workspace .kpm-physio-workspace .kpm-physio-clinician-fact{grid-column:1/-1;margin-top:4px}
+#clinical-workspace .kpm-physio-workspace :is(button.primary,button.secondary){min-height:44px}

@@ -1,5 +1,5 @@
 import {clinicianDisplayName,clinicianRoleLabel} from './doctor-credentials.js?v=1';
-import {resolveHospitalTheme} from './hospital-theme.js?v=full-theme2';
+import {resolveHospitalTheme} from './hospital-theme.js?v=physio-theme2';
 import {assembleInvoicePdf} from './clinic-operations.js?v=physio-pro2';
 
 // Physio-only approved A4 layout. Positions and type sizes are in PDF points

@@ -7,13 +7,13 @@ import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clin
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=full-theme2';
 import {mountInvoiceAddresses} from './hospital-invoice-addresses.js?v=1';
-import {selectHospitalTheme,neutralHospitalTheme,clearHospitalThemeSession,rememberHospitalTheme,mountHospitalTheme} from './hospital-theme.js?v=full-theme2';
+import {selectHospitalTheme,neutralHospitalTheme,clearHospitalThemeSession,rememberHospitalTheme,mountHospitalTheme} from './hospital-theme.js?v=physio-theme2';
 const $=id=>document.getElementById(id);
 const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub,loginEmailSettings;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=physio-pro2');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=physio-pro3');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];

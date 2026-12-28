@@ -99,7 +99,7 @@ export async function selectHospitalTheme(client,h,{isCurrent=()=>true,root=docu
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 export async function mountHospitalTheme(parent,client,h,{isCurrent=()=>true,onSaved=()=>{},onLoaded=()=>{}}={}){
- parent.replaceChildren();if(!h)return;const heading=el('h3','Hospital color theme'),intro=el('p','Choose a professional color preset or paste your own HEX color. The portal and all newly generated PDFs use the same accessible palette. Existing uploaded and generated PDF files are not rewritten.','muted'),status=el('p','Loading hospital theme…','muted');status.setAttribute('role','status');parent.append(heading,intro,status);
+ parent.replaceChildren();if(!h)return;const heading=el('h3','Hospital color theme'),intro=el('p','Choose a professional color preset or paste your own HEX color. The portal and general PDF layouts use the selected accessible palette. The approved physiotherapy report template keeps its blue-green layout. Existing uploaded and generated PDF files are not rewritten.','muted'),status=el('p','Loading hospital theme…','muted');status.setAttribute('role','status');parent.append(heading,intro,status);
  let saved;try{saved=await fetchHospitalTheme(client,h);}catch(e){if(isCurrent())status.textContent='Unable to load hospital theme. Refresh to try again.';return;}if(!isCurrent())return;
  onLoaded(saved);
  if(!saved.editable){status.textContent='Theme is managed by the authorized Hospital Admin.';return;}

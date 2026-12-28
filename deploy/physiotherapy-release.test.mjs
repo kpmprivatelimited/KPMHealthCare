@@ -26,7 +26,7 @@ for(const p of ['auth/report-pdf.js','auth/prescription-pdf.js','auth/demo/demo-
 const demoPortal=read('auth/demo/demo-assets/portal.js');assert(demoPortal.includes('for(const id of dashboardIds)'));assert(demoPortal.includes('grouped.primary.length?grouped.primary:grouped.legacy'));
 const src=read('auth/demo/demo-assets/adapter.js').replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
 const {createAdapter,H,D,P,U}=new Function(src+';return {createAdapter,H,D,P,U};')();
-const c=createAdapter(),today=new Date(Date.now()+19800000).toISOString().slice(0,10);
+const c=createAdapter();assert.equal(c.hospitalName(),'KPM Example Hospital — FICTIONAL DEMO');c.setWorkspaceProfile('physiotherapy');assert.equal((await c.rpc('kpm_hospital_profile',{h:H,op:'get',payload:{}})).data.display_name,'Sample Physio Care — FICTIONAL DEMO');const today=new Date(Date.now()+19800000).toISOString().slice(0,10);
 const call=(op,payload)=>c.rpc('kpm_physio_course_workflow',{h:H,op,payload});
 const created=await call('create',{patient_id:P,request_key:crypto.randomUUID(),started_on:today,assessment:'Fictional assessment',functional_goal:'Fictional goal',care_plan:'Fictional plan',planned_visits:3,confirmed:true});assert(!created.error,created.error?.message);
 const course_id=created.data.course_id;

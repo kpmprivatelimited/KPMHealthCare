@@ -7,7 +7,7 @@ assert.equal(markup(html),markup(demo));assert.equal(markup(html).replace(/<nosc
 for(const str of ['role="status"','aria-live="polite"','aria-hidden="true"','focusable="false"','Opening your healthcare workspace…','pathLength="100"','kpm-ecg-trace'])assert(markup(html).includes(str));
 assert(!/KPM|BPM|heartbeat reading|Connecting securely|Verifying your session|Enable JavaScript|requires JavaScript|<audio|<img|<script/.test(markup(html)));
 for(const path of ['auth/dashboard.css','auth/demo/demo-assets/dashboard.css']){const css=read(path).split('/* Decorative care ECG:')[1];assert(css.includes('prefers-reduced-motion:reduce'));assert(css.includes('data-hospital-theme-error'));assert(css.includes('kpm-ecg-draw'));assert(!css.includes('url(http'));assert(!css.includes('kpm-workspace-loading{'));}
-assert(html.includes('dashboard.css?v=physio-pro2'));assert(demo.includes('dashboard.css?v=physio-pro2'));
+assert(html.includes('dashboard.css?v=physio-pro3'));assert(demo.includes('dashboard.css?v=physio-pro3'));
 console.log('PASS same decorative ECG loader in production, generated role template and demo; neutral accessible, no external assets, motion preferences and error handling preserved.');
 
 const production=read('auth/production-setup.js'),clinical=read('auth/clinical-workspace.js'),patient=read('auth/patient-hub.js');

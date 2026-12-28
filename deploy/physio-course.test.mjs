@@ -96,6 +96,7 @@ set(sessionForm,'Actual home-care advice / instructions (optional)','Synthetic c
 set(sessionForm,'Next planned review / session date (optional)',today);
 await sessionForm.onsubmit({preventDefault(){}});
 await waitFor(()=>all(root,n=>n.tagName==='BUTTON'&&n.textContent==='Reuse previous session treatments').length);
+assert([...byLabel(root,'Saved treatment course').options].some(o=>o.value===activeCourse.id&&o.textContent.includes('1/4 sessions')),'Course selector refreshes count immediately');
 const first=(await call('get',{course_id:activeCourse.id})).data.sessions[0];
 assert.equal(first.pain_score,0);assert.match(first.response,/Synthetic actual reassessment result/);assert.match(first.response,/Patient reports partly following plan/);
 assert.match(first.home_care,/Clinician-prescribed home exercises/);assert.match(first.home_care,/Clinician-entered advice/);assert.equal(first.next_session,today);
@@ -112,6 +113,7 @@ set(sessionForm,'Actual treatment minutes',30);
 set(sessionForm,'Actual response / progress for this completed visit','Synthetic independent second response');
 await sessionForm.onsubmit({preventDefault(){}});
 await waitFor(()=>all(root,n=>n.className==='kpm-physio-history-card').length===2);
+assert([...byLabel(root,'Saved treatment course').options].some(o=>o.value===activeCourse.id&&o.textContent.includes('2/4 sessions')),'Course selector count matches two saved sessions');
 const structured=(await call('get',{course_id:activeCourse.id})).data;
 assert.equal(structured.sessions.length,2);assert.deepEqual(structured.sessions[0],originalFirst,'previous completed session is immutable');
 assert.equal(structured.sessions[1].response,'Synthetic independent second response');assert.equal(structured.sessions[1].pain_score,null);assert.equal(structured.sessions[1].home_care,null);assert.equal(structured.sessions[1].next_session,null);
