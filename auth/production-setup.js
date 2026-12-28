@@ -936,9 +936,20 @@ export async function normalizeHospitalLogo(file){
 }
 async function profileRPC(h,op='get',payload={}){const {data,error}=await client.rpc('kpm_hospital_profile',{h,op,payload});if(error||!data)throw Error(error?.message||'Hospital profile unavailable');return data;}
 async function preloadWorkspaceProfile(h){
- // The RPC independently authorizes the hospital profile. No cached or
- // previously selected hospital identity is used for this session.
- try{const result=await profileRPC(h);if(result.logo_png&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(result.logo_png)&&result.logo_png.length<=174764){const img=new Image();img.src='data:image/png;base64,'+result.logo_png;try{await img.decode();}catch{result.logo_png=null;}}return result;}catch{return null;}
+ // The RPC independently authorizes this hospital profile. The caller uses
+ // its verified registered name if the profile or logo cannot resolve in time.
+ let timer;
+ const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),5000);});
+ const read=async()=>{
+  try{
+   const result=await profileRPC(h);
+   if(result.logo_png&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(result.logo_png)&&result.logo_png.length<=174764){const img=new Image();img.src='data:image/png;base64,'+result.logo_png;try{await img.decode();}catch{return {...result,logo_png:null};}}
+   return result;
+  }catch{return null;}
+ };
+ // No DOM writes occur inside the read task, so a late response cannot
+ // replace the registered-name fallback or another tenant's brand.
+ try{return await Promise.race([read(),deadline]);}finally{clearTimeout(timer);}
 }
 const brandSelect=$('branding-hospital'),brandInput=$('branding-name'),brandStatus=$('branding-status'),brandSave=$('branding-save'),brandReset=$('branding-reset'),brandDoctor=$('branding-doctor'),brandLogo=$('branding-logo'),brandEdit=$('branding-edit'),brandForm=$('branding-form'),brandRemove=$('branding-remove-logo'),brandCancel=$('branding-cancel');
 let currentProfile=null,logoAction='keep',newLogo=null,logoVersion=0;
