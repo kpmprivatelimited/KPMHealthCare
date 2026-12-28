@@ -67,6 +67,20 @@ Deno.serve(async(req:Request)=>{
   const {data:h,error:he}=await admin.from("hospitals").select("id,active,code").eq("id",id).maybeSingle();
   if(he||!h||!own.some(m=>m.hospital_id===id&&m.role==="hospital_admin"&&m.active===h.active))return reply(403,{error:"Hospital administrator unavailable"});
   if(h.active){const {data:ready,error:re}=await scoped.rpc("kpm_clinical_ready",{h:id});if(re||ready!==true)return reply(403,{error:"A released hospital and a verified sign-in are required"});}
+  // Reject creation before Auth is called. The database seat trigger remains
+  // authoritative for races (another user may take the last seat meanwhile).
+  if(["create_employee","invite"].includes(b.action)){
+    const {data:plan,error:planError}=await scoped.rpc("kpm_plan_access",{h:id});
+    if(planError||!plan||typeof plan!=="object")return reply(503,{error:"Unable to verify user licenses. Refresh and try again."});
+    if(!plan.plan_key)return reply(409,{error:"No subscription plan assigned. Contact Super Admin in Account Security."});
+    if(plan.term_status==="expired")return reply(409,{error:"Subscription expired. Renew in Account Security."});
+    if(plan.term_status!=="active"||!Object.prototype.hasOwnProperty.call(plan,"included_users"))return reply(503,{error:"Unable to verify user licenses. Refresh and try again."});
+    if(plan.included_users!==null){
+      const used=Number(plan.licensed_users),limit=Number(plan.seat_limit);
+      if(plan.licensed_users==null||plan.seat_limit==null||!Number.isSafeInteger(used)||!Number.isSafeInteger(limit)||used<0||limit<1)return reply(503,{error:"Unable to verify user licenses. Refresh and try again."});
+      if(used>=limit)return reply(409,{error:"No user licenses available. Request additional users in Account Security."});
+    }
+  }
   const members=await allRows(admin.from("memberships").select("user_id,role,active").eq("hospital_id",id).in("role",roles).order("role").order("user_id"));
   const custom=await allRows(admin.from("custom_staff_roles").select("user_id,modules").eq("hospital_id",id).order("user_id"));
   const customBy=new Map(custom.map(x=>[x.user_id,x.modules]));
