@@ -22,7 +22,7 @@ for(const [path,role,section,heading,summary,label,hint,help] of pages){
  ${path==='patient'?'<button class="secondary full" id="patient-register-start" type="button">Create patient account</button>':''}
  <details><summary>Need help signing in?</summary><p>${help}</p></details>
  <p><a href="/#sign-in">Choose another sign-in page</a> · <a href="/auth/demo/">Try demo portal</a></p></form>`;
- const page=base.replace('<title>KPM Health Care | Sign in</title>',`<title>${role} sign in | KPM Health Care</title>`)
+ const page=base
  .replace(/<header class="access-brand">[\s\S]*?<\/header>/,`<header class="access-brand"><strong>KPM Health Care</strong><h2>${heading}</h2><p>${summary}</p><div><strong>Protected access</strong><p>Only your assigned permissions apply. Sign out before leaving a shared device.</p></div></header>`)
  .replace('id="page-heading">Welcome back','id="page-heading">'+role+' sign in')
  .replace('Sign in to your authorized workspace.',hint)

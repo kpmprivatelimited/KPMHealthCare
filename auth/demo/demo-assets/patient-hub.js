@@ -21,7 +21,7 @@ export function createPatientHub(root,api,{onSelect,onRecords,confirm}){
    const listBox=el('div',undefined,'patient-hospital-cards');const controls=el('div',undefined,'patient-hub-controls');root.append(listBox,controls);
    const selector=field(controls,'Hospital','select');options(selector,hospitals.map(h=>[h.id,h.name+(h.linked?' · Connected':'')]),'Select a hospital');
    const renderCards=()=>{listBox.replaceChildren();for(const h of hospitals){const b=action(h.name,()=>{selector.value=h.id;void loadHospital(h.id);});b.className='patient-hospital-card'+(current===h.id?' selected':'');b.append(el('span',h.linked?'Connected':statusText(h.connection_status),'patient-hub-status'));b.setAttribute('aria-pressed',String(current===h.id));listBox.append(b);}};
-   const body=el('div',undefined,'patient-hub-body');root.append(body);info.textContent='Only released hospitals are listed.';
+   const body=el('div',undefined,'patient-hub-body');root.append(body);info.textContent='Hospitals currently available for online access.';
    const loadHospital=async(h)=>{const token=++seq;current=h;renderCards();body.replaceChildren();const chosen=hospitals.find(x=>x.id===h);onSelect(chosen||null);if(!chosen)return;
     const notice=el('p','Checking your connection…','muted');notice.setAttribute('role','status');body.append(notice);
     const same=()=>active&&seq===token&&current===h;
