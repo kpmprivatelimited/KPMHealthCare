@@ -7,6 +7,7 @@ begin
  or not coalesce(kpm_private.clinical_ready(h),false)
  or not coalesce(kpm_private.subscription_read_allowed(h),false)
  or not exists(select 1 from public.memberships m where m.hospital_id=h and m.user_id=auth.uid() and m.role='patient' and m.active)
+ or not exists(select 1 from public.patient_accounts pa where pa.hospital_id=h and pa.user_id=auth.uid())
  then raise exception 'Authorized patient records unavailable' using errcode='42501';end if;
  if report_ids is null or cardinality(report_ids)>250 then raise exception 'Select up to 250 loaded report IDs';end if;
  return coalesce((select jsonb_agg(r.id order by r.created_at desc,r.id) from public.reports r
