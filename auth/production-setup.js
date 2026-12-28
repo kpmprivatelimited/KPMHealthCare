@@ -1,6 +1,6 @@
 import {renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import {createPatientHub} from './patient-hub.js?v=client-ui1';
+import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
 import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
 import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=full-theme2';
 
@@ -12,7 +12,7 @@ const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=client-ui1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=ecg-module1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];
@@ -603,7 +603,7 @@ function doctorTimingSelect(label,selected,end=false){const wrap=document.create
 async function refreshStaff(action='list',target={}){
   closeProfessionalCredentialDialog();
   const hospital_id=$('staff-hospital').value;if(workspaceMode==='hospital'&&!$('staff-onboarding').hidden){const seq=++workspaceThemeSeq;void applyWorkspaceThemeFor(authorizedThemeHospitals(verifiedClinicalItems).includes(hospital_id)?hospital_id:'',seq);}if(!hospital_id){staffLicense=null;staffBusy(false);return;}
-  const v=accessVersion,seq=++staffVersion;staffLicense=null;staffBusy(true);$('staff-license-notice')?.remove();$('staff-table').replaceChildren();$('staff-status').textContent='Checking staff onboarding…';
+  const v=accessVersion,seq=++staffVersion;staffLicense=null;staffBusy(true);$('staff-license-notice')?.remove();$('staff-table').replaceChildren();if(action==='list')markWorkspaceLoading($('staff-status'));else $('staff-status').textContent='Updating staff access…';
   try{
     const {response,data}=await staffRequest({action,hospital_id,...target});
     if(v!==accessVersion||seq!==staffVersion)return;
@@ -1088,7 +1088,7 @@ async function refreshReleaseDocuments(){
   releaseList.replaceChildren();
   if(!h){releaseStatus.textContent='No approved hospital administrator onboarding is available.';return;}
   if(!sessionClinicalVerified){releaseStatus.textContent='Sign in again using your verified account to access release documents.';return;}
-  releaseStatus.textContent='Loading secure release documents…';
+  markWorkspaceLoading(releaseStatus);
   try{const data=await releaseRPC(h,'list');if(!clearReleaseOnChange(seq,h))return;
     if(!Array.isArray(data.documents)||data.documents.length!==5)throw Error('Incomplete document list');
     renderReleaseDocuments(h,seq,data);
@@ -1226,7 +1226,7 @@ async function planRPC(h,op,payload={}){const {data,error}=await client.rpc('kpm
 async function renderSubscriptionPlans(preselected='',requestedPlan='',requestedPeriod=''){
  const panel=$('platform-plans'),root=$('plan-content'),seq=++planLoadSeq,version=accessVersion;
  const current=()=>workspaceMode==='super'&&!panel.hidden&&seq===planLoadSeq&&version===accessVersion&&!!idleRemaining();
- const status=planNode('p','Loading plans…','notice');status.setAttribute('role','status');status.setAttribute('aria-live','polite');root.replaceChildren(status);
+ const status=planNode('p','', 'notice');markWorkspaceLoading(status);root.replaceChildren(status);
  try{
  const [data,upgrades,seats]=await Promise.all([planRPC(null,'list'),planUpgradeRPC(null,'list'),seatRequestRPC(null,'list').catch(()=>({pending_count:0,requests:[],unavailable:true}))]);if(!current())return;applyPlanNotification(Number(upgrades.pending_count||0)+Number(seats.pending_count||0));
  if(!Array.isArray(data.plans)||data.plans.length!==4||!Array.isArray(data.assignments))throw Error('Plan configuration unavailable');
@@ -1315,7 +1315,7 @@ async function renderHospitalSubscription(preferred=''){
  const panel=$('hospital-subscription-panel'),root=$('hospital-subscription-content'),token=++subscriptionSeq,version=accessVersion;
  const valid=()=>workspaceMode==='hospital'&&!panel.hidden&&token===subscriptionSeq&&version===accessVersion&&!!idleRemaining();
  const hospitals=[...new Map(verifiedClinicalItems.filter(x=>x.role==='hospital_admin'&&x.approved).map(x=>[x.id,x])).values()];
- root.replaceChildren();const status=planNode('p','Loading your subscription…','notice');status.setAttribute('role','status');root.append(status);
+ root.replaceChildren();const status=planNode('p','', 'notice');markWorkspaceLoading(status);root.append(status);
  if(!hospitals.length){status.textContent='No approved hospital administrator membership.';return;}
  const label=planNode('label','Hospital workspace'),select=planNode('select'),details=planNode('div',undefined,'plan-term-details');label.append(select);root.append(label,details);
  planOptions(select,hospitals.map(x=>[x.id,x.name]));select.value=hospitals.some(x=>x.id===preferred)?preferred:hospitals[0].id;

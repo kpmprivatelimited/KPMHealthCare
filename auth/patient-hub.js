@@ -1,4 +1,22 @@
 import {setupAppointmentSlots} from './appointment-slots.js?v=slot1';
+
+// Reuse the exact tenant-neutral startup ECG for blocking page/module loads.
+// Unique SVG definition IDs avoid duplicate gradients/patterns in the DOM.
+// Updating status.textContent replaces the decoration immediately on success
+// or failure; no timers, minimum display duration, or authentication changes.
+let ecgStatusSequence=0;
+export function markWorkspaceLoading(status){
+ if(!status)return;
+ const doc=status.ownerDocument,source=doc?.querySelector?.('.kpm-workspace-loading .kpm-ecg');
+ status.textContent='Opening your healthcare workspace…';
+ status.setAttribute('role','status');status.classList.add('kpm-module-loading');
+ if(!source)return;
+ const graphic=source.cloneNode(true),prefix='kpm-module-ecg-'+(++ecgStatusSequence)+'-',ids=new Map();
+ for(const node of graphic.querySelectorAll('[id]')){const old=node.id,next=prefix+old;ids.set(old,next);node.id=next;}
+ for(const node of graphic.querySelectorAll('[stroke],[fill]'))for(const attr of ['stroke','fill']){const value=node.getAttribute(attr),match=/^url\(#([^\)]+)\)$/.exec(value||'');if(match&&ids.has(match[1]))node.setAttribute(attr,'url(#'+ids.get(match[1])+')');}
+ status.prepend(graphic);
+}
+
 // Shared patient hospital selector and review controls. No record data is inferred from names.
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const action=(label,fn,primary=false)=>{const b=el('button',label,primary?'primary':'secondary');b.type='button';b.addEventListener('click',fn);return b;};
@@ -16,14 +34,14 @@ export function createPatientHub(root,api,{onSelect,onRecords,confirm}){
  let hospitals=[],current='',seq=0,active=false;
  const refresh=async()=>{const run=++seq;active=true;root.replaceChildren();
   const header=el('div',undefined,'patient-hub-heading');header.append(el('span','PATIENT ACCOUNT','patient-hub-kicker'),el('h2','Choose your hospital'),el('p','One secure account. Select a hospital to view your own appointments and linked health records.'));root.append(header);
-  const info=el('p','Loading available hospitals…','muted');info.setAttribute('role','status');root.append(info);
+  const info=el('p','Loading available hospitals…','muted');info.setAttribute('role','status');markWorkspaceLoading(info);root.append(info);
   try{const list=await api(null,'directory',{});if(run!==seq||!active)return;hospitals=Array.isArray(list)?list:[];if(!hospitals.length){info.textContent='No hospitals are currently available for patient access.';onSelect(null);return;}
    const listBox=el('div',undefined,'patient-hospital-cards');const controls=el('div',undefined,'patient-hub-controls');root.append(listBox,controls);
    const selector=field(controls,'Hospital','select');options(selector,hospitals.map(h=>[h.id,h.name+(h.linked?' · Connected':'')]),'Select a hospital');
    const renderCards=()=>{listBox.replaceChildren();for(const h of hospitals){const b=action(h.name,()=>{selector.value=h.id;void loadHospital(h.id);});b.className='patient-hospital-card'+(current===h.id?' selected':'');b.append(el('span',h.linked?'Connected':statusText(h.connection_status),'patient-hub-status'));b.setAttribute('aria-pressed',String(current===h.id));listBox.append(b);}};
    const body=el('div',undefined,'patient-hub-body');root.append(body);info.textContent='Hospitals currently available for online access.';
    const loadHospital=async(h)=>{const token=++seq;current=h;renderCards();body.replaceChildren();const chosen=hospitals.find(x=>x.id===h);onSelect(chosen||null);if(!chosen)return;
-    const notice=el('p','Checking your connection…','muted');notice.setAttribute('role','status');body.append(notice);
+    const notice=el('p','Checking your connection…','muted');notice.setAttribute('role','status');markWorkspaceLoading(notice);body.append(notice);
     const same=()=>active&&seq===token&&current===h;
     try{const data=await api(h,'status',{});if(!same())return;
       const linked=data.linked===true,connection=data.connection?.status||'not_connected';chosen.linked=linked;chosen.connection_status=connection;renderCards();notice.textContent=linked?'Connection verified. Your records are loaded for '+chosen.name+'.':connection==='pending'?'Hospital verification is pending. No medical records are available until the hospital confirms your identity.':connection==='linked'?'This hospital must review your account access. No records are available.':'You are not connected to this hospital. Request identity verification.';

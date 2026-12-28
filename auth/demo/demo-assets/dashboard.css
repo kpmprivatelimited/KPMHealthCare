@@ -504,3 +504,9 @@ body{font-family:Inter,system-ui,sans-serif}
 :root[data-hospital-theme-error] .kpm-ecg-trace{animation:none;stroke-dashoffset:0}
 :root[data-hospital-theme-error] .kpm-ecg-highlight{display:none;animation:none}
 @media(max-width:420px){.kpm-loading-card{padding:22px}.kpm-loading-card .kpm-ecg{margin-bottom:20px}}
+
+/* Compact form of the identical ECG for genuinely blocking module loads.
+   The style disappears automatically when the normal status text replaces the SVG. */
+.kpm-module-loading:has(>.kpm-ecg){display:grid;justify-items:center;gap:12px;width:min(360px,100%);margin:22px auto;padding:24px;text-align:center;color:#263442!important;background:#fff!important;border:1px solid #d4dce3!important;border-radius:14px;box-shadow:0 8px 20px #23364a12;font-size:15px;font-weight:600;line-height:1.45}
+.kpm-module-loading>.kpm-ecg{display:block;width:100%;height:auto}
+@media(max-width:420px){.kpm-module-loading:has(>.kpm-ecg){padding:16px}}
