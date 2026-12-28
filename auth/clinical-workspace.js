@@ -1,6 +1,7 @@
 import {setupAppointmentSlots,istDate} from './appointment-slots.js?v=slot1';
 import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf} from './clinic-operations.js?v=subscription-plans1';
 import {renderPatientQueue} from './patient-hub.js?v=slot-flow1';
+import {prescriptionReferencePdf} from './prescription-pdf.js?v=reference1';
 
 // Build a local A4 PDF from clinician-entered text; no third-party document service.
 // Reuse the tested binary PDF assembler used for invoices, preserving Unicode via canvas.
@@ -510,7 +511,27 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  function rxPdfButton(record,identity,patient){
   if(!record.released||record.cancelled_at)return '—';
   if(!identity||!rxHospitalName||!patient?.full_name||!patient?.mrn)return 'Prescription PDF unavailable: verify signer and patient details';
-  return pdfActions(()=>typedClinicalReportPdf({title:'Released prescription',patientName:patient.full_name,mrn:patient.mrn,category:'Prescription',reportDate:date(record.created_at),hospitalName:rxHospitalName,prescriber:identity,sections:[['Medicine',record.medicine],['Total prescribed units',record.quantity_prescribed==null?'Not recorded':record.quantity_prescribed],['Prescriber instructions',record.instructions],['Start date',record.starts_on],['End date',record.ends_on],['Prescription reference',record.id],['Document note','Generated copy of the released prescription in KPM. Check the current record status in the portal.']]}),'prescription.pdf');
+  return pdfActions(async()=>{
+   // Recheck this exact released order, signer and patient under the current
+   // session's existing RLS. A stale list cannot manufacture an official PDF.
+   const rows=check(await c.from('prescriptions').select('*').eq('hospital_id',h).eq('id',record.id).limit(1)),fresh=rows[0];
+   if(!isCurrent()||!fresh?.released||fresh.cancelled_at||fresh.prescriber_id!==record.prescriber_id||fresh.patient_id!==record.patient_id)throw Error('Released prescription is no longer available.');
+   const [signers,patients]=await Promise.all([
+    c.from('prescription_signers').select('prescription_id,prescriber_id,display_name,specialty,source').eq('hospital_id',h).eq('prescription_id',fresh.id).limit(1).then(check),
+    c.from('patients').select('id,full_name,mrn').eq('hospital_id',h).eq('id',fresh.patient_id).limit(1).then(check)
+   ]);
+   const signer=signers.find(x=>x.prescription_id===fresh.id&&x.prescriber_id===fresh.prescriber_id),actualPatient=patients.find(x=>x.id===fresh.patient_id);
+   if(!isCurrent()||!signer||!actualPatient)throw Error('Verified prescription signer or patient is unavailable.');
+   // Clinical notes are private: include linked notes only for this actual
+   // treating doctor, never in a patient's or unrelated administrator's copy.
+   let clinical=null;
+   if(fresh.encounter_id&&has('doctor')&&fresh.prescriber_id===uid){
+    const linked=await c.from('encounters').select('id,patient_id,clinician_id,chief_complaint,examination,assessment,clinical_note,care_plan').eq('hospital_id',h).eq('id',fresh.encounter_id).limit(1).then(check).catch(()=>[]);
+    clinical=linked.find(x=>x.id===fresh.encounter_id&&x.patient_id===fresh.patient_id&&x.clinician_id===fresh.prescriber_id)||null;
+   }
+   if(!isCurrent())throw Error('Prescription session changed.');
+   return prescriptionReferencePdf({hospitalName:rxHospitalName,identity:signer,patient:actualPatient,record:fresh,reportDate:date(fresh.created_at),clinical,demo:workflow.demo===true||location.pathname.startsWith('/auth/demo/')});
+  },'prescription.pdf');
  }
 
  // Every consultation PDF is derived from the actual persisted clinical note,
