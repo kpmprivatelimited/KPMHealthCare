@@ -42,4 +42,9 @@ select e.hospital_id,e.id,e.clinician_id,s.display_name,s.specialty,'legacy_prof
 from public.encounters e join public.staff_profiles s
  on s.hospital_id=e.hospital_id and s.user_id=e.clinician_id and s.role='doctor'
 on conflict(hospital_id,encounter_id) do nothing;
+-- Consultation reports are generated from authorized saved encounters rather
+-- than new user-uploaded report records. Existing attachments are untouched.
+drop policy if exists consultation_generated_reports_only on public.reports;
+create policy consultation_generated_reports_only on public.reports as restrictive
+ for insert to authenticated with check(report_category is distinct from 'consultation' and encounter_id is null);
 commit;
