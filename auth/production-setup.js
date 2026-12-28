@@ -996,6 +996,19 @@ $('signout').addEventListener('click',e=>run(e.currentTarget,async()=>{stopIdle(
 
 
 // Original specialty line symbols, inferred locally from the hospital display name.
+// Original KPM specialty illustration. The uploaded logo/photo is not used here.
+let workspaceLogoMotionPaused=false;
+try{workspaceLogoMotionPaused=sessionStorage.getItem('kpm-workspace-logo-motion-paused')==='1';}catch{}
+function setWorkspaceMotionAvailable(available){
+ const mark=$('workspace-brand-mark'),toggle=$('workspace-brand-motion-toggle');if(mark)mark.dataset.motionPaused=String(workspaceLogoMotionPaused);
+ if(toggle){toggle.hidden=!available;toggle.textContent=workspaceLogoMotionPaused?'Resume logo motion':'Pause logo motion';toggle.setAttribute('aria-pressed',String(workspaceLogoMotionPaused));}
+}
+$('workspace-brand-motion-toggle')?.addEventListener('click',()=>{
+ if($('workspace-brand-motion-toggle')?.hidden||$('workspace-brand-mark')?.dataset.specialty!=='physio')return;
+ workspaceLogoMotionPaused=!workspaceLogoMotionPaused;
+ try{sessionStorage.setItem('kpm-workspace-logo-motion-paused',workspaceLogoMotionPaused?'1':'0');}catch{}
+ setWorkspaceMotionAvailable(true);
+});
 function workspaceIconKind(name,platform=false){
  if(platform)return 'platform';const n=String(name||'').toLowerCase();
  if(/physio|rehab|physical therapy|sports therapy/.test(n))return 'physio';
@@ -1006,9 +1019,20 @@ function workspaceIconKind(name,platform=false){
  return 'hospital';
 }
 function renderWorkspaceIcon(name,platform=false){
- const mark=$('workspace-brand-mark');if(!mark)return;const kind=workspaceIconKind(name,platform);mark.dataset.specialty=kind;mark.replaceChildren();if(kind==='platform'){mark.textContent='+';return;}
+ const mark=$('workspace-brand-mark');if(!mark)return;const kind=workspaceIconKind(name,platform);mark.dataset.specialty=kind;mark.replaceChildren();setWorkspaceMotionAvailable(kind==='physio');if(kind==='platform'){mark.textContent='+';return;}
+ if(kind==='physio'){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  for(const [key,value] of Object.entries({viewBox:'0 0 32 32',width:'30',height:'30',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
+  svg.setAttribute('class','workspace-physio-mark');
+  const make=(tag,attributes)=>{const node=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attributes))node.setAttribute(key,String(value));return node;};
+  // A neutral person in a gentle therapeutic stride, with subtle movement arcs.
+  const trace=make('g',{class:'workspace-physio-trace','stroke-width':'1.3',opacity:'.65'});
+  trace.append(make('path',{d:'M3.8 7.4C6.3 4.3 9.4 3.2 12.6 3.4'}),make('path',{d:'M27.4 18.5c.6 3.5-.5 6.4-2.8 8.7'}));
+  const figure=make('g',{class:'workspace-physio-figure'});
+  figure.append(make('circle',{cx:17.3,cy:5.5,r:2.9}),make('path',{d:'M16.2 10.1 13.8 16.1l-5.3 4.1-3.2 5.5M13.8 16.1l6.1 3.7 3.2 6.3M16.2 10.1l5.2 3.6 5.3-1.5M15.5 11l-5.6 2.6-4.9-1.4'}));
+  svg.append(trace,figure);mark.append(svg);return;
+ }
  const paths={
-  physio:['M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z','M4 21v-3a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v3','M8 14v3a2.5 2.5 0 0 0 5 0v-3','M13 17v1a3 3 0 0 0 6 0','M19 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4','M10 13l2 3 2-3'],
   dental:['M6.5 3.5C9 2 11 4 12 4s3-2 5.5-.5C23 6 18 13 17 17c-.7 3-2.5 4-3 0s-3.5-4-4 0-2.5 3-3 0C6 13 1 6 6.5 3.5z','M9 6c1 .5 4 .5 6 0'],
   eye:['M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z','M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
   heart:['M12 21 4 13C-1 7 6 1 12 7c6-6 13 0 8 6z','M3 12h5l2-3 2 6 2-3h7'],
@@ -1027,7 +1051,7 @@ function setWorkspaceBrand(name,platform=false,profile=null){
 function renderProfileLogo(mark,png,fallback){
  if(!mark)return;
  if(typeof png!=='string'||png.length>174764||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(png)){fallback();return;}
- const img=document.createElement('img');img.alt='';img.className='hospital-custom-logo';img.onerror=()=>{if(mark.contains(img))fallback();};img.src='data:image/png;base64,'+png;mark.replaceChildren(img);
+ const img=document.createElement('img');img.alt='';img.className='hospital-custom-logo';img.onerror=()=>{if(mark.contains(img))fallback();};img.src='data:image/png;base64,'+png;if(mark.id==='workspace-brand-mark')setWorkspaceMotionAvailable(false);mark.replaceChildren(img);
 }
 export async function normalizeHospitalLogo(file){
  if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size<1||file.size>3*1024*1024)throw Error('Choose a PNG, JPEG or WebP image up to 3 MB.');
