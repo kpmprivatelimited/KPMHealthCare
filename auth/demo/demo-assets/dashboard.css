@@ -327,11 +327,15 @@ body{font-family:Inter,system-ui,sans-serif}
 
 .kpm-workspace-loading{display:none}.kpm-loading .kpm-workspace-loading{display:grid;place-items:center;min-height:100dvh;padding:24px;background:#f2f7f6;color:#16383a}.kpm-loading #production-shell{display:none!important}.kpm-loading-card{width:min(360px,100%);padding:28px;border:1px solid #dbe8e6;border-radius:16px;background:#fff;box-shadow:0 10px 32px #17454110}.kpm-loading-mark{display:grid;place-items:center;width:42px;height:42px;background:#0b766f;color:#fff;border-radius:12px;font-size:26px;font-weight:700}.kpm-loading-card h1{font-size:21px;margin:14px 0 6px}.kpm-loading-card p{margin:0 0 20px}.kpm-loading-card small{color:#546f70}.kpm-loading-line{height:10px;background:linear-gradient(90deg,#e4efed,#f4f8f7,#e4efed);background-size:200% 100%;border-radius:6px;margin:12px 0;animation:kpm-pulse 1.6s linear infinite}.kpm-loading-line.short{width:68%;margin-bottom:20px}@keyframes kpm-pulse{to{background-position:-200% 0}}@media(prefers-reduced-motion:reduce){.kpm-loading-line{animation:none}}
 
-/* Hospital theme: tenant-scoped safe CSS variables set by hospital-theme.js.
-   Semantic warning/error/success colors remain unchanged. */
-:root[data-hospital-theme] *:focus-visible{outline-color:var(--theme-focus)}
+/* Hospital theme: all authenticated presentation surfaces use safe, selected
+   tenant tokens. These rules are inactive for public login / platform admin.
+   Warning, error, success, expiry, clinical-state and financial-status colors
+   intentionally retain their semantic meaning. */
+:root[data-hospital-theme] body,
+:root[data-hospital-theme] .production-workspace{background:var(--bg);color:var(--ink)}
 :root[data-hospital-theme] .production-workspace .production-sidebar,
-:root[data-hospital-theme] .sidebar{background:var(--theme-sidebar)}
+:root[data-hospital-theme] .sidebar{background:var(--theme-sidebar);color:#fff}
+:root[data-hospital-theme] .sidebar .nav{color:var(--theme-sidebar-muted)}
 :root[data-hospital-theme] .production-sidebar .nav.active,
 :root[data-hospital-theme] .production-sidebar .nav:hover,
 :root[data-hospital-theme] .sidebar .nav.active,
@@ -340,19 +344,133 @@ body{font-family:Inter,system-ui,sans-serif}
 :root[data-hospital-theme] .production-tenant span,
 :root[data-hospital-theme] .sidebar small,
 :root[data-hospital-theme] .sidebar-bottom a,
+:root[data-hospital-theme] .demo-link,
 :root[data-hospital-theme] .clinical-nav-caption{color:var(--theme-sidebar-muted)}
-:root[data-hospital-theme] .sidebar .mark{background:var(--theme-pale);color:var(--theme-navy)}
-:root[data-hospital-theme] #production-shell .primary:hover{background:var(--theme-sidebar-active);border-color:var(--theme-sidebar-active)}
-:root[data-hospital-theme] .secondary{border-color:var(--line);color:var(--theme-accent)}
-:root[data-hospital-theme] .clinical-context,
+:root[data-hospital-theme] .production-tenant span{color:#fff}
+:root[data-hospital-theme] .sidebar .mark,
+:root[data-hospital-theme] .access-brand>div{background:var(--theme-pale);color:var(--theme-navy)}
+:root[data-hospital-theme] .access-brand{background:var(--theme-sidebar)}
+:root[data-hospital-theme] .access-brand>p{color:var(--theme-sidebar-muted)}
 :root[data-hospital-theme] .production-topbar,
+:root[data-hospital-theme] .clinical-context,
 :root[data-hospital-theme] .table-wrap,
-:root[data-hospital-theme] .kpm-dialog{border-color:var(--line)}
+:root[data-hospital-theme] .production-workspace .metrics article,
+:root[data-hospital-theme] .production-workspace .panel{border-color:var(--line)}
+:root[data-hospital-theme] .production-workspace .metrics article,
+:root[data-hospital-theme] .production-workspace .panel,
+:root[data-hospital-theme] .demo-card,
+:root[data-hospital-theme] .patient-app-tile,
+:root[data-hospital-theme] .plan-card{background:var(--theme-surface);border-color:var(--line);color:var(--ink)}
+:root[data-hospital-theme] .production-workspace .metrics strong,
+:root[data-hospital-theme] .metrics strong,
+:root[data-hospital-theme] .workspace-header-label strong,
+:root[data-hospital-theme] .plan-price,
+:root[data-hospital-theme] .plan-term-grid strong,
+:root[data-hospital-theme] .plan-checks legend,
+:root[data-hospital-theme] .clinic-service-card h3,
+:root[data-hospital-theme] .pharmacy-category-panel h3,
+:root[data-hospital-theme] .invoice-preview h4{color:var(--theme-accent)}
+:root[data-hospital-theme] .workspace-header-label span,
+:root[data-hospital-theme] .clinic-service-card dt,
+:root[data-hospital-theme] .pharmacy-category-preview small,
+:root[data-hospital-theme] .kpm-custom-role-card small{color:var(--theme-muted)}
+:root[data-hospital-theme] .primary:not(.kpm-dialog-danger){background:var(--theme-accent);border-color:var(--theme-accent);color:#fff}
+:root[data-hospital-theme] #production-shell .primary:not(.kpm-dialog-danger):hover,
+:root[data-hospital-theme] .primary:not(.kpm-dialog-danger):hover{background:var(--theme-hover);border-color:var(--theme-hover)}
+:root[data-hospital-theme] .secondary{border-color:var(--theme-control-border);color:var(--theme-accent);background:#fff}
+:root[data-hospital-theme] #production-shell .secondary:hover,
+:root[data-hospital-theme] .secondary:hover{background:var(--theme-pale);border-color:var(--theme-accent)}
+:root[data-hospital-theme] a{color:var(--theme-accent)}
+:root[data-hospital-theme] a:hover{color:var(--theme-hover)}
+:root[data-hospital-theme] .sidebar a{color:var(--theme-sidebar-muted)}
+:root[data-hospital-theme] .sidebar a:hover{color:#fff}
+:root[data-hospital-theme] #production-shell :is(input:not([type=checkbox]):not([type=radio]),select,textarea),
+:root[data-hospital-theme] :is(input:not([type=checkbox]):not([type=radio]),select,textarea),
+:root[data-hospital-theme] #patient-form select,
+:root[data-hospital-theme] .field,
+:root[data-hospital-theme] .kpm-dialog-body input{border-color:var(--theme-control-border);background:#fff;color:var(--ink)}
+:root[data-hospital-theme] :is(input,select,textarea):not([disabled]):hover{border-color:var(--theme-accent)}
+:root[data-hospital-theme] input[type=checkbox],
+:root[data-hospital-theme] input[type=radio],
+:root[data-hospital-theme] .plan-check input[type=checkbox]{accent-color:var(--theme-accent)}
+:root[data-hospital-theme] #production-shell :focus-visible,
+:root[data-hospital-theme] *:focus-visible{outline-color:var(--theme-focus)}
+:root[data-hospital-theme] .sidebar :focus-visible{outline-color:var(--theme-sidebar-muted)}
+:root[data-hospital-theme] th,
+:root[data-hospital-theme] .production-workspace th,
 :root[data-hospital-theme] table.care-records th{background:var(--theme-pale);color:var(--theme-navy)}
-:root[data-hospital-theme] .kpm-dialog-header,
-:root[data-hospital-theme] .kpm-dialog-icon{border-color:var(--line);color:var(--theme-navy)}
+:root[data-hospital-theme] td,
+:root[data-hospital-theme] th,
+:root[data-hospital-theme] .care-records tr,
+:root[data-hospital-theme] fieldset,
+:root[data-hospital-theme] .plan-checks{border-color:var(--line)}
+:root[data-hospital-theme] tbody tr:hover{background:var(--theme-bg,var(--bg))}
+:root[data-hospital-theme] .care-records td::before{color:var(--theme-muted)}
+:root[data-hospital-theme] .patient-app-phone,
+:root[data-hospital-theme] .patient-hospital-card,
+:root[data-hospital-theme] .patient-booking-row,
+:root[data-hospital-theme] .care-tabs,
+:root[data-hospital-theme] .clinic-ops-form,
+:root[data-hospital-theme] .clinic-service-card,
+:root[data-hospital-theme] .kpm-custom-role-card,
+:root[data-hospital-theme] .plan-request-row,
+:root[data-hospital-theme] .hospital-profile-preview,
+:root[data-hospital-theme] .pharmacy-category-panel,
+:root[data-hospital-theme] .pharmacy-stock-artwork{background:var(--theme-surface);border-color:var(--line);color:var(--ink)}
+:root[data-hospital-theme] .patient-app-phone,
+:root[data-hospital-theme] .care-tabs{box-shadow:0 6px 25px var(--theme-shadow)}
+:root[data-hospital-theme] .patient-app-brand{background:var(--theme-accent);color:#fff}
+:root[data-hospital-theme] .next-visit{background:var(--theme-sidebar);color:#fff}
+:root[data-hospital-theme] .next-visit p{color:var(--theme-sidebar-muted)}
+:root[data-hospital-theme] .patient-hub-kicker,
+:root[data-hospital-theme] .patient-hub-status,
+:root[data-hospital-theme] .clinic-ops-status,
+:root[data-hospital-theme] .pharmacy-category-icon{color:var(--theme-accent)}
+:root[data-hospital-theme] .patient-hub-heading p{color:var(--theme-muted)}
+:root[data-hospital-theme] .patient-hospital-card.selected,
+:root[data-hospital-theme] .patient-hospital-card:hover,
+:root[data-hospital-theme] .care-tabs button[aria-current],
+:root[data-hospital-theme] .kpm-custom-role-card:has(input:checked),
+:root[data-hospital-theme] .clinic-ops-picker,
+:root[data-hospital-theme] .clinic-payment-qr,
+:root[data-hospital-theme] .pharmacy-category-preview{background:var(--theme-pale);border-color:var(--theme-accent);color:var(--theme-navy)}
 :root[data-hospital-theme] .patient-shortcuts .secondary,
-:root[data-hospital-theme] .care-tabs button[aria-current="page"]{color:var(--theme-accent)}
+:root[data-hospital-theme] .care-home .patient-shortcuts button{color:var(--theme-accent);border-color:var(--theme-control-border)}
+:root[data-hospital-theme] .pharmacy-billing-handoff{background:var(--theme-pale)!important;border-color:var(--theme-accent)!important}
+:root[data-hospital-theme] .pharmacy-billing-handoff strong{color:var(--theme-navy)}
+:root[data-hospital-theme] .invoice-copy-box{background:var(--theme-surface)!important}
+:root[data-hospital-theme] .invoice-preview,
+:root[data-hospital-theme] .plan-term-grid>div,
+:root[data-hospital-theme] .hospital-profile-mark,
+:root[data-hospital-theme] #release-documents-list article{border-color:var(--line)}
+:root[data-hospital-theme] .invoice-preview-pages{background:var(--theme-pale)}
+:root[data-hospital-theme] .hospital-profile-mark{color:var(--theme-accent)}
+:root[data-hospital-theme] :is(.kpm-action-dialog,.kpm-dialog,dialog.panel,#admin-account){background:var(--theme-surface);border-color:var(--line);color:var(--ink);box-shadow:0 20px 80px var(--theme-shadow)}
+:root[data-hospital-theme] dialog::backdrop,
+:root[data-hospital-theme] #admin-account::backdrop{background:var(--theme-backdrop)}
+:root[data-hospital-theme] .kpm-dialog-header,
+:root[data-hospital-theme] .kpm-dialog-identity{background:var(--theme-pale);border-color:var(--line);color:var(--theme-navy)}
+:root[data-hospital-theme] .kpm-dialog-icon{background:var(--theme-accent);color:#fff}
+:root[data-hospital-theme] .kpm-dialog-brand,
+:root[data-hospital-theme] .kpm-dialog-identity span,
+:root[data-hospital-theme] .kpm-dialog-close{color:var(--theme-navy)}
+:root[data-hospital-theme] .kpm-dialog-brand small,
+:root[data-hospital-theme] .kpm-dialog-body p:not(.kpm-dialog-error),
+:root[data-hospital-theme] .kpm-dialog-identity small,
+:root[data-hospital-theme] .kpm-dialog-help{color:var(--theme-muted)}
+/* Neutral loading gate: old or default branded shell never paints while a
+   different verified hospital theme is being resolved. */
+:root[data-hospital-theme-pending] :is(#production-shell,#shell){display:none!important}
+:root[data-hospital-theme-pending] .kpm-workspace-loading,
+.kpm-loading .kpm-workspace-loading{display:grid;place-items:center;min-height:100dvh;padding:24px;background:#eef2f5;color:#263442}
+:root[data-hospital-theme-pending] .kpm-loading-card,
+.kpm-loading .kpm-loading-card{background:#fff;border-color:#d4dce3;box-shadow:0 10px 32px #23364a15}
+:root[data-hospital-theme-pending] .kpm-loading-mark,
+.kpm-loading .kpm-loading-mark{background:#536578;color:#fff}
+:root[data-hospital-theme-pending] .kpm-loading-card small,
+.kpm-loading .kpm-loading-card small{color:#52616f}
+:root[data-hospital-theme-pending] .kpm-loading-line,
+.kpm-loading .kpm-loading-line{background:linear-gradient(90deg,#e0e5eb,#f1f4f6,#e0e5eb);background-size:200% 100%}
 .hospital-theme-preview{display:grid;grid-template-columns:minmax(120px,1fr) minmax(160px,2fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:14px 0}
 .hospital-theme-preview>div:first-child{padding:20px 14px;font-weight:700;min-height:130px}
 .hospital-theme-preview>div:last-child{padding:16px;background:#fff;border:1px solid;display:grid;gap:12px}

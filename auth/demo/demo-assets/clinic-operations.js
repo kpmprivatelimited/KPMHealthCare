@@ -1,7 +1,7 @@
 import {upiQrDataUrl} from './upi-qr.js?v=dynamic-upi1';
 import {labChoices} from './lab-catalog.js?v=clinic-ops1';
 import {invoiceBranchChoices} from './hospital-invoice-addresses.js?v=1';
-import {resolveHospitalTheme,fetchHospitalTheme} from './hospital-theme.js?v=1';
+import {resolveHospitalTheme,fetchHospitalTheme} from './hospital-theme.js?v=full-theme2';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(name,fn,primary=false)=>{const b=el('button',name,primary?'primary':'secondary');b.type='button';b.onclick=fn;return b;};
 const fmt=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(n||0)/100);

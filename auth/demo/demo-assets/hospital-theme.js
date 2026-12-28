@@ -18,9 +18,9 @@ export function resolveHospitalTheme(value='teal'){
  const base=key==='custom'?hex(raw.customColor||raw.custom_color||raw.base):hospitalThemePresets[key].color;
  const secondaryColor=key==='custom'&&validThemeHex(raw.secondaryColor||raw.secondary_color)?hex(raw.secondaryColor||raw.secondary_color):null,secondaryBase=secondaryColor||base;
  const pale=mix(base,'#ffffff',.90),bg=mix(base,'#ffffff',.965);
- const accent=darkFor(pale,base,5.0),navy=mix(secondaryBase,'#111827',.70),ink=mix(secondaryBase,'#111827',.80),muted=darkFor(bg,mix(secondaryBase,'#465362',.62),4.8);
+ const accent=darkFor(pale,base,5.0),navy=mix(secondaryBase,'#111827',.70),ink=mix(secondaryBase,'#111827',.80),muted=darkFor(bg,mix(secondaryBase,'#465362',.62),4.8),surface=mix(base,'#ffffff',.975),controlBorder=darkFor('#ffffff',mix(base,'#b5bfc5',.40),3.1),hover=mix(accent,'#111827',.20);
  const sidebar=mix(secondaryBase,'#0b1420',.72),sidebarActive=darkFor('#ffffff',mix(secondaryBase,'#0b1420',.45),4.8),sidebarMuted=mix(secondaryBase,'#ffffff',.85);
- return Object.freeze({key,base,secondaryColor,accent,navy,ink,muted,pale,bg,line:mix(base,'#d5d9dc',.84),sidebar,sidebarActive,sidebarMuted,focus:accent,adjusted:accent!==base});
+ return Object.freeze({key,base,secondaryColor,accent,navy,ink,muted,pale,bg,surface,controlBorder,hover,line:mix(base,'#d5d9dc',.84),sidebar,sidebarActive,sidebarMuted,shadow:navy+'22',backdrop:navy+'a6',focus:accent,adjusted:accent!==base});
 }
 export async function fetchHospitalTheme(client,h){
  if(!h||!client?.rpc)throw Error('Hospital theme unavailable');
@@ -28,12 +28,56 @@ export async function fetchHospitalTheme(client,h){
  const p=resolveHospitalTheme({key:data.theme_key,customColor:data.custom_color,secondaryColor:data.secondary_color});
  return {key:p.key,customColor:p.key==='custom'?p.base:null,secondaryColor:p.secondaryColor,editable:data.editable===true};
 }
-const propertyNames=['--teal','--dark','--muted','--line','--bg','--ink','--theme-accent','--theme-navy','--theme-muted','--theme-pale','--theme-sidebar','--theme-sidebar-active','--theme-sidebar-muted','--theme-focus'];
-export function resetHospitalTheme(root=document.documentElement){for(const k of propertyNames)root.style.removeProperty(k);delete root.dataset.hospitalTheme;}
+const propertyNames=['--teal','--dark','--muted','--line','--bg','--ink','--theme-accent','--theme-navy','--theme-muted','--theme-pale','--theme-sidebar','--theme-sidebar-active','--theme-sidebar-muted','--theme-focus','--theme-surface','--theme-control-border','--theme-hover','--theme-shadow','--theme-backdrop'];
+export function resetHospitalTheme(root=document.documentElement){for(const k of propertyNames)root.style.removeProperty(k);delete root.dataset.hospitalTheme;root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content',root.dataset.hospitalThemePending?'#eef2f5':'#0f2a2e');}
 export function applyHospitalTheme(theme,root=document.documentElement){
- const t=resolveHospitalTheme(theme);const vars={'--teal':t.accent,'--dark':t.navy,'--muted':t.muted,'--line':t.line,'--bg':t.bg,'--ink':t.ink,'--theme-accent':t.accent,'--theme-navy':t.navy,'--theme-muted':t.muted,'--theme-pale':t.pale,'--theme-sidebar':t.sidebar,'--theme-sidebar-active':t.sidebarActive,'--theme-sidebar-muted':t.sidebarMuted,'--theme-focus':t.focus};
- for(const [k,v] of Object.entries(vars))root.style.setProperty(k,v);root.dataset.hospitalTheme=t.key;return t;
+ const t=resolveHospitalTheme(theme);const vars={'--teal':t.accent,'--dark':t.navy,'--muted':t.muted,'--line':t.line,'--bg':t.bg,'--ink':t.ink,'--theme-accent':t.accent,'--theme-navy':t.navy,'--theme-muted':t.muted,'--theme-pale':t.pale,'--theme-sidebar':t.sidebar,'--theme-sidebar-active':t.sidebarActive,'--theme-sidebar-muted':t.sidebarMuted,'--theme-focus':t.focus,'--theme-surface':t.surface,'--theme-control-border':t.controlBorder,'--theme-hover':t.hover,'--theme-shadow':t.shadow,'--theme-backdrop':t.backdrop};
+ for(const [k,v] of Object.entries(vars))root.style.setProperty(k,v);root.dataset.hospitalTheme=t.key;root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content',t.sidebar);return t;
 }
+
+// One portal theme controller per ES module instance. The cache only exists in
+// this verified login session and is cleared on logout/access reset. It never
+// stores patient/staff names, persisted credentials or themes in localStorage.
+// PDF renderers continue to fetch the exact authorized hospital independently.
+let themeGeneration=0,activeHospital='',pendingHospital='';
+const sessionThemes=new Map();
+function pending(root,on){if(on){root.dataset.hospitalThemePending='true';root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content','#eef2f5');}else delete root.dataset.hospitalThemePending;}
+function normalizeTheme(value){const t=resolveHospitalTheme(value);return {key:t.key,customColor:t.key==='custom'?t.base:null,secondaryColor:t.secondaryColor,editable:value?.editable===true};}
+export function currentThemeHospital(){return activeHospital;}
+export function neutralHospitalTheme(root=document.documentElement){
+ themeGeneration++;activeHospital='';pendingHospital='';pending(root,false);resetHospitalTheme(root);
+}
+export function clearHospitalThemeSession(root=document.documentElement){sessionThemes.clear();neutralHospitalTheme(root);}
+export function rememberHospitalTheme(h,theme,root=document.documentElement){
+ if(!h)return;const value=normalizeTheme(theme);sessionThemes.set(h,value);
+ // A settings response for a previous hospital must not style the current one.
+ if(activeHospital===h||pendingHospital===h){themeGeneration++;activeHospital=h;pendingHospital='';applyHospitalTheme(value,root);pending(root,false);}
+ return value;
+}
+export async function selectHospitalTheme(client,h,{isCurrent=()=>true,root=document.documentElement,force=false}={}){
+ if(!isCurrent())return null;if(!h){neutralHospitalTheme(root);return null;}
+ const cached=sessionThemes.get(h),same=activeHospital===h&&!!root.dataset.hospitalTheme;
+ if(cached&&!force){
+  if(same&&pendingHospital){themeGeneration++;pendingHospital='';pending(root,false);}
+  if(!same){themeGeneration++;pending(root,true);resetHospitalTheme(root);activeHospital=h;pendingHospital='';applyHospitalTheme(cached,root);pending(root,false);}
+  return cached;
+ }
+ const token=++themeGeneration;pendingHospital=h;
+ // Hide the authenticated shell before removing any previous tenant's colors.
+ // Same-hospital refresh retains its current palette until a new valid value.
+ if(!same){pending(root,true);resetHospitalTheme(root);activeHospital='';}
+ try{
+  let timer;const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Hospital theme request timed out')),5000);});let fetched;try{fetched=await Promise.race([fetchHospitalTheme(client,h),timeout]);}finally{clearTimeout(timer);}const value=normalizeTheme(fetched);
+  if(token!==themeGeneration||!isCurrent())return null;
+  sessionThemes.set(h,value);activeHospital=h;pendingHospital='';applyHospitalTheme(value,root);pending(root,false);return value;
+ }catch{
+  if(token===themeGeneration&&isCurrent()){pendingHospital='';if(!same){activeHospital='';resetHospitalTheme(root);}pending(root,false);}
+  return null;
+ }finally{
+  if(token===themeGeneration&&!isCurrent()){activeHospital='';pendingHospital='';resetHospitalTheme(root);pending(root,false);}
+ }
+}
+
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 export async function mountHospitalTheme(parent,client,h,{isCurrent=()=>true,onSaved=()=>{},onLoaded=()=>{}}={}){
  parent.replaceChildren();if(!h)return;const heading=el('h3','Hospital color theme'),intro=el('p','Choose a professional color preset or paste your own HEX color. The portal and all newly generated PDFs use the same accessible palette. Existing uploaded and generated PDF files are not rewritten.','muted'),status=el('p','Loading hospital theme…','muted');status.setAttribute('role','status');parent.append(heading,intro,status);

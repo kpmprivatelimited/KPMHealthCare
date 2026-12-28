@@ -1,6 +1,6 @@
 import {clinicianDisplayName,clinicianRoleLabel} from './doctor-credentials.js?v=1';
-import {resolveHospitalTheme} from './hospital-theme.js?v=1';
-import {assembleInvoicePdf} from './clinic-operations.js?v=branding1';
+import {resolveHospitalTheme} from './hospital-theme.js?v=full-theme2';
+import {assembleInvoicePdf} from './clinic-operations.js?v=full-theme2';
 
 // Reference-aligned report layout. Render only values present in the authorized
 // record or clinician-entered report fields. Existing uploaded PDFs are untouched.

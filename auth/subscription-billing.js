@@ -1,5 +1,5 @@
-import {assembleInvoicePdf} from './clinic-operations.js?v=patient-directory4';
-import {resolveHospitalTheme,fetchHospitalTheme} from './hospital-theme.js?v=1';
+import {assembleInvoicePdf} from './clinic-operations.js?v=full-theme2';
+import {resolveHospitalTheme,fetchHospitalTheme} from './hospital-theme.js?v=full-theme2';
 
 const money=n=>{if(n==null)throw Error('Subscription amount not recorded');const v=Number(n);if(!Number.isSafeInteger(v)||v<0)throw Error('Subscription amount could not be verified');return 'INR '+(v/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
 const title=k=>({basic:'Basic',premium:'Premium',enterprise:'Enterprise',custom:'Custom'})[k]||'Not assigned';

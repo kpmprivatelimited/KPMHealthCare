@@ -1,6 +1,6 @@
 import {clinicianDisplayName,clinicianRoleLabel} from './doctor-credentials.js?v=1';
-import {resolveHospitalTheme} from './hospital-theme.js?v=1';
-import {assembleInvoicePdf} from './clinic-operations.js?v=branding1';
+import {resolveHospitalTheme} from './hospital-theme.js?v=full-theme2';
+import {assembleInvoicePdf} from './clinic-operations.js?v=full-theme2';
 
 // Reference-style A4 prescription: actual stored released orders only. No external
 // rendering service, invented clinical fields, or fabricated handwritten signature.
