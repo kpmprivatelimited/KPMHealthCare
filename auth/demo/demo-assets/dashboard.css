@@ -492,7 +492,7 @@ body{font-family:Inter,system-ui,sans-serif}
 /* Decorative care ECG: independent of tenant branding; no assets or delays. */
 .kpm-loading-card{width:min(420px,100%);padding:30px;text-align:center}
 .kpm-loading-card .kpm-ecg{display:block;width:100%;height:auto;margin:0 0 24px}
-.kpm-loading-card h1{font-size:22px;line-height:1.25;letter-spacing:-.025em;color:#263442;margin:0 0 8px}
+.kpm-loading-card h1{font-size:22px;line-height:1.25;letter-spacing:-.025em;color:#263442;margin:0}
 .kpm-loading-card p{font-size:15px;line-height:1.5;color:#52616f;margin:0 0 10px}
 .kpm-loading-card small{display:block;font-size:12px;line-height:1.5;color:#52616f}
 .kpm-loading-card .hospital-theme-load-error{text-align:left}
