@@ -8,8 +8,8 @@ const a=operations.indexOf('export function assembleInvoicePdf'),b=operations.in
 assert(a>=0&&b>a,'Existing A4 PDF assembler unavailable');
 const assembler=operations.slice(a,b).replace(/^export /,'');
 const renderer=read('prescription-pdf.js').replace(/^import .*$/gm,'').replace(/^export /gm,'');
-const drawn=[],grid=[];
-const doc={createElement(){return {getContext(){return {font:'',fillStyle:'',measureText(s){return {width:String(s).length*14}},fillRect(){},strokeRect(...args){grid.push(args)},fillText(s){drawn.push(String(s))}}},toDataURL(){return 'data:image/jpeg;base64,/9j/2Q=='}}}};
+const drawn=[],grid=[],styled=[],fills=[];
+const doc={createElement(){return {getContext(){return {font:'',fillStyle:'',textAlign:'left',measureText(s){return {width:String(s).length*14}},fillRect(...args){fills.push({color:this.fillStyle,args})},strokeRect(...args){grid.push(args)},fillText(s,x,y){drawn.push(String(s));styled.push({s:String(s),x,y,color:this.fillStyle,align:this.textAlign})}}},toDataURL(){return 'data:image/jpeg;base64,/9j/2Q=='}}}};
 const render=new Function('document','File','atob',assembler+renderer+';return prescriptionReferencePdf;')(doc,File,atob);
 const data={hospitalName:'Synthetic clinic',identity:{prescriber_id:'doctor',display_name:'Original synthetic clinician',specialty:'Synthetic specialty',source:'at_creation'},patient:{id:'p',full_name:'Synthetic patient',mrn:'DEMO-1'},record:{id:'r',patient_id:'p',prescriber_id:'doctor',released:true,medicine:'Synthetic medicine',quantity_prescribed:3,instructions:'Synthetic instruction\n'.repeat(200),starts_on:'2026-12-28'},reportDate:'2026-12-28',clinical:{clinical_note:'Actual synthetic note',care_plan:'Actual synthetic advice'}};
 const pdf=render(data),bytes=Buffer.from(await pdf.arrayBuffer()),s=bytes.toString('latin1');
@@ -19,7 +19,15 @@ assert(Number(s.match(/\/Count (\d+)/)[1])>1);assert.equal(drawn.filter(v=>v==='
 assert(drawn.includes('Synthetic clinic'));assert(drawn.includes("DOCTOR'S PRESCRIPTION"));assert(drawn.indexOf('Original synthetic clinician')<drawn.indexOf('Synthetic patient'));
 for(const label of ['MEDICINE','DOSE','FREQUENCY','DURATION','INSTRUCTIONS'])assert(drawn.includes(label));
 assert(drawn.includes('Actual synthetic note'));assert(drawn.includes('Actual synthetic advice'));assert(!drawn.includes('Medical registration no.'));assert(!drawn.some(v=>v.includes('DEMO SAMPLE')));assert(grid.length>10);
-drawn.length=0;render({...data,demo:true});assert(drawn.includes('DEMO SAMPLE • NOT FOR CLINICAL USE'));
+assert(fills.some(v=>v.color==='#ffffff'&&v.args.join(',')==='0,0,1240,1754'));
+assert(fills.some(v=>v.color==='#16887c'&&v.args.join(',')==='101,54,20,58'));
+assert(!fills.some(v=>v.color==='#16887c'&&v.args[0]===0&&v.args[2]===1240));
+assert(styled.some(v=>v.s==='Synthetic clinic'&&v.color==='#20364d'&&v.align==='left'));
+assert(styled.some(v=>v.s==="DOCTOR'S PRESCRIPTION"&&v.color==='#20364d'&&v.align==='center'));
+assert(styled.some(v=>v.s==='Original synthetic clinician'&&v.align==='center'));
+assert(fills.some(v=>v.color==='#e7f5f1'&&v.args[2]===1080&&v.args[3]===56));
+assert(!drawn.includes('SAMPLE'));
+drawn.length=0;styled.length=0;render({...data,demo:true});assert(drawn.includes('DEMO SAMPLE • NOT FOR CLINICAL USE'));assert(styled.some(v=>v.s==='SAMPLE'&&v.x>1000&&v.y<100));
 assert.throws(()=>render({...data,record:{...data.record,released:false}}));assert.throws(()=>render({...data,identity:{...data.identity,prescriber_id:'wrong'}}));assert.throws(()=>render({...data,patient:{...data.patient,id:'wrong'}}));
 const clinical=read('clinical-workspace.js');
 const start=clinical.indexOf(' function rxPdfButton'),end=clinical.indexOf('\n // Every consultation PDF',start);assert(start>=0&&end>start);
