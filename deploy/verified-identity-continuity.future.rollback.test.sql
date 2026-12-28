@@ -87,7 +87,7 @@ begin
  perform set_config('request.jwt.claims','{"role":"authenticated","sub":"00000000-0000-4c99-8a00-000000000010","session_id":"00000000-0000-4c99-8a00-000000000030","aal":"aal2"}',true);
  begin perform public.kpm_identity_continuity_review('00000000-0000-4c99-8a00-000000000002',s,t,a,'preview','{}');raise exception 'ASSERT: wrong hospital accepted';exception when others then if sqlerrm like 'ASSERT:%' then raise;end if;end;
  begin perform public.kpm_identity_continuity_review(h,s,s,a,'preview','{}');raise exception 'ASSERT: same ID accepted';exception when insufficient_privilege then null;end;
-end
+end;
 $test$;
 reset role;
 -- Additional active unrelated assignment introduced between review and execution: stale fingerprint must fail.
@@ -119,11 +119,11 @@ savepoint second_pending;
 insert into public.appointments(hospital_id,id,patient_id,doctor_id,scheduled_at,status)
  values('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000042','00000000-0000-4c99-8a00-000000000022','00000000-0000-4c99-8a00-000000000011',now()+interval '2 days','scheduled');
 set local role authenticated;
-do $ begin
+do $$ begin
  perform public.kpm_identity_continuity_review('00000000-0000-4c99-8a00-000000000001','00000000-0000-4c99-8a00-000000000011','00000000-0000-4c99-8a00-000000000012','00000000-0000-4c99-8a00-000000000040','preview','{}');
  raise exception 'ASSERT: second pending appointment accepted';
  exception when others then if sqlerrm not like '%Exactly one unsigned pending%' then raise;end if;
-end $;
+end $$;
 rollback to savepoint second_pending;
 reset role;
 -- A regular colliding future insert must fail while all guards remain enabled.
@@ -177,7 +177,7 @@ begin
  r:=public.kpm_identity_continuity_review(h,s,t,a,'execute',approval);
  if r->>'applied'<>'true' or r->>'assignments_continued'<>'2' or r->>'licensed_users'<>'1' then raise exception 'Verified continuity result incorrect';end if;
  begin perform public.kpm_identity_continuity_review(h,s,t,a,'execute',approval);raise exception 'ASSERT: one-time permit replay accepted';exception when others then if sqlerrm like 'ASSERT:%' then raise;end if;end;
-end
+end;
 $test$;
 reset role;
 do $assert$
@@ -202,7 +202,7 @@ begin
  if not exists(select 1 from kpm_private.verified_identity_continuities x where x.hospital_id=h and x.state='applied' and x.approved_by='00000000-0000-4c99-8a00-000000000010')
  or not exists(select 1 from kpm_private.clinical_corrections x where x.hospital_id=h and x.record_id=a and x.actor_id='00000000-0000-4c99-8a00-000000000010')
  then raise exception 'Independent real reviewer audit missing';end if;
-end
+end;
 $assert$;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"00000000-0000-4c99-8a00-000000000012","session_id":"00000000-0000-4c99-8a00-000000000032","aal":"aal2"}',true);
@@ -218,4 +218,5 @@ do $$ begin
  exception when insufficient_privilege then null;
 end $$;
 reset role;
+select 'PASS: verified identity continuity synthetic rollback fixture; rollback follows' as fixture_result;
 rollback;
