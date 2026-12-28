@@ -44,6 +44,7 @@ function employeeAlias(username){
 }
 function loginMode(){const employee=$('login-mode').value==='employee';$('email-login-fields').hidden=employee;$('employee-login-fields').hidden=!employee;$('email').disabled=employee;$('email').required=!employee;for(const id of ['login-username']){$(id).disabled=!employee;$(id).required=employee;}$('password').value='';}
 $('login-mode').addEventListener('change',loginMode);
+let staffLicense=null;
 function staffMode(){const email=$('staff-login-type').value==='email';$('staff-email-fields').hidden=!email;$('staff-username-fields').hidden=email;$('staff-email').disabled=!email;$('staff-email').required=email;for(const id of ['staff-username','staff-temp-password']){$(id).disabled=email;$(id).required=!email;}$('staff-username-label').textContent=$('staff-login-type').value==='employee_name'?'Employee name / username':'Employee ID';$('staff-invite-button').textContent=email?'Create staff invitation link':'Create employee account';}
 const customOptions=[
  ['patients','Patients','Register patients and manage contact details',false],
@@ -170,7 +171,7 @@ function clearAccess(){
   for(const id of ['own-count','own-approved','own-active'])$(id).textContent='—';
   accessVersion++;
   manageVersion++;$('manage-list').replaceChildren();$('manage-hospital').replaceChildren();$('manage-result').hidden=true;$('manage-status').textContent='';$('manage-hospital').disabled=false;$('own-hospitals').replaceChildren();$('hospital-admin-email').textContent='';$('hospital-admin').hidden=true;
-  staffVersion++;clearStaffLink();$('staff-onboarding').hidden=true;$('staff-table').replaceChildren();$('staff-hospital').replaceChildren();$('staff-hospital').disabled=false;$('staff-email').value='';$('staff-role').value='';clearCustom();$('staff-login-type').value='employee_id';$('staff-status').textContent='';staffBusy(false);
+  staffVersion++;staffLicense=null;$('staff-license-notice')?.remove();clearStaffLink();$('staff-onboarding').hidden=true;$('staff-table').replaceChildren();$('staff-hospital').replaceChildren();$('staff-hospital').disabled=false;$('staff-email').value='';$('staff-role').value='';clearCustom();$('staff-login-type').value='employee_id';$('staff-status').textContent='';staffBusy(false);
   clearInvitation();$('invite-hospital').replaceChildren();$('invite-email').value='';$('invite-status').textContent='';
   $('admin-email').textContent='';superRows=[];$('super-hospital-search').value='';$('hospital-chart-label').textContent='Loading hospital status.';$('active-bar').value=0;$('inactive-bar').value=0;$('new-hospital-name').value='';$('new-hospital-code').value='';$('create-hospital-status').textContent='';$('create-hospital-btn').disabled=false;
   $('hospital-list').replaceChildren();
@@ -557,19 +558,42 @@ async function staffRequest(payload){
   return {response,data:await response.json()};
 }
 function clearStaffLink(){$('staff-link').value='';$('staff-email-draft').removeAttribute('href');$('staff-invite-result').hidden=true;}
-function staffBusy(busy){for(const id of ['staff-hospital','staff-refresh','staff-invite-button','staff-login-type','staff-email','staff-role','staff-username','staff-temp-password','staff-generate-password','staff-toggle-password','staff-custom-edit'])$(id).disabled=busy;if(!busy)staffMode();}
+function staffBusy(busy){for(const id of ['staff-hospital','staff-refresh','staff-invite-button','staff-login-type','staff-email','staff-role','staff-username','staff-temp-password','staff-generate-password','staff-toggle-password','staff-custom-edit'])$(id).disabled=busy;if(!busy){staffMode();$('staff-invite-button').disabled=!staffLicense?.allowed||staffLicense.hospital!==$('staff-hospital').value;}}
+function staffLicenseResult(h,data,error){
+ const unavailable='Unable to verify user licenses. Refresh and try again.';
+ if(error||!data||typeof data!=='object')return {hospital:h,allowed:false,reason:unavailable};
+ if(!data.plan_key)return {hospital:h,allowed:false,reason:'No subscription plan assigned. Contact Super Admin in Account Security.',security:true};
+ if(data.term_status==='expired')return {hospital:h,allowed:false,reason:'Subscription expired. Renew in Account Security.',security:true};
+ if(data.term_status!=='active'||!Object.hasOwn(data,'included_users'))return {hospital:h,allowed:false,reason:unavailable};
+ const used=Number(data.licensed_users);
+ if(data.licensed_users==null||!Number.isSafeInteger(used)||used<0)return {hospital:h,allowed:false,reason:unavailable};
+ if(data.included_users==null)return {hospital:h,allowed:true,summary:'Staff user licenses: '+used+' used · Unlimited available ('+planTitle(data.plan_key)+')'};
+ const limit=Number(data.seat_limit),included=Number(data.included_users),addOns=Number(data.additional_users);
+ if(data.seat_limit==null||data.additional_users==null||!Number.isSafeInteger(limit)||limit<1||!Number.isSafeInteger(included)||included<1||!Number.isSafeInteger(addOns)||addOns<0||limit!==included+addOns)return {hospital:h,allowed:false,reason:unavailable};
+ const remaining=Math.max(0,limit-used);
+ return {hospital:h,allowed:remaining>0,summary:'Staff user licenses: '+used+' of '+limit+' used · '+included+' included · '+addOns+' additional · '+remaining+' available',reason:remaining?'':'No user licenses available. Request additional users in Account Security.',security:remaining===0};
+}
+function renderStaffLicense(h,data,error){
+ staffLicense=staffLicenseResult(h,data,error);let panel=$('staff-license-notice');if(!panel){panel=planNode('div',undefined,'notice');panel.id='staff-license-notice';panel.setAttribute('role','status');panel.setAttribute('aria-live','polite');$('staff-invite-form').before(panel);}
+ panel.replaceChildren();if(staffLicense.summary)panel.append(planNode('strong',staffLicense.summary));if(staffLicense.reason)panel.append(planNode('p',staffLicense.reason));if(staffLicense.security)panel.append(planAction('Open Account Security',()=>setWorkspaceTab('security',{hospitalId:h})));
+}
+async function loadStaffLicense(h,v,seq){
+ let data,error;try{({data,error}=await client.rpc('kpm_plan_access',{h}));}catch(e){error=e;}
+ if(v===accessVersion&&seq===staffVersion&&$('staff-hospital').value===h)renderStaffLicense(h,data,error);
+}
 const timingDays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const validTiming=(s,end=false)=>/^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/.test(s)||(end&&s==='24:00');
 function parseDoctorTiming(value){const match=/^([A-Za-z, ]+) · (\d{2}:\d{2})–(\d{2}:\d{2})(?:; (\d{2}:\d{2})–(\d{2}:\d{2}))?$/.exec(value||'');if(!match)return null;const days=match[1].split(', ');try{const timing=formatDoctorTiming(days,match[2],match[3],match[4]||'',match[5]||'');return timing===value?{days,from:match[2],to:match[3],secondFrom:match[4]||'',secondTo:match[5]||''}:null;}catch{return null;}}
 function formatDoctorTiming(days,from,to,from2='',to2=''){if(!days.length||days.some(d=>!timingDays.includes(d)))throw Error('Select working days.');if(!validTiming(from)||!validTiming(to,true)||from>=to)throw Error('Select a valid start and end time.');if(from2||to2){if(!validTiming(from2)||!validTiming(to2,true)||from2>=to2||from2<to)throw Error('Second shift must start after the first shift ends.');}return timingDays.filter(d=>days.includes(d)).join(', ')+' · '+from+'–'+to+(from2?'; '+from2+'–'+to2:'');}
 function doctorTimingSelect(label,selected,end=false){const wrap=document.createElement('label'),select=document.createElement('select'),blank=document.createElement('option');wrap.textContent=label;select.setAttribute('aria-label',label);blank.value='';blank.textContent='Select time';select.append(blank);for(let min=0;min<1440+(end?1:0);min+=15){const h=Math.floor(min/60),m=min%60,value=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'),option=document.createElement('option');option.value=value;option.textContent=min===1440?'12:00 AM (end of day)':(h%12||12)+':'+String(m).padStart(2,'0')+(h<12?' AM':' PM');select.append(option);}select.value=selected||'';wrap.append(select);return {wrap,select};}
 async function refreshStaff(action='list',target={}){
-  const hospital_id=$('staff-hospital').value;if(!hospital_id)return;
-  const v=accessVersion,seq=++staffVersion;staffBusy(true);$('staff-table').replaceChildren();$('staff-status').textContent='Checking staff onboarding…';
+  const hospital_id=$('staff-hospital').value;if(!hospital_id){staffLicense=null;staffBusy(false);return;}
+  const v=accessVersion,seq=++staffVersion;staffLicense=null;staffBusy(true);$('staff-license-notice')?.remove();$('staff-table').replaceChildren();$('staff-status').textContent='Checking staff onboarding…';
   try{
     const {response,data}=await staffRequest({action,hospital_id,...target});
     if(v!==accessVersion||seq!==staffVersion)return;
-    if(!response.ok){$('staff-status').textContent=data.error||'Staff access could not be verified.';return;}
+    if(!response.ok){renderStaffLicense(hospital_id,null,true);$('staff-status').textContent=data.error||'Staff access could not be verified.';return;}
+    await loadStaffLicense(hospital_id,v,seq);if(v!==accessVersion||seq!==staffVersion)return;
     const {data:who}=await client.auth.getUser();if(v!==accessVersion||seq!==staffVersion)return;const actorId=who?.user?.id;const timingProfiles=await client.from('staff_profiles').select('user_id,display_name,consultation_hours').eq('hospital_id',hospital_id).eq('role','doctor');if(v!==accessVersion||seq!==staffVersion)return;const timingByDoctor=new Map((timingProfiles.data||[]).map(p=>[p.user_id,p]));
     for(const m of data.staff){const tr=document.createElement('tr');
       const login=m.account_type==='employee'?m.username+' (employee)':m.email;
@@ -601,21 +625,21 @@ async function refreshStaff(action='list',target={}){
     }
     if(!data.staff.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=8;td.textContent='No staff invited yet.';tr.append(td);$('staff-table').append(tr);}
     $('staff-status').textContent=action==='approve'?'Staff approval recorded. Check portal and clinical membership separately.':action==='revoke'?'Staff approval revoked.':'Staff directory updated.';
-  }catch{if(v===accessVersion&&seq===staffVersion)$('staff-status').textContent='Could not load staff. Try again.';}
+  }catch{if(v===accessVersion&&seq===staffVersion){renderStaffLicense(hospital_id,null,true);$('staff-status').textContent='Could not load staff. Try again.';}}
   finally{if(v===accessVersion&&seq===staffVersion)staffBusy(false);}
 }
 $('staff-refresh').addEventListener('click',()=>void refreshStaff());
 $('staff-hospital').addEventListener('change',()=>{clearStaffLink();clearEmployeeSecret();$('staff-username').value='';$('staff-role').value='';clearCustom();void refreshStaff();});
 $('staff-email').addEventListener('input',clearStaffLink);$('staff-role').addEventListener('change',()=>{clearStaffLink();if($('staff-role').value==='custom'){syncCustom();void openStaffCustom();}else clearCustom();});
 $('staff-invite-form').addEventListener('submit',async e=>{
-  e.preventDefault();const hospital_id=$('staff-hospital').value,email=$('staff-email').value.trim(),role=$('staff-role').value,login_type=$('staff-login-type').value,username=$('staff-username').value.trim(),password=$('staff-temp-password').value;const employee=login_type!=='email';const extra=role==='custom'?staffCustom:null;if(role==='custom'&&!extra){$('staff-status').textContent='Choose module access before saving.';void openStaffCustom();return;}if(employee&&!await kpmConfirm('Make sure you have securely recorded the temporary password to share privately.',{title:'Create employee account',button:'Create account'}))return;if($('staff-hospital').value!==hospital_id||workspaceMode!=='hospital')return;const v=accessVersion,seq=++staffVersion;clearStaffLink();clearEmployeeSecret();staffBusy(true);$('staff-status').textContent=employee?'Creating employee account…':'Creating staff invitation…';
+  e.preventDefault();const hospital_id=$('staff-hospital').value,email=$('staff-email').value.trim(),role=$('staff-role').value,login_type=$('staff-login-type').value,username=$('staff-username').value.trim(),password=$('staff-temp-password').value;const employee=login_type!=='email';const extra=role==='custom'?staffCustom:null;if(!staffLicense?.allowed||staffLicense.hospital!==hospital_id){$('staff-status').textContent=staffLicense?.reason||'Unable to verify user licenses. Refresh and try again.';return;}if(role==='custom'&&!extra){$('staff-status').textContent='Choose module access before saving.';void openStaffCustom();return;}if(employee&&!await kpmConfirm('Make sure you have securely recorded the temporary password to share privately.',{title:'Create employee account',button:'Create account'}))return;if($('staff-hospital').value!==hospital_id||workspaceMode!=='hospital')return;const v=accessVersion,seq=++staffVersion;clearStaffLink();clearEmployeeSecret();staffBusy(true);$('staff-status').textContent=employee?'Creating employee account…':'Creating staff invitation…';
   (async()=>{try{
     const {response,data}=await staffRequest(employee?{action:'create_employee',hospital_id,role,username,password,login_type,...extra}:{action:'invite',hospital_id,email,role,...extra});if(v!==accessVersion||seq!==staffVersion)return;
-    if(!response.ok){$('staff-status').textContent=data.error||'Unable to create invitation.';return;}
+    if(!response.ok){const message=data.error||'Unable to create invitation.';await loadStaffLicense(hospital_id,v,seq);if(v===accessVersion&&seq===staffVersion)$('staff-status').textContent=message;return;}
     if(employee){$('staff-username').value='';$('staff-role').value='';clearCustom();await refreshStaff();if(v===accessVersion)$('staff-status').textContent='Employee account created. Login: '+data.username+'. Share the temporary password privately; clinical access is pending.';return;}
     const link=new URL(data.link);if(link.origin!==location.origin||!['/auth/production-setup.html','/auth/production-setup'].includes(link.pathname)||!new URLSearchParams(link.hash.slice(1)).get('token_hash'))throw Error();
     $('staff-link').value=link.href;$('staff-email-draft').href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('KPM Health Care staff invitation')+'&body='+encodeURIComponent('Your private KPM account invitation (do not share):\n\n'+link.href+'\n\nSet a password. Authenticator setup is optional. Clinical access remains pending.');
-    $('staff-invite-result').hidden=false;$('staff-role').value='';clearCustom();$('staff-status').textContent='Invitation created. Send it privately to '+email+'. Refresh staff to view the pending account.';
+    $('staff-invite-result').hidden=false;$('staff-role').value='';clearCustom();await refreshStaff();if(v===accessVersion)$('staff-status').textContent='Invitation created. Send it privately to '+email+'.';
   }catch{if(v===accessVersion&&seq===staffVersion)$('staff-status').textContent='Unable to create invitation. Contact KPM if the issue persists.';}finally{if(v===accessVersion&&seq===staffVersion)staffBusy(false);}})();
 });
 $('staff-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('staff-link').value);$('staff-status').textContent='Invitation copied. Share privately.';}catch{$('staff-link').select();$('staff-status').textContent='Copy the selected link manually.';}});
@@ -703,7 +727,7 @@ function setWorkspaceTab(tab,context={}){
   $('platform-invite').hidden=!(tab==='invite'&&workspaceMode==='super');
   $('hospital-hold').hidden=tab!=='overview'||workspaceMode==='super'||workspaceMode==='patient';$('platform-hold').hidden=tab!=='overview';
   if(!$('hospital-hold').hidden)void refreshDashboardClinicalStatus();else dashboardClinicalSeq++;
-  const showSubscription=tab==='security'&&workspaceMode==='hospital';$('hospital-subscription-panel').hidden=!showSubscription;if(showSubscription)void renderHospitalSubscription();else{subscriptionSeq++;$('hospital-subscription-content').replaceChildren();}
+  const showSubscription=tab==='security'&&workspaceMode==='hospital';$('hospital-subscription-panel').hidden=!showSubscription;if(showSubscription)void renderHospitalSubscription(context.hospitalId||'');else{subscriptionSeq++;$('hospital-subscription-content').replaceChildren();}
   const showBrand=tab==='security'&&workspaceMode==='hospital'&&!allSubscriptionsExpired();$('hospital-branding-panel').hidden=!showBrand;if(showBrand)void prepareBranding();else{brandVersion++;currentProfile=null;clearProfileDraft();}
   const showRelease=(tab==='security'&&['hospital','super'].includes(workspaceMode)&&!allSubscriptionsExpired())||(tab==='readiness'&&workspaceMode==='super');
   $('release-documents-panel').hidden=!showRelease;if(showRelease)void prepareReleaseDocuments();else{releaseSeq++;$('release-documents-list').replaceChildren();dismissReleaseFeedback();}
