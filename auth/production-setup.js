@@ -2,7 +2,7 @@ import {renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
 import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=full-theme2';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=staff-forms1';
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=full-theme2';
 import {mountInvoiceAddresses} from './hospital-invoice-addresses.js?v=1';
@@ -12,7 +12,7 @@ const loginTitle=$('login').dataset.roleTitle;
 let clinical,patientHub;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=intake-feedback1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=staff-forms1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[];

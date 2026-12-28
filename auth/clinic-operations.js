@@ -110,13 +110,21 @@ export function assembleInvoicePdf(images){
  append('trailer\n<< /Size '+n+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
  return new Blob(chunks,{type:'application/pdf'});
 }
-export function localInvoicePdf(data,{withPages=false,allowUnpaid=false,theme}={}){
+export function localInvoicePdf(data,{withPages=false,allowUnpaid=false,receipt=false,theme}={}){
  const number=value=>{const n=Number(value);if(value==null||!Number.isSafeInteger(n)||n<0)throw Error('Invoice amount exceeds supported exact range');return n;};
  const currency=String(data.currency||'INR');if(!/^[A-Z]{3}$/.test(currency))throw Error('Invalid invoice currency');
  const cash=n=>currency+' '+(number(n)/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
  const total=number(data.total_minor),received=number(data.paid_minor),balance=number(data.balance_minor);
  if((!received&&!allowUnpaid)||balance!==Math.max(total-received,0)||!Array.isArray(data.items)||!Array.isArray(data.payments)||(!received&&data.payments.length!==0)||data.items.some(x=>number(x.quantity)*number(x.unit_minor)!==number(x.line_minor))||data.items.reduce((sum,x)=>sum+number(x.line_minor),0)!==total||data.payments.reduce((sum,x)=>sum+number(x.amount_minor),0)!==received)throw Error('Invoice totals could not be verified');
+ const snapshot=data.staff_breakdown;
+ if(receipt&&!received)throw Error('No confirmed receipt is available.');
+ if(snapshot){
+  if(!Array.isArray(snapshot.items)||!snapshot.items.length||snapshot.items.some(x=>!x.description||number(x.quantity)*number(x.unit_minor)!==number(x.line_minor))||
+      snapshot.items.reduce((sum,x)=>sum+number(x.line_minor),0)!==number(snapshot.subtotal_minor)||
+      number(snapshot.subtotal_minor)-number(snapshot.discount_minor)!==total)throw Error('Itemized invoice does not reconcile.');
+ }
  const palette=resolveHospitalTheme(theme);
+ const documentTitle=receipt?'Payment receipt':data.service_category==='pharmacy'?'Pharmacy invoice':'Hospital invoice';
  const W=1240,H=1754,M=78,R=W-M,CONTENT=R-M,LIMIT=H-156,images=[];let canvas,ctx,y,page=0;
  const demo=String(data.invoice_no||'').startsWith('DEMO-');
  const clean=value=>String(value??'Not recorded').replace(/[\u0000-\u001f\u007f]/g,' ');
@@ -151,7 +159,7 @@ export function localInvoicePdf(data,{withPages=false,allowUnpaid=false,theme}={
   canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');if(!ctx)throw Error('Local PDF drawing is not supported by this browser');
   page++;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
   // White A4 stationery, teal medical cross, navy title and restrained SAMPLE badge.
-  const logoX=M,logoY=61;ctx.fillStyle=palette.accent;ctx.fillRect(logoX+23,logoY,24,70);ctx.fillRect(logoX,logoY+23,70,24);
+  ctx.fillStyle=palette.accent;ctx.fillRect(0,0,W,12);ctx.fillStyle=palette.secondaryColor||palette.controlBorder;ctx.fillRect(935,0,W-935,12);const logoX=M,logoY=61;ctx.fillStyle=palette.accent;ctx.fillRect(logoX+23,logoY,24,70);ctx.fillRect(logoX,logoY+23,70,24);
   const titleX=M+94,nameWidth=R-titleX-(demo?175:0);ctx.font='bold 50px sans-serif';
   const allHospitalLines=wrap(data.hospital,nameWidth),hospitalLines=allHospitalLines.slice(0,3);
   hospitalLines.forEach((part,j)=>paint(part,titleX,91+j*54,{size:50,bold:true,color:palette.navy,maxWidth:nameWidth}));
@@ -159,7 +167,7 @@ export function localInvoicePdf(data,{withPages=false,allowUnpaid=false,theme}={
   paint('HOSPITAL BILLING',titleX,captionY,{size:22,color:palette.muted,maxWidth:nameWidth});
   if(demo){ctx.fillStyle=palette.pale;ctx.fillRect(R-145,58,145,53);ctx.strokeStyle=palette.accent;ctx.lineWidth=2;ctx.strokeRect(R-145,58,145,53);paint('SAMPLE',R-72,93,{size:26,bold:true,color:palette.accent,align:'center'});}
   const mastheadRule=Math.max(155,captionY+24);rule(mastheadRule,palette.accent);y=mastheadRule+65;
-  paint(page===1?'Hospital Invoice':'Hospital Invoice · Continued',M,y,{size:49,bold:true,color:palette.navy});y+=52;
+  paint(page===1?documentTitle:documentTitle+' · Continued',M,y,{size:49,bold:true,color:palette.navy});y+=52;
   if(demo){paint('DEMO SAMPLE — NOT FOR BILLING OR PAYMENT',M,y,{size:27,bold:true,color:'#9c381e'});y+=37;}
   if(page>1){paint('Invoice: '+data.invoice_no,M,y,{size:25,color:palette.muted,maxWidth:CONTENT});y+=42;}
  }
@@ -193,20 +201,22 @@ export function localInvoicePdf(data,{withPages=false,allowUnpaid=false,theme}={
   y+=large?62:45;
  }
  newPage();
- field('Hospital',data.hospital);if(data.registered_hospital&&data.registered_hospital!==data.hospital)field('Registered hospital',data.registered_hospital);
+ if(data.registered_hospital&&data.registered_hospital!==data.hospital)field('Registered hospital',data.registered_hospital);
  if(data.invoice_branch_name)field('Invoice branch',data.invoice_branch_name);if(data.invoice_address)field('Invoice address',data.invoice_address);else field('Invoice address','Not recorded at issuance');
- field('Invoice no.',data.invoice_no);field('Invoice date',dt(data.issued_at));field('Patient',data.patient_name);field('Patient ID',data.patient_id);field('MRN',data.mrn);
+ field('Invoice no.',data.invoice_no);field('Issued',dt(data.issued_at));
+ ctx.fillStyle=palette.pale;ctx.fillRect(M,y-28,CONTENT,47);line('Patient: '+data.patient_name+'   ·   MRN: '+data.mrn,{size:26,bold:true,gap:18});
  field('Doctor',doctorNames||'Not recorded on invoice');field('Service category',serviceLabels[data.service_category]||'General');
- section('ITEMIZED SERVICES');tableHeader();data.items.forEach(tableRow);
- if(Array.isArray(data.availability)&&data.availability.length){
+ if(!receipt){section('Itemized charges');tableHeader();(snapshot?.items||data.items).forEach(tableRow);}
+ if(!receipt&&Array.isArray(data.availability)&&data.availability.length){
   section('UNAVAILABLE / PARTIALLY SUPPLIED ITEMS');
   data.availability.forEach(x=>{line(x.medicine,{bold:true,size:27});line('Prescribed: '+(x.prescribed==null?'Not recorded':number(x.prescribed))+' · Supplied: '+((x.supplied??x.dispensed)==null?'Not recorded':number(x.supplied??x.dispensed)),{size:26});if(x.reason)line('Reason: '+x.reason,{size:25});});
   line('Unavailable quantities are not included in the invoice total.',{size:24,color:palette.muted});
  }
- section('BILLING SUMMARY');totalRow('Subtotal (recorded charges)',cash(total));totalRow('Discount','Not recorded');totalRow('Invoice total',cash(total),{large:true});totalRow('Paid (confirmed)',cash(received));totalRow('Balance due',cash(balance),{large:true});
+ section(receipt?'Payment allocation':'Billing summary');
+ if(snapshot&&!receipt){totalRow('Subtotal',cash(snapshot.subtotal_minor));totalRow('Discount',cash(snapshot.discount_minor));}totalRow('Invoice total',cash(total),{large:true});totalRow('Paid (confirmed)',cash(received));totalRow('Balance due',cash(balance),{large:true});
  if(received>total)line('Confirmed receipts exceed invoice total; review the recorded payment history.',{size:24,color:palette.muted});
  line(!received?'ISSUED INVOICE — NOT A PAYMENT RECEIPT':balance?'PARTIALLY PAID':'PAID IN FULL',{size:30,bold:true,color:palette.accent});
- section('CONFIRMED PAYMENTS');if(!received)line('No confirmed payments recorded.',{size:27,color:palette.muted});data.payments.forEach(x=>line(dt(x.recorded_at)+' · '+clean(x.method||'Not recorded').toUpperCase()+' · '+cash(x.amount_minor),{size:27}));
+ section('Confirmed payments');if(!received)line('No confirmed payments recorded.',{size:27,color:palette.muted});data.payments.forEach(x=>line(dt(x.recorded_at)+' · '+clean(x.method||'Not recorded').toUpperCase()+' · '+cash(x.amount_minor),{size:27}));
  if(y>LIMIT-150)newPage();y+=24;rule(y);y+=34;line('Authorized signature (if required)',{size:25,color:palette.muted});line('Copy generated: '+dt(new Date()),{size:23,color:palette.muted});
  finishPage();const blob=assembleInvoicePdf(images);return withPages?{blob,images}:blob;
 }
@@ -214,8 +224,8 @@ function whatsappInvoiceNumber(value){
  const raw=String(value??'').trim().replace(/[\s()-]/g,'');
  return /^[6-9]\d{9}$/.test(raw)?'91'+raw:/^\+[1-9]\d{7,14}$/.test(raw)?raw.slice(1):null;
 }
-function downloadInvoiceBlob(blob){
- const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='hospital-invoice.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+function downloadInvoiceBlob(blob,filename='hospital-invoice.pdf'){
+ const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 // Shared billing counter: server-side searchable selector, identity and audited collection.
@@ -248,7 +258,14 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
   const row=selected;if(!row||!isCurrent()||!copyVerified.checked||!row.can_collect||Number(row.paid_minor)<=0)return;
   clearPrepared();const token=copySeq;prepareButton.disabled=true;copyStatus.textContent='Verifying confirmed invoice items and payment history…';
   try{const [detail,theme]=await Promise.all([rpc(c,'kpm_paid_invoice_copy',{h,i:row.id,scope}),fetchHospitalTheme(c,h)]);if(token!==copySeq||!isCurrent()||row!==selected||!copyVerified.checked)return;
-   if(detail.invoice_id!==row.id)throw Error('Invoice mismatch');const {blob,images}=localInvoicePdf(detail,{withPages:true,theme});const pages=[];try{for(const image of images)pages.push(URL.createObjectURL(new Blob([image.bytes],{type:'image/jpeg'})));}catch(e){pages.forEach(url=>URL.revokeObjectURL(url));throw e;}prepared={row,blob,pages};shareArea.hidden=false;copyStatus.textContent='Invoice PDF ready. Preview, print or download it, or verify consent and recipient before sharing.';
+   if(detail.invoice_id!==row.id)throw Error('Invoice mismatch');
+   if(accounts&&scope==='all'&&detail.service_category!=='pharmacy'){
+    const current=check(await c.from('invoices').select('id,staff_breakdown').eq('hospital_id',h).eq('id',row.id).eq('status','issued').limit(1));
+    if(token!==copySeq||!isCurrent()||row!==selected||!copyVerified.checked)return;
+    if(current[0]?.id!==row.id)throw Error('Invoice unavailable. Refresh the counter.');
+    detail.staff_breakdown=current[0].staff_breakdown;
+   }
+   const {blob,images}=localInvoicePdf(detail,{withPages:true,theme});const pages=[];try{for(const image of images)pages.push(URL.createObjectURL(new Blob([image.bytes],{type:'image/jpeg'})));}catch(e){pages.forEach(url=>URL.revokeObjectURL(url));throw e;}prepared={row,blob,pages,detail,theme};shareArea.hidden=false;copyStatus.textContent='Invoice PDF ready. Preview, print or download it, or verify consent and recipient before sharing.';
   }catch(e){if(token===copySeq&&isCurrent())copyStatus.textContent='Unable to prepare invoice PDF: '+e.message;}
   finally{if(token===copySeq&&isCurrent())prepareButton.disabled=!copyVerified.checked;}
  },true);prepareButton.disabled=true;copyBox.append(prepareButton,shareArea);
@@ -272,7 +289,12 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
    timer=setTimeout(cleanup,30*60*1000);window.print();
   }catch(e){cleanup();if(validCopy()&&prepared===copy)copyStatus.textContent='Unable to open invoice print dialog. Download the PDF and print it from your PDF viewer.';}
  });
- const download=button('Download invoice PDF',()=>{if(validCopy())downloadInvoiceBlob(prepared.blob);},true);shareArea.append(previewButton,printButton,download,preview);
+ const download=button('Download invoice PDF',()=>{if(validCopy())downloadInvoiceBlob(prepared.blob);},true);const receipt=button('Download payment receipt',()=>{
+  if(!validCopy())return;
+  try{downloadInvoiceBlob(localInvoicePdf(prepared.detail,{receipt:true,theme:prepared.theme}),'payment-receipt.pdf');}
+  catch(e){copyStatus.textContent='Receipt unavailable: '+e.message;}
+ });
+ shareArea.append(previewButton,printButton,download,receipt,preview);
  shareArea.append(el('p','WhatsApp sharing is optional. Never send a medical invoice to an unverified number. On desktop, download the PDF first and attach it manually.'));
  const phone=input(shareArea,'Independently verified recipient WhatsApp number','tel',{maxLength:25,placeholder:'+91 98765 43210'}),consent=input(shareArea,'I independently verified the WhatsApp number and the patient’s consent to share this invoice','checkbox');
  const shareStatus=live(shareArea),wa=el('a','Open WhatsApp chat — attach downloaded PDF manually','secondary');wa.target='_blank';wa.rel='noopener noreferrer';

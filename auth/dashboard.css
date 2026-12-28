@@ -538,3 +538,26 @@ body{font-family:Inter,system-ui,sans-serif}
 .staff-detail-actions button,.staff-detail-section>button{min-height:40px}
 .staff-detail-feedback:empty{display:none}
 @media(max-width:640px){.staff-directory{min-width:0!important;table-layout:auto}.staff-directory thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.staff-directory tbody{display:grid;gap:10px}.staff-directory tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border:1px solid var(--line);border-radius:12px;padding:12px;gap:10px}.staff-directory td{display:block;border:0;padding:0}.staff-directory .staff-identity-cell{grid-column:1/-1}.staff-directory td:not(.staff-identity-cell):not(:last-child)::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;margin-bottom:3px}.staff-directory td:last-child{justify-self:end;align-self:end}.staff-directory td[colspan]{grid-column:1/-1}.staff-detail-dialog{max-height:calc(100dvh - 20px);width:calc(100vw - 20px);border-radius:14px}.staff-detail-facts{grid-template-columns:1fr}.staff-detail-section{padding:12px}.staff-detail-actions button{width:100%}}
+
+/* Staff document controls inherit the selected hospital's palette. */
+#clinical-workspace .kpm-staff-group{min-width:0;width:100%;padding:16px;margin:12px 0;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+#clinical-workspace .kpm-staff-group legend{font-weight:700;color:var(--teal);padding:0 6px}
+#clinical-workspace .kpm-staff-row:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));align-items:start;gap:12px;padding:12px 0;margin:0 0 8px;border:0;min-width:0}
+#clinical-workspace .kpm-staff-row[hidden],#clinical-workspace .kpm-patient-strip[hidden]{display:none!important}
+#clinical-workspace .kpm-form-field{display:block;min-width:0;margin:0;font-size:14px;font-weight:600}
+#clinical-workspace .kpm-form-field :is(input,select,textarea){display:block;margin:6px 0 0;width:100%;min-height:44px;font-size:16px;font-weight:400;box-sizing:border-box}
+#clinical-workspace .kpm-form-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;grid-column:1/-1}
+#clinical-workspace .kpm-staff-row :is(.kpm-staff-group,small){grid-column:1/-1}
+#clinical-workspace :is(.kpm-patient-strip,.kpm-live-total){background:var(--theme-pale,#e5f6f2);color:var(--dark);font-size:15px;font-weight:700;padding:12px;border-radius:8px;margin:8px 0;overflow-wrap:anywhere}
+@media(max-width:600px){#clinical-workspace .kpm-staff-group{padding:10px}#clinical-workspace .kpm-staff-row:not([hidden]){grid-template-columns:1fr}}
+
+#clinical-workspace form :is(select,textarea,input:not([type=checkbox],[type=radio],[type=hidden],[type=file])){font:inherit;font-size:16px;display:block;width:100%;min-height:44px;margin:6px 0 12px;padding:10px 12px;border:1px solid var(--theme-control-border,var(--line));border-radius:9px;color:var(--dark);background:#fff;box-sizing:border-box}
+#clinical-workspace form textarea{min-height:98px;resize:vertical}
+#clinical-workspace form :is(select,textarea,input):focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+#clinical-workspace form :is(select,textarea,input):disabled{opacity:.75}
+#clinical-workspace form label{display:block;overflow-wrap:anywhere;font-size:14px;font-weight:600}
+#clinical-workspace .kpm-report-layouts{display:flex!important;flex-wrap:wrap;gap:24px;align-items:flex-start}
+#clinical-workspace .kpm-report-layouts form{flex:1 1 270px;min-width:0;max-width:100%}
+#clinical-workspace .kpm-report-layouts form.kpm-writer{order:-1;flex:2 1 510px}
+#clinical-workspace .kpm-staff-group{box-sizing:border-box}
+#clinical-workspace form .kpm-form-bar button{margin:0}

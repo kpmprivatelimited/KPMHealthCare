@@ -1,10 +1,10 @@
 import {clinicianDisplayName,clinicianRoleLabel} from './doctor-credentials.js?v=1';
 import {resolveHospitalTheme} from './hospital-theme.js?v=full-theme2';
-import {assembleInvoicePdf} from './clinic-operations.js?v=full-theme2';
+import {assembleInvoicePdf} from './clinic-operations.js?v=staff-forms1';
 
 // Reference-aligned report layout. Render only values present in the authorized
 // record or clinician-entered report fields. Existing uploaded PDFs are untouched.
-export function createReportPdf({title,patientName,mrn,category,reportDate,hospitalName,doctorName,doctorDesignation,doctorQualification,doctorSpecialty,doctorRegistration,doctorLabel='Doctor',signatureEvidence,signatureMark=null,sections=[],isDemo=false,theme='teal'}){
+export function createReportPdf({title,patientName,mrn,category,reportDate,hospitalName,doctorName,doctorDesignation,doctorQualification,doctorSpecialty,doctorRegistration,doctorLabel='Doctor',signatureEvidence,signatureMark=null,sections=[],layout='',sessionRows=[],preview=false,isDemo=false,theme='teal'}){
  isDemo=isDemo||/^\/auth\/demo(?:\/|$)/.test(globalThis.location?.pathname||'');
  if(!String(title||'').trim()||!String(patientName||'').trim()||!String(mrn||'').trim())throw Error('Report title and verified patient identity are required');
  const palette=resolveHospitalTheme(theme),W=1240,H=1754,M=86,right=W-M,width=right-M,footer=H-165,teal=palette.accent,navy=palette.navy,muted=palette.muted,mint=palette.pale,border=palette.line;
@@ -15,7 +15,8 @@ export function createReportPdf({title,patientName,mrn,category,reportDate,hospi
  const isLab=/laboratory|blood|haematology|hematology/i.test(category||'');
  const isImaging=/radiology|imaging|x.?ray|scan|ultrasound|ct\b|mri\b/i.test([category,title].join(' '));
  const isConsult=/^consultation$/i.test(clean(category));
- const reportHeading=isLab?'LABORATORY REPORT':isImaging?'IMAGING REPORT':isConsult?'CONSULTATION REPORT':'MEDICAL REPORT';
+ const reportHeading=({visit:'Visit & appointment slip',letter:'Consultation letter',physio:'Physiotherapy sessions',xray:'X-ray report'})[layout]||
+  (isLab?'Laboratory report':isConsult?'Outpatient consultation':isImaging?'Imaging report':'Medical report');
  const professional={professional_designation:doctorDesignation,professional_qualification:doctorQualification},doctor=has(doctorName)?clinicianDisplayName(doctorName,professional):'';doctorLabel=clinicianRoleLabel(doctorLabel,professional);
  function wrapped(value,max,font){
   ctx.font=font;const out=[];
@@ -36,7 +37,7 @@ export function createReportPdf({title,patientName,mrn,category,reportDate,hospi
  function rule(at){ctx.fillStyle=teal;ctx.fillRect(M,at,width,3);}
  function footerDraw(){
   rule(H-110);
-  drawText(isDemo?'SAMPLE ONLY • NOT FOR MEDICAL CARE':'KPM Health Care • Confidential patient report',M,H-77,'22px sans-serif',muted);
+  drawText(preview?'DRAFT • NOT RELEASED • REVIEW ONLY':isDemo?'SAMPLE ONLY • NOT FOR MEDICAL CARE':'KPM Health Care • Confidential patient report',M,H-77,'22px sans-serif',muted);
   const page='Page '+index;ctx.font='22px sans-serif';drawText(page,right-ctx.measureText(page).width,H-77,'22px sans-serif',muted);
  }
  function finish(){
@@ -48,17 +49,21 @@ export function createReportPdf({title,patientName,mrn,category,reportDate,hospi
  function newPage(){
   finish();if(pages.length>=20)throw Error('Report exceeds the 20-page limit. Use a shorter report.');
   canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');if(!ctx)throw Error('PDF generation is unavailable on this device');index++;
-  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle=teal;ctx.fillRect(M,48,76,76);ctx.fillStyle='#fff';ctx.fillRect(M+30,59,16,54);ctx.fillRect(M+11,78,54,16);
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle=teal;ctx.fillRect(0,0,W,12);ctx.fillStyle=palette.secondaryColor||palette.controlBorder;ctx.fillRect(935,0,W-935,12);ctx.fillStyle=teal;ctx.fillRect(M,48,76,76);ctx.fillStyle='#fff';ctx.fillRect(M+30,59,16,54);ctx.fillRect(M+11,78,54,16);
   const brand=clean(hospitalName)||'KPM Health Care';let by=76;
-  for(const line of wrapped(brand,isDemo?width-300:width-110,'bold 35px sans-serif')){drawText(line,M+100,by,'bold 35px sans-serif',teal);by+=39;}
+  for(const line of wrapped(brand,isDemo||preview?width-300:width-110,'bold 35px sans-serif')){drawText(line,M+100,by,'bold 35px sans-serif',teal);by+=39;}
   drawText('KPM HEALTH CARE',M+100,by+5,'22px sans-serif',muted);
-  if(isDemo){ctx.fillStyle=mint;ctx.fillRect(right-174,51,174,47);drawText('SAMPLE',right-147,84,'bold 25px sans-serif',teal);}
-  const top=Math.max(145,by+24);rule(top);centered(reportHeading,top+58,'bold 42px sans-serif');
+  if(isDemo||preview){ctx.fillStyle=mint;ctx.fillRect(right-174,51,174,47);drawText(preview?'DRAFT':'SAMPLE',right-147,84,'bold 25px sans-serif',teal);}
+  const top=Math.max(145,by+24);rule(top);drawText(reportHeading,M,top+58,'bold 46px sans-serif');
   y=top+87;
   if(index>1){for(const line of wrapped(clean(patientName)+' • MRN '+clean(mrn),width,'24px sans-serif')){drawText(line,M,y+21,'24px sans-serif',muted);y+=32;}y+=14;}
  }
  const ensure=n=>{if(y+n>footer)newPage();};
- function section(label){ensure(78);drawText(label,M,y+34,'bold 31px sans-serif');y+=55;}
+ function section(label){
+  const lines=wrapped(label,width-24,'bold 26px sans-serif');ensure(70+lines.length*32);
+  ctx.fillStyle=teal;ctx.fillRect(M,y+7,6,26);
+  for(const line of lines){drawText(line,M+20,y+29,'bold 26px sans-serif',teal);y+=32;}y+=12;
+ }
  function writeBlock(value,font='28px sans-serif'){
   for(const line of wrapped(value,width,font)){ensure(46);drawText(line,M,y+27,font);y+=41;}y+=10;
  }
@@ -81,23 +86,49 @@ export function createReportPdf({title,patientName,mrn,category,reportDate,hospi
   y+=28;
  }
  newPage();
- if(doctor){const line=clean(doctorLabel)+': '+doctor+(has(doctorSpecialty)?' • '+clean(doctorSpecialty):'');for(const t of wrapped(line,width,'bold 27px sans-serif')){drawText(t,M,y+30,'bold 27px sans-serif');y+=38;}if(has(doctorRegistration)){drawText('Registration: '+clean(doctorRegistration),M,y+25,'24px sans-serif',muted);y+=38;}y+=10;}
- section('PATIENT & REPORT DETAILS');
- const meta=[['Patient name',patientName],['MRN',mrn],['Report title',title],...(has(reportDate)?[['Report date',reportDate]]:[]),...(has(category)?[['Report category',category]]:[])];
- table(['DETAIL','INFORMATION'],meta,[310,width-310]);
+ const cols=[['PATIENT',patientName,425],['MRN',mrn,288],[layout==='visit'?'VISIT (IST)':'DATE',reportDate||'Not recorded',width-713]];
+ const wrapMeta=cols.map(([,value,w])=>wrapped(clean(value),w-32,'bold 25px sans-serif'));
+ const metaHeight=64+Math.max(...wrapMeta.map(lines=>lines.length))*32;
+ if(metaHeight>480)throw Error('Patient identifiers exceed the printable area.');
+ ctx.fillStyle=mint;ctx.fillRect(M,y,width,metaHeight);
+ let pos=M;
+ cols.forEach(([label,,w],j)=>{
+  drawText(label,pos+16,y+31,'bold 20px sans-serif',muted);
+  wrapMeta[j].forEach((line,k)=>drawText(line,pos+16,y+65+k*32,'bold 25px sans-serif'));pos+=w;
+ });
+ y+=metaHeight+17;
+ if(doctor){
+  const value=clean(doctorLabel)+': '+doctor+(has(doctorSpecialty)?' • '+clean(doctorSpecialty):'');
+  writeBlock(value,'bold 25px sans-serif');
+  if(has(doctorRegistration))writeBlock('Registration: '+clean(doctorRegistration),'24px sans-serif');
+ }
+ if(clean(title).toLowerCase()!==reportHeading.toLowerCase())writeBlock(title,'bold 27px sans-serif');
+ if(has(category)&&!isConsult&&layout!=='visit')writeBlock('Category: '+clean(category),'23px sans-serif');
+ if(layout==='physio'&&sessionRows.length){
+  section('Session log');table(['Date','Minutes','Activity','Response'],sessionRows,[198,144,347,width-689]);
+ }
  if(isLab){
   const get=k=>pairs.find(x=>x[0]===k)?.[1];
   const test=get('Performed test')||get('Ordered test'),result=get('Actual recorded result'),unit=get('Reported units'),range=get('Reference range');
-  if(has(result)){section('TEST RESULTS');table(['TEST / ANALYTE','RESULT','UNIT','REFERENCE RANGE'],[[test,result,unit,range]],[305,293,170,width-768]);}
+  if(has(result)){
+   const parts=result.split('\nParameter | Result | Unit | Reference range | Flag\n');
+   const panel=parts.length===2?parts[1].split('\n').map(line=>line.split(' | ')):[];
+   if(panel.length&&panel.every(r=>r.length===5)){
+    section('Test results');table(['Parameter','Result','Unit','Reference range','Flag'],panel,[265,175,142,270,width-852]);
+    writeBlock([test,parts[0],unit&&'Unit: '+unit,range&&'Reference range: '+range].filter(Boolean).join(' · '));
+   }else{
+    section('Test results');table(['Test / analyte','Result','Unit','Reference range'],[[test,result,unit,range]],[305,293,170,width-768]);
+   }
+  }
   const used=new Set(['Performed test','Actual recorded result','Reported units','Reference range']);
   const extras=pairs.filter(([k])=>!used.has(k));
-  if(extras.length){section('SPECIMEN & TEST DETAILS');table(['FIELD','RECORDED INFORMATION'],extras,[310,width-310]);}
+  if(extras.length){section('Specimen & test details');table(['FIELD','RECORDED INFORMATION'],extras,[310,width-310]);}
  }else{
   const sectionsToShow=pairs.filter(([k,v])=>has(v));
-  for(const [k,v] of sectionsToShow){section(k.toUpperCase());writeBlock(v);}
+  for(const [k,v] of sectionsToShow){section(k);writeBlock(v);}
  }
  if(signatureMark?.image){ensure(220);section(clinicianRoleLabel('DOCTOR VISUAL E-SIGNATURE',signatureMark?.professional_designation?signatureMark:professional).toUpperCase());ctx.drawImage(signatureMark.image,M,y,300,100);y+=112;writeBlock((signatureMark?.professional_designation&&signatureMark.professional_designation!=='Medical Doctor'?'Clinician-owned visual mark captured on ':'Doctor-owned visual mark captured on ')+String(signatureMark.captured_at||'')+'. Clinician name remains the official identity. Not a cryptographic digital signature.','22px sans-serif');}
- if(has(signatureEvidence)||doctor){ensure(100);rule(y+7);y+=32;if(doctor){for(const line of wrapped(clean(doctorLabel)+': '+doctor,width,'bold 26px sans-serif')){ensure(38);drawText(line,M,y+24,'bold 26px sans-serif');y+=38;}}if(has(signatureEvidence))writeBlock(signatureEvidence,'22px sans-serif');}
+ if(has(signatureEvidence)||doctor){ensure(145);rule(y+7);y+=32;if(doctor){for(const line of wrapped(clean(doctorLabel)+': '+doctor,width,'bold 26px sans-serif')){ensure(38);drawText(line,M,y+24,'bold 26px sans-serif');y+=38;}}if(has(signatureEvidence))writeBlock(signatureEvidence,'22px sans-serif');}
  finish();const blob=assembleInvoicePdf(pages);if(blob.size>5242880)throw Error('Report PDF exceeds 5 MB. Use a shorter report.');
  return new File([blob],'medical-report.pdf',{type:'application/pdf'});
 }
