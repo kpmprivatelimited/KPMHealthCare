@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Exceptional identity continuity review</title><link rel="stylesheet" href="./dashboard.css?v=staff-detail1"><link rel="stylesheet" href="./identity-continuity.css?v=1"></head>
+<body class="kpm-loading"><div class="kpm-workspace-loading" role="status" aria-live="polite"><div class="kpm-loading-card"><svg class="kpm-ecg" viewBox="0 0 320 112" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="kpm-ecg-color" x1="0%" x2="100%"><stop offset="0%" stop-color="#008b78"/><stop offset="60%" stop-color="#008aa3"/><stop offset="100%" stop-color="#3474e7"/></linearGradient><linearGradient id="kpm-ecg-glow" x1="0%" x2="100%"><stop offset="0%" stop-color="#11b89c"/><stop offset="100%" stop-color="#4d91ff"/></linearGradient><pattern id="kpm-ecg-grid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="#e8edf2" stroke-width="1"/></pattern></defs><rect x="1" y="1" width="318" height="110" rx="14" fill="url(#kpm-ecg-grid)" stroke="#e8edf2"/><path d="M16 61H54L64 51L74 61H106L116 72L132 21L148 92L159 61H194L204 51L214 61H246L256 72L269 36L282 73L292 61H304" pathLength="100" fill="none" stroke="#d5e4e8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path class="kpm-ecg-trace" d="M16 61H54L64 51L74 61H106L116 72L132 21L148 92L159 61H194L204 51L214 61H246L256 72L269 36L282 73L292 61H304" pathLength="100" fill="none" stroke="url(#kpm-ecg-color)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path class="kpm-ecg-highlight" d="M16 61H54L64 51L74 61H106L116 72L132 21L148 92L159 61H194L204 51L214 61H246L256 72L269 36L282 73L292 61H304" pathLength="100" fill="none" stroke="url(#kpm-ecg-glow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Opening your healthcare workspace…</h1><noscript><p>Unable to open your workspace. Try another browser.</p></noscript></div></div>
+<main id="production-shell" class="continuity-shell">
+ <header class="continuity-header"><div><span class="continuity-kicker">KPM operator-only • exceptional review</span><h1>Identity continuity review</h1><p>One-time, independently verified account consolidation. Not a routine staff management tool.</p></div><a class="secondary continuity-return" href="/auth/administrator">Return to Admin Portal</a></header>
+ <div id="continuity-status" class="notice" role="status" aria-live="polite">Checking operator access…</div>
+ <section id="continuity-locked" class="panel" hidden><h2>Operator sign-in required</h2><p>Use the existing Admin Portal and sign in as an authorized platform operator. This page does not accept passwords.</p><a class="primary continuity-link" href="/auth/administrator">Open Admin Portal</a></section>
+ <section id="continuity-input-panel" class="panel" hidden><h2>1. Review the exact accounts</h2><p>Enter the identifiers from the authorized case, not names or guesses. No account changes are made when you select Preview.</p>
+  <form id="continuity-preview-form" autocomplete="off">
+   <div class="continuity-grid">
+    <label>Hospital ID<input id="continuity-hospital" name="hospital" required maxlength="36" spellcheck="false" autocomplete="off"></label>
+    <label>Source account ID (to retire)<input id="continuity-source" name="source" required maxlength="36" spellcheck="false" autocomplete="off"></label>
+    <label>Canonical account ID (to retain)<input id="continuity-target" name="target" required maxlength="36" spellcheck="false" autocomplete="off"></label>
+    <label>Appointment ID to continue<input id="continuity-appointment" name="appointment" required maxlength="36" spellcheck="false" autocomplete="off"></label>
+   </div><button id="continuity-preview-button" class="primary" type="submit">Preview case</button>
+  </form>
+ </section>
+ <section id="continuity-review-panel" class="panel" hidden><h2>2. Review server-confirmed scope</h2><dl class="continuity-facts" id="continuity-preview-facts"></dl>
+  <div class="notice">This review concerns active assignment continuity and retirement of the source access. Prior signed clinical documents and patient history are preserved. No authentication account is deleted.</div>
+  <form id="continuity-execute-form" autocomplete="off">
+   <h3>3. Independent operator verification</h3>
+   <p>Complete these attestations only after checking the actual evidence yourself. These fields are not preselected or prefilled.</p>
+   <fieldset class="continuity-checks"><legend>Required checks</legend>
+    <label><input id="continuity-same-person" type="checkbox" required> <span>I independently verified that both accounts belong to the same person.</span></label>
+    <label><input id="continuity-credentials" type="checkbox" required> <span>I independently verified the actual <strong>BPT / Physiotherapist</strong> qualification and designation.</span></label>
+    <label><input id="continuity-role" type="checkbox" required> <span>I verified the person is already authorized for their existing clinical duties. This case does not extend their clinical scope.</span></label>
+    <label><input id="continuity-assignments" type="checkbox" required> <span>I reviewed and authorize continuity of all active assignments in the exact preview.</span></label>
+    <label><input id="continuity-retire" type="checkbox" required> <span>I explicitly authorize retirement of the source account’s access, preserving past records.</span></label>
+   </fieldset>
+   <div class="continuity-grid">
+    <label>Independent identity evidence reference (10–240 characters)<input id="continuity-identity-evidence" required minlength="10" maxlength="240" autocomplete="off" placeholder="Actual independently verified reference"></label>
+    <label>Independent qualification evidence reference (10–240 characters)<input id="continuity-credential-evidence" required minlength="10" maxlength="240" autocomplete="off" placeholder="Actual independently verified reference"></label>
+   </div>
+   <p class="muted">Record a reference to evidence, not patient data, passwords, or copied credential documents. Verify all details before proceeding.</p>
+   <button id="continuity-execute-button" class="primary" type="submit" disabled>Review final confirmation</button>
+  </form>
+ </section>
+ <section id="continuity-result-panel" class="panel" hidden><h2>Case result</h2><dl class="continuity-facts" id="continuity-result-facts"></dl><p>Keep the case reference for the authorized audit. Do not repeat this operation.</p></section>
+ <dialog id="continuity-confirm" class="kpm-action-dialog" aria-labelledby="continuity-confirm-title"><div class="kpm-dialog-header"><h2 id="continuity-confirm-title">Apply the reviewed case?</h2></div><div class="kpm-dialog-body"><p id="continuity-confirm-summary"></p><p>This is a consequential, one-time operation. The server must revalidate the exact preview before committing. Do not proceed unless the independent evidence is accurate.</p><div class="continuity-actions"><button id="continuity-cancel" type="button" class="secondary">Cancel</button><button id="continuity-apply" type="button" class="primary">Apply verified continuity</button></div></div></dialog>
+</main><script type="module" src="./identity-continuity.js?v=1"></script></body></html>
