@@ -191,7 +191,7 @@ function show(id,keepLoading=false){
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';if(id==='patient-register')$('page-heading').textContent='Create patient account';
 }
 function clearAccess(){
-  closeProfessionalCredentialDialog();closeStaffDetail();
+  closeProfessionalCredentialDialog();closeStaffDetail();clearStaffIdentityWarning();$('staff-display-name').value='';
   $('doctor-signature-panel')?.remove();
   clearWorkspaceTheme();$('hospital-theme-editor')?.replaceChildren();
   planLoadSeq++;subscriptionSeq++;planNotificationSeq++;clearInterval(planNotificationTimer);clearInterval(expiryTimer);$('plan-upgrade-badge').hidden=true;$('plan-upgrade-banner').hidden=true;$('hospital-subscription-panel').hidden=true;$('hospital-subscription-content').replaceChildren();$('platform-plans').hidden=true;$('plan-content').replaceChildren();
@@ -610,8 +610,33 @@ async function staffRequest(payload){
   const response=await fetch('https://whkiqnytlecomiucyyeg.supabase.co/functions/v1/hospital-staff-onboarding',{method:'POST',headers:{Authorization:'Bearer '+s.session.access_token,apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
   return {response,data:await response.json()};
 }
+
+let duplicateIdentityProof=null,blockedIdentityKey=null;
+function staffIdentityKey(){return JSON.stringify([$('staff-hospital').value,$('staff-display-name').value.trim(),$('staff-login-type').value,$('staff-username').value.trim().toLowerCase(),$('staff-email').value.trim().toLowerCase(),$('staff-role').value]);}
+function clearStaffIdentityWarning(){duplicateIdentityProof=null;blockedIdentityKey=null;$('staff-identity-warning').hidden=true;$('staff-identity-message').textContent='';$('staff-identity-matches').replaceChildren();$('staff-identity-distinct').hidden=true;$('staff-identity-reference').value='';$('staff-identity-credential').value='';$('staff-identity-confirm').checked=false;}
+function renderStaffIdentityWarning(data,key){
+ clearStaffIdentityWarning();const matches=Array.isArray(data.duplicate_matches)?data.duplicate_matches:[];if(!matches.length||key!==staffIdentityKey())return;
+ $('staff-identity-warning').hidden=false;$('staff-identity-message').textContent=data.error||'Matching staff account found.';
+ for(const m of matches){const item=document.createElement('li');item.textContent=[m.name,m.login,m.role,m.pending?'Pending account reconciliation':''].filter(Boolean).join(' · ');const row=[...$('staff-table').children].find(r=>r.dataset.staffUserId===m.identity_key);if(row){const open=document.createElement('button');open.type='button';open.className='secondary';open.textContent='View existing account';open.onclick=()=>row.querySelector('.staff-view-action')?.click();item.append(' ',open);}$('staff-identity-matches').append(item);}
+ if(data.can_disambiguate===true&&typeof data.identity_match_token==='string'){
+  duplicateIdentityProof={key,token:data.identity_match_token,clinical:data.clinical_identity===true};
+  $('staff-identity-distinct').hidden=false;$('staff-identity-credential-wrap').hidden=!duplicateIdentityProof.clinical;
+  const byId=$('staff-login-type').value==='employee_id';$('staff-identity-reference').value=byId?$('staff-username').value.trim():'';$('staff-identity-reference').readOnly=byId;
+ }else blockedIdentityKey=key;
+ $('staff-identity-warning').scrollIntoView({block:'nearest'});
+}
+function staffIdentityPayload(){
+ const base={staff_display_name:$('staff-display-name').value.trim()};if(blockedIdentityKey===staffIdentityKey())return null;
+ if(!duplicateIdentityProof||duplicateIdentityProof.key!==staffIdentityKey())return base;
+ const ref=$('staff-identity-reference').value.trim(),credential=$('staff-identity-credential').value.trim();
+ if(!$('staff-identity-confirm').checked||!ref||(duplicateIdentityProof.clinical&&credential.length<5))return null;
+ return {...base,identity_distinct_verified:true,identity_match_token:duplicateIdentityProof.token,identity_staff_reference:ref,identity_credential_reference:duplicateIdentityProof.clinical?credential:''};
+}
+for(const id of ['staff-hospital','staff-display-name','staff-login-type','staff-username','staff-email','staff-role'])$(id).addEventListener('input',clearStaffIdentityWarning);
+$('staff-identity-view').addEventListener('click',()=>{$('staff-table').closest('.table-wrap')?.scrollIntoView({block:'start'});$('staff-table').querySelector('button')?.focus();});
+
 function clearStaffLink(){$('staff-link').value='';$('staff-email-draft').removeAttribute('href');$('staff-invite-result').hidden=true;}
-function staffBusy(busy){for(const id of ['staff-hospital','staff-refresh','staff-invite-button','staff-login-type','staff-email','staff-role','staff-username','staff-temp-password','staff-generate-password','staff-toggle-password','staff-custom-edit'])$(id).disabled=busy;if(!busy){staffMode();$('staff-invite-button').disabled=!staffLicense?.allowed||staffLicense.hospital!==$('staff-hospital').value;}}
+function staffBusy(busy){for(const id of ['staff-hospital','staff-refresh','staff-invite-button','staff-login-type','staff-email','staff-role','staff-username','staff-temp-password','staff-generate-password','staff-toggle-password','staff-custom-edit','staff-display-name','staff-identity-reference','staff-identity-credential','staff-identity-confirm'])$(id).disabled=busy;if(!busy){staffMode();$('staff-invite-button').disabled=!staffLicense?.allowed||staffLicense.hospital!==$('staff-hospital').value;}}
 function staffLicenseResult(h,data,error){
  const unavailable='Unable to verify user licenses. Refresh and try again.';
  if(error||!data||typeof data!=='object')return {hospital:h,allowed:false,reason:unavailable};
@@ -652,7 +677,7 @@ async function refreshStaff(action='list',target={}){
 
     for(const group of staffGroups(data.staff)){const tr=document.createElement('tr'),m=group.find(x=>x.role==='doctor'||x.role==='doctor_admin')||group[0];
       const login=m.account_type==='employee'?m.username+' (employee)':m.email,doctorProfile=timingByDoctor.get(m.user_id),credential=credentialsByDoctor.get(m.user_id),employeeProfile=doctorProfile||profiles.find(p=>p.user_id===m.user_id&&p.role===m.role)||profiles.find(p=>p.user_id===m.user_id);
-      const displayName=employeeProfile?.display_name?clinicianDisplayName(employeeProfile.display_name,credential):'Name pending verification';
+      tr.dataset.staffUserId=m.user_id;const displayName=employeeProfile?.display_name?clinicianDisplayName(employeeProfile.display_name,credential):m.identity_name?m.identity_name+' · Name pending verification':'Name pending verification';
       const details=staffDetailNode('div',undefined,'staff-detail-sections'),identityCell=staffDetailNode('td',undefined,'staff-identity-cell');identityCell.append(staffDetailNode('strong',displayName),staffDetailNode('small',login,'muted'));
       const current=()=>v===accessVersion&&seq===staffVersion&&$('staff-hospital').value===hospital_id&&workspaceMode==='hospital'&&!$('staff-onboarding').hidden&&!!idleRemaining();
       const roleCell=staffDetailNode('td',[...new Set(group.map(x=>roleLabel(x.role)))].join(' · ')),stateCell=staffDetailNode('td'),rowTiming=staffDetailNode('td',group.some(x=>x.role==='doctor'||x.role==='doctor_admin')?(timingProfiles.error?'Unavailable':doctorProfile?.consultation_hours||'Not set'):'—'),actionCell=staffDetailNode('td');
@@ -684,7 +709,7 @@ async function refreshStaff(action='list',target={}){
       btn.addEventListener('click',async()=>{
  if(activeStaffDetail?.content!==details||!current())return;
  const nameRequired=active&&!enabled,title=active?(enabled?'Revoke clinical membership':'Activate clinical membership'):(enabled?'Deactivate portal membership':'Activate portal membership');
- const choice=await kpmDialog({title,message:enabled?'Confirm that you want to revoke this staff member’s access.':active?(m.role==='custom'?'Confirm this employee’s identity and independently verified qualifications for all selected clinical duties.':'Confirm the staff member’s verified identity before granting clinical access.'):'Confirm the staff member’s verified identity. Clinical access remains inactive.',button:enabled?'Revoke access':'Activate membership',danger:enabled,account:login,role:roleLabel(m.role),inputLabel:nameRequired?'Verified employee display name':''});
+ const choice=await kpmDialog({title,message:enabled?'Confirm that you want to revoke this staff member’s access.':active?(m.role==='custom'?'Confirm this employee’s identity and independently verified qualifications for all selected clinical duties.':'Confirm the staff member’s verified identity before granting clinical access.'):'Confirm the staff member’s verified identity. Clinical access remains inactive.',button:enabled?'Revoke access':'Activate membership',danger:enabled,account:login,role:roleLabel(m.role),inputLabel:nameRequired?'Verified employee display name'+(m.identity_name?' (recorded: '+m.identity_name+')':''):''});
  if(!choice||v!==accessVersion||seq!==staffVersion||$('staff-hospital').value!==hospital_id||workspaceMode!=='hospital')return;
  void refreshStaff(enabled?'revoke':'approve',{user_id:m.user_id,role:m.role,display_name:nameRequired?choice.name:null});
 });td.append(btn);const reason=document.createElement('p');reason.className='muted';
@@ -705,10 +730,10 @@ $('staff-refresh').addEventListener('click',()=>void refreshStaff());
 $('staff-hospital').addEventListener('change',()=>{clearStaffLink();clearEmployeeSecret();$('staff-username').value='';$('staff-role').value='';clearCustom();void refreshStaff();});
 $('staff-email').addEventListener('input',clearStaffLink);$('staff-role').addEventListener('change',()=>{clearStaffLink();if($('staff-role').value==='custom'){syncCustom();void openStaffCustom();}else clearCustom();});
 $('staff-invite-form').addEventListener('submit',async e=>{
-  e.preventDefault();const hospital_id=$('staff-hospital').value,email=$('staff-email').value.trim(),role=$('staff-role').value,login_type=$('staff-login-type').value,username=$('staff-username').value.trim(),password=$('staff-temp-password').value;const employee=login_type!=='email';const extra=role==='custom'?staffCustom:null;if(!staffLicense?.allowed||staffLicense.hospital!==hospital_id){$('staff-status').textContent=staffLicense?.reason||'Unable to verify user licenses. Refresh and try again.';return;}if(role==='custom'&&!extra){$('staff-status').textContent='Choose module access before saving.';void openStaffCustom();return;}if(employee&&!await kpmConfirm('Make sure you have securely recorded the temporary password to share privately.',{title:'Create employee account',button:'Create account'}))return;if($('staff-hospital').value!==hospital_id||workspaceMode!=='hospital')return;const v=accessVersion,seq=++staffVersion;clearStaffLink();clearEmployeeSecret();staffBusy(true);$('staff-status').textContent=employee?'Creating employee account…':'Creating staff invitation…';
+  e.preventDefault();const hospital_id=$('staff-hospital').value,email=$('staff-email').value.trim(),role=$('staff-role').value,login_type=$('staff-login-type').value,username=$('staff-username').value.trim(),password=$('staff-temp-password').value;const employee=login_type!=='email';const extra=role==='custom'?staffCustom:null;const identityKey=staffIdentityKey(),identity=staffIdentityPayload();if(!identity){$('staff-status').textContent='Confirm the actual different staff identity and requested verified reference before continuing.';return;}if(!staffLicense?.allowed||staffLicense.hospital!==hospital_id){$('staff-status').textContent=staffLicense?.reason||'Unable to verify user licenses. Refresh and try again.';return;}if(role==='custom'&&!extra){$('staff-status').textContent='Choose module access before saving.';void openStaffCustom();return;}if(employee&&!await kpmConfirm('Make sure you have securely recorded the temporary password to share privately.',{title:'Create employee account',button:'Create account'}))return;if($('staff-hospital').value!==hospital_id||workspaceMode!=='hospital')return;const v=accessVersion,seq=++staffVersion;clearStaffLink();clearEmployeeSecret();staffBusy(true);$('staff-status').textContent=employee?'Creating employee account…':'Creating staff invitation…';
   (async()=>{try{
-    const {response,data}=await staffRequest(employee?{action:'create_employee',hospital_id,role,username,password,login_type,...extra}:{action:'invite',hospital_id,email,role,...extra});if(v!==accessVersion||seq!==staffVersion)return;
-    if(!response.ok){const message=data.error||'Unable to create invitation.';await loadStaffLicense(hospital_id,v,seq);if(v===accessVersion&&seq===staffVersion)$('staff-status').textContent=message;return;}
+    const {response,data}=await staffRequest(employee?{action:'create_employee',hospital_id,role,username,password,login_type,...extra,...identity}:{action:'invite',hospital_id,email,role,...extra,...identity});if(v!==accessVersion||seq!==staffVersion)return;
+    if(!response.ok){const message=data.error||'Unable to create invitation.';if(Array.isArray(data.duplicate_matches))renderStaffIdentityWarning(data,identityKey);await loadStaffLicense(hospital_id,v,seq);if(v===accessVersion&&seq===staffVersion)$('staff-status').textContent=message;return;}clearStaffIdentityWarning();$('staff-display-name').value='';
     if(employee){$('staff-username').value='';$('staff-role').value='';clearCustom();await refreshStaff();if(v===accessVersion)$('staff-status').textContent='Employee account created. Login: '+data.username+'. Share the temporary password privately; clinical access is pending.';return;}
     const link=new URL(data.link);if(link.origin!==location.origin||!['/auth/production-setup.html','/auth/production-setup'].includes(link.pathname)||!new URLSearchParams(link.hash.slice(1)).get('token_hash'))throw Error();
     $('staff-link').value=link.href;$('staff-email-draft').href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('KPM Health Care staff invitation')+'&body='+encodeURIComponent('Your private KPM account invitation (do not share):\n\n'+link.href+'\n\nSet a password. Authenticator setup is optional. Clinical access remains pending.');
