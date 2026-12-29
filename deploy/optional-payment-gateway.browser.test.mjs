@@ -22,7 +22,7 @@ try{
     requests.push(name);
     if(name==='kpm_billing_counter')return result([{id:i,patient_id:p,invoice_no:'SYNTH-INVOICE',service_category:'consultation',full_name:'Fictional Patient',mrn:'SYNTH-MRN',phone:'0000000000',total_minor:12345,paid_minor:paid?12345:0,balance_minor:paid?0:12345,collection_state:paid?'received':'pending',can_collect:true}]);
     if(name==='kpm_billing_invoice_items')return result({invoice_id:i,items:[{description:'Fictional service',quantity:1,unit_minor:12345,line_minor:12345}]});
-    if(name==='kpm_hospital_upi')return result({invoice_id:i,amount_minor:12345,upi_id:'synthetic@invalid',payee_name:'Synthetic Merchant',workspace_name:'Synthetic Hospital',reference:'fictitious'});
+    if(name==='kpm_hospital_upi')return result({invoice_id:i,amount_minor:12345,upi_id:'synthetic@invalid',payee_name:'Synthetic Merchant',workspace_name:'Synthetic Hospital',reference:'FictionalReference12345'});
     if(name==='kpm_gateway_invoice_access')return result({enabled:mode!=='manual',state:gatewayState,attempt:gatewayState==='none'?null:'attempt-id'});
     return result([]);
    },functions:{invoke:async(name,{body})=>{
