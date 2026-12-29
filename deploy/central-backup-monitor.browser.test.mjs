@@ -30,8 +30,9 @@ try{for(const width of [1280,320]){
  assert(await page.getByRole('button',{name:'Preview eligible backups'}).isDisabled());
  assert.equal(await page.getByText('Awaiting live telemetry',{exact:true}).count(),5);
  assert.equal(await page.getByRole('heading',{name:'Monitor',exact:true}).count(),1);
+ assert.match(await page.locator('.website-daily').innerText(),/No actual daily samples yet/);
  assert.equal(await page.getByRole('navigation',{name:'Monitor sections'}).getByRole('button').count(),3);
- await page.evaluate(()=>{window.d1Metadata={scope:'d1_metadata_only',sources:Object.fromEntries(['marketplace','crm','auth','support'].map((source,i)=>[source,{checked_at:'2026-12-29T13:42:00Z',fresh:true,metadata_reachable:true,database_bytes:[1466368,176128,81920,2154496][i],rollback_available:true}]))};window.storageStatus={scope:'healthcare_physical_postgres_storage',healthcare_postgres:{checked_at:'2026-12-29T13:42:00Z',fresh:true,database_bytes:25165824,limit_bytes:null}};window.siteStatus={scope:'public_http_sampled',sources:{healthcare:{checked_at:'2026-12-29T13:42:00Z',fresh:true,state:'up',http_status:200,latency_ms:100},ecommerce:{checked_at:'2026-12-29T13:42:00Z',fresh:true,state:'down',http_status:503,latency_ms:300,consecutive_failures:2,first_failure_at:'2026-12-29T13:40:00Z',incident_confirmed_at:'2026-12-29T13:41:00Z'}},recent_incidents:[{source:'ecommerce',started_at:'2026-12-29T13:40:00Z',confirmed_at:'2026-12-29T13:41:00Z',last_failed_at:'2026-12-29T13:41:00Z',recovered_at:'2026-12-29T13:42:00Z'}]};window.monitorTimer();});
+ await page.evaluate(()=>{window.d1Metadata={scope:'d1_metadata_only',sources:Object.fromEntries(['marketplace','crm','auth','support'].map((source,i)=>[source,{checked_at:'2026-12-29T13:42:00Z',fresh:true,metadata_reachable:true,database_bytes:[1466368,176128,81920,2154496][i],rollback_available:true}]))};window.storageStatus={scope:'healthcare_physical_postgres_storage',healthcare_postgres:{checked_at:'2026-12-29T13:42:00Z',fresh:true,database_bytes:25165824,limit_bytes:null}};window.siteStatus={scope:'public_http_sampled',sources:{healthcare:{checked_at:'2026-12-29T13:42:00Z',fresh:true,state:'up',http_status:200,latency_ms:100},ecommerce:{checked_at:'2026-12-29T13:42:00Z',fresh:true,state:'down',http_status:503,latency_ms:300,consecutive_failures:2,first_failure_at:'2026-12-29T13:40:00Z',incident_confirmed_at:'2026-12-29T13:41:00Z'}},today:{healthcare:{samples:5,successes:5,failures:0},ecommerce:{samples:5,successes:3,failures:2}},recent_incidents:[{source:'ecommerce',started_at:'2026-12-29T13:40:00Z',confirmed_at:'2026-12-29T13:41:00Z',last_failed_at:'2026-12-29T13:41:00Z',recovered_at:'2026-12-29T13:42:00Z'}]};window.monitorTimer();});
  await page.getByText('Metadata reachable',{exact:true}).first().waitFor();
  assert.equal(await page.getByText('Metadata reachable',{exact:true}).count(),4);
  assert.equal(await page.getByText('Provider rollback bookmark: Available',{exact:true}).count(),4);
@@ -46,7 +47,10 @@ try{for(const width of [1280,320]){
  await page.evaluate(()=>{window.storageStatus.trends={healthcare_postgres:[{utc_day:'2026-12-29',first_observed_at:'2026-12-29T13:42:00Z',last_observed_at:'2026-12-29T13:52:00Z',first_bytes:25000000,last_bytes:25165824,samples:2}]};window.monitorTimer();});
  await page.getByText('measured change',{exact:false}).waitFor();
  assert.equal(await page.locator('.monitor-trend-bars span').count(),2);
- assert.equal(await page.getByText('Down at sampled endpoint',{exact:true}).count(),1);
+ assert.equal(await page.locator('.website-source-card').getByText('Down at sampled endpoint',{exact:true}).count(),1);
+ assert.equal(await page.getByRole('img',{name:/Website status distribution:/}).count(),1);
+ assert.equal(await page.locator('.website-latency-chart .monitor-bar-fill').count(),2);
+ assert.match(await page.locator('.website-daily').innerText(),/8 reachable checks · 2 failed checks · 80.0% of observed checks reachable/);
  assert.match(await page.locator('#monitor').innerText(),/Recovery first observed: 2026-12-29T13:42:00.000Z/);
  assert.equal(await page.evaluate(()=>{const n=calls.length;window.ageTick();return calls.length-n;}),0);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
