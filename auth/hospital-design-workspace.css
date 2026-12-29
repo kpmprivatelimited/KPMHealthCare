@@ -730,3 +730,12 @@
 
 #clinical-workspace[data-assigned-design] .design-pdf-canvas-view canvas{display:block;max-width:100%;height:auto;margin:10px auto 0;background:white;border:1px solid var(--line,#dce5e7);box-shadow:0 3px 12px #11223312}
 #clinical-workspace[data-assigned-design] .design-pdf-controls{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:10px}
+
+/* Physiotherapy assigned booking: one patient selector, one visible form. */
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-patient-selector{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:8px;min-width:0}
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-patient-selector select{width:100%;min-width:0;margin:0}
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-patient-selector button{margin:0;padding:9px 10px;white-space:normal;min-height:43px;max-width:125px;line-height:1.3}
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-existing-appointment-form.creating-patient>:not(h3):not(.design-patient-select-label):not(.design-patient-selector){display:none!important}
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-inline-patient-registration{margin-top:12px;min-width:0}
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-inline-patient-registration[hidden]{display:none!important}
+@media(max-width:370px){#clinical-workspace[data-assigned-design="physiotherapy"] .design-patient-selector{grid-template-columns:minmax(0,1fr)}#clinical-workspace[data-assigned-design="physiotherapy"] .design-patient-selector button{max-width:none}}
