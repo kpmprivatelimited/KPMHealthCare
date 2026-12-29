@@ -307,8 +307,9 @@
 #clinical-workspace[data-assigned-design] :is(.design-schedule-date,.design-schedule-mode)>button:last-child{border-radius:0 8px 8px 0}
 #clinical-workspace[data-assigned-design] .design-schedule-mode button.active{background:var(--theme-accent,var(--accent,#0a817e))!important;color:#fff!important}
 #clinical-workspace[data-assigned-design] .design-schedule-calendar{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
-#clinical-workspace[data-assigned-design] .design-appointment-workbench:has(.design-schedule-calendar.weekly){grid-template-columns:minmax(0,1fr)}
-#clinical-workspace[data-assigned-design] .design-schedule-calendar.weekly{display:block;min-width:0;max-width:100%}
+#clinical-workspace[data-assigned-design] .design-schedule-calendar.weekly{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-appointment-workbench:has(.design-schedule-calendar.week-table){grid-template-columns:minmax(0,1fr)}
+#clinical-workspace[data-assigned-design] .design-schedule-calendar.weekly.week-table{display:block;min-width:0;max-width:100%}
 #clinical-workspace[data-assigned-design] .design-schedule-week-scroll{width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;border:1px solid var(--line,#d7e1e5);border-radius:9px;background:#fff}
 #clinical-workspace[data-assigned-design] .design-schedule-week-scroll:focus-visible{outline:2px solid var(--theme-accent,var(--accent,#0a817e));outline-offset:2px}
 #clinical-workspace[data-assigned-design] .design-schedule-week-table{display:table;width:100%;min-width:770px;table-layout:fixed;border-spacing:0;border-collapse:separate;margin:0}
