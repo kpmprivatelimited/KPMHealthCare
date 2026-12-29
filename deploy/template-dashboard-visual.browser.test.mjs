@@ -22,7 +22,7 @@ export function createClient(){
  const rpc=async(name,args)=>{
   window.__calls.push(name); if(name==='kpm_plan_access')return result({plan_key:'enterprise',modules:window.__mode==='limited'?['patients','reports']:['patients','appointments','consultation','reports','followups','billing','patient-app','lab','prescriptions','pharmacy','notifications'],term_status:'active',license_version:1,expires_on:'2099-01-01'});
   if(name==='kpm_hospital_design_template'){if(window.__mode==='slow-assignment')await new Promise(r=>setTimeout(r,3000)); if(window.__mode==='failed-assignment')return {error:{message:'Network unavailable'}}; return result({template_key:window.__template,design_version:window.__template?1:null});}
-  if(name==='kpm_hospital_workspace_profile')return result({workspace_key:'physiotherapy'});
+  if(name==='kpm_hospital_workspace_profile')return result({workspace_key:window.__template==='physiotherapy'?'physiotherapy':'standard'});
   if(name==='kpm_patient_portal_hospital')return result({connections:[{user_id:'fixture-new-patient',name:'Fictional request',email:'new@example.invalid',phone:'0000000001'}],bookings:[{id:'fixture-booking',name:'Fictional Patient',patient_id:'fixture-patient',preferred_at:'2099-01-01T04:30:00Z',eligible_doctors:[]}],can_link:true,patients:[{id:'fixture-patient',name:'Fictional Patient',mrn:'FIX-01'}]});
   if(name==='kpm_patient_portal')return result(args?.op==='directory'?[{id:h,name:'Fictional Client Hospital',registered_name:'Fictional Client Hospital',linked:true}]:{linked:true,booking_enabled:false,bookings:[]});
   if(name==='kpm_consultation_worklist')return result([{id:'fixture-appointment',patient_id:'fixture-patient',full_name:'Fictional Patient',mrn:'FIX-01',doctor_id:'fixture-doctor',doctor_name:'Fictional Physiotherapist',scheduled_at:'2099-01-01T04:30:00Z',status:'scheduled',can_record:false,recorded:false}]);
@@ -53,6 +53,8 @@ try{
    await dashboard.waitFor({state:'visible',timeout:20000});
    assert.equal(await dashboard.getAttribute('data-template-key'),mode==='limited'?'physiotherapy':mode);
    assert.equal(await page.locator('#production-shell').getAttribute('data-assigned-design'),mode==='limited'?'physiotherapy':mode);
+   if(mode==='physiotherapy')assert.match(await page.locator('.clinical-nav-caption').innerText(),/Physiotherapy workspace/);
+   if(mode!=='physiotherapy'&&mode!=='limited')assert.doesNotMatch(await page.locator('.clinical-nav-caption').innerText(),/Physiotherapy workspace/);
    assert.equal(await dashboard.locator('.dw-head').evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
    if(mode==='limited'){
     assert.equal(await dashboard.locator('[data-design-module="appointments"]').count(),0);
