@@ -10,13 +10,15 @@ try{for(const width of [1280,320]){
  await page.addStyleTag({content:readFileSync(new URL('../auth/dashboard.css',import.meta.url),'utf8')});
  await page.evaluate(async moduleURL=>{
   const {createBackupMonitor}=await import(moduleURL);
-  window.calls=[];window.allow=true;window.payload=null;window.d1Metadata=null;
+  window.calls=[];window.allow=true;window.payload=null;window.d1Metadata=null;window.siteStatus=null;window.storageStatus=null;window.ageTick=null;
   window.monitorTimer=null;const nativeSet=window.setInterval,nativeClear=window.clearInterval;
-  window.setInterval=(fn,delay,...args)=>{if(delay===60000){window.monitorTimer=fn;return 987654;}return nativeSet(fn,delay,...args);};
-  window.clearInterval=id=>{if(id===987654){window.monitorTimer=null;return;}return nativeClear(id);};
+  window.setInterval=(fn,delay,...args)=>{if(delay===60000){window.monitorTimer=fn;return 987654;}if(delay===1000){window.ageTick=fn;return 987655;}return nativeSet(fn,delay,...args);};
+  window.clearInterval=id=>{if(id===987654){window.monitorTimer=null;return;}if(id===987655){window.ageTick=null;return;}return nativeClear(id);};
   const client={rpc:async(name,args)=>{window.calls.push([name,args]);
    if(name==='kpm_backup_monitor_status')return {data:window.payload};
    if(name==='kpm_d1_metadata_status')return {data:window.d1Metadata};
+   if(name==='kpm_website_health_status')return {data:window.siteStatus};
+   if(name==='kpm_monitor_storage_status')return {data:window.storageStatus};
    if(name==='kpm_backup_cleanup_preview')return {data:{id:'fixture-request',expires_at:'2027-01-01T00:00:00Z',count:1,items:[{id:'fixture-backup',product:'healthcare',completed_at:'2026-01-01T00:00:00Z',byte_count:100}]}};
    if(name==='kpm_backup_cleanup_confirm')return {data:{state:'confirmed',executed:false}};
   }};
@@ -26,14 +28,27 @@ try{for(const width of [1280,320]){
  assert.match(await page.locator('#monitor').innerText(),/Storage quota: Unknown/);
  for(const label of ['KPM Health Care','E-commerce','CRM','Vendor accounts','Partner accounts'])assert.equal(await page.getByRole('heading',{name:label,exact:true}).count(),1);
  assert(await page.getByRole('button',{name:'Preview eligible backups'}).isDisabled());
- assert.equal(await page.getByText('Awaiting live telemetry',{exact:true}).count(),4);
- await page.evaluate(()=>{window.d1Metadata={scope:'d1_metadata_only',sources:Object.fromEntries(['marketplace','crm','auth','support'].map((source,i)=>[source,{checked_at:'2026-12-29T13:42:00Z',fresh:true,metadata_reachable:true,database_bytes:[1466368,176128,81920,2154496][i],rollback_available:true}]))};window.monitorTimer();});
+ assert.equal(await page.getByText('Awaiting live telemetry',{exact:true}).count(),5);
+ assert.equal(await page.getByRole('heading',{name:'Monitor',exact:true}).count(),1);
+ assert.equal(await page.getByRole('navigation',{name:'Monitor sections'}).getByRole('button').count(),3);
+ await page.evaluate(()=>{window.d1Metadata={scope:'d1_metadata_only',sources:Object.fromEntries(['marketplace','crm','auth','support'].map((source,i)=>[source,{checked_at:'2026-12-29T13:42:00Z',fresh:true,metadata_reachable:true,database_bytes:[1466368,176128,81920,2154496][i],rollback_available:true}]))};window.storageStatus={scope:'healthcare_physical_postgres_storage',healthcare_postgres:{checked_at:'2026-12-29T13:42:00Z',fresh:true,database_bytes:25165824,limit_bytes:null}};window.siteStatus={scope:'public_http_sampled',sources:{healthcare:{checked_at:'2026-12-29T13:42:00Z',fresh:true,state:'up',http_status:200,latency_ms:100},ecommerce:{checked_at:'2026-12-29T13:42:00Z',fresh:true,state:'down',http_status:503,latency_ms:300,consecutive_failures:2,first_failure_at:'2026-12-29T13:40:00Z',incident_confirmed_at:'2026-12-29T13:41:00Z'}},recent_incidents:[{source:'ecommerce',started_at:'2026-12-29T13:40:00Z',confirmed_at:'2026-12-29T13:41:00Z',last_failed_at:'2026-12-29T13:41:00Z',recovered_at:'2026-12-29T13:42:00Z'}]};window.monitorTimer();});
  await page.getByText('Metadata reachable',{exact:true}).first().waitFor();
  assert.equal(await page.getByText('Metadata reachable',{exact:true}).count(),4);
  assert.equal(await page.getByText('Provider rollback bookmark: Available',{exact:true}).count(),4);
  assert.equal(await page.getByRole('heading',{name:'Marketplace database',exact:true}).count(),1);
- assert.equal(await page.getByText('Database size: 1.40 MiB',{exact:true}).count(),1);
- assert.equal(await page.getByText('Not configured',{exact:true}).count(),5);
+ assert.equal(await page.locator('.monitor-source-size').getByText('1.40 MiB',{exact:true}).count(),1);
+ assert.equal(await page.getByText('Backup status unknown',{exact:true}).count(),5);
+ await page.evaluate(async()=>{window.payload={sections:Object.fromEntries(['healthcare','ecommerce','crm','vendor_partner'].map(key=>[key,{configured:false}]))};await monitor.show();});
+ assert.equal(await page.getByText('No backup',{exact:true}).count(),5);
+ assert.match(await page.locator('#monitor').innerText(),/Highest storage workspace\s+Health Care Postgres\s+24.00 MiB measured/);
+ assert.equal(await page.getByRole('img',{name:'Measured physical database storage distribution, not provider capacity'}).count(),1);
+ assert.match(await page.locator('.monitor-trend').innerText(),/Trend appears after at least two actual storage observations/);
+ await page.evaluate(()=>{window.storageStatus.trends={healthcare_postgres:[{utc_day:'2026-12-29',first_observed_at:'2026-12-29T13:42:00Z',last_observed_at:'2026-12-29T13:52:00Z',first_bytes:25000000,last_bytes:25165824,samples:2}]};window.monitorTimer();});
+ await page.getByText('measured change',{exact:false}).waitFor();
+ assert.equal(await page.locator('.monitor-trend-bars span').count(),2);
+ assert.equal(await page.getByText('Down at sampled endpoint',{exact:true}).count(),1);
+ assert.match(await page.locator('#monitor').innerText(),/Recovery first observed: 2026-12-29T13:42:00.000Z/);
+ assert.equal(await page.evaluate(()=>{const n=calls.length;window.ageTick();return calls.length-n;}),0);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
  assert.equal(await page.getByLabel('Account-wide storage used').count(),0);
  await page.evaluate(async()=>{window.payload={quota_known:true,used_bytes:4612179,limit_bytes:16106127360,sections:{vendor_partner:{configured:true,byte_count:1048576,provenance:'verified_private_drive',completed_at:'2026-12-29T03:53:00Z',verified_at:'2026-12-29T13:06:40Z'}}};await monitor.show();});
@@ -51,6 +66,6 @@ try{for(const width of [1280,320]){
  await page.getByText('Confirmed request recorded; no backup deleted. Await owner-run verification.').waitFor();
  assert(await confirm.isDisabled());
  assert.deepEqual(await page.evaluate(()=>calls.filter(a=>a[0]==='kpm_backup_cleanup_confirm')), [['kpm_backup_cleanup_confirm',{request_id:'fixture-request',confirmation:'CONFIRM BACKUP CLEANUP'}]]);
- await page.evaluate(()=>{window.allow=false;monitor.hide();});assert.equal(await page.locator('#monitor').innerText(),'');assert.equal(await page.evaluate(()=>window.monitorTimer),null);
+ await page.evaluate(()=>{window.allow=false;monitor.hide();});assert.equal(await page.locator('#monitor').innerText(),'');assert.equal(await page.evaluate(()=>window.monitorTimer),null);assert.equal(await page.evaluate(()=>window.ageTick),null);
  await page.close();console.log('PASS browser mock: '+width+'px, unknown quota, 5 visual cards, shared source counted once, threshold warning, typed queue, no deletion and signout cleanup');
 }}finally{await browser.close();}
