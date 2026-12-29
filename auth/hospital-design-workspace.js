@@ -386,7 +386,7 @@ export function mountHospitalDesignWorkspace(root,options={}){
    const wrap=node(doc,'div',undefined,'dw-table-wrap'),table=node(doc,'table',undefined,'dw-table'),thead=node(doc,'thead'),tr=node(doc,'tr'),body=node(doc,'tbody');
    const cols=['Visit (IST)'];if(options.includeAppointmentNames===true)cols.push('Patient','Doctor');cols.push('Recorded status');
    for(const x of cols){const th=node(doc,'th',x);th.scope='col';tr.append(th);}thead.append(tr);
-   for(const r of sorted.slice(0,12)){const line=node(doc,'tr');line.append(node(doc,'td',fullTimeLabel(r.date)));if(options.includeAppointmentNames===true)line.append(node(doc,'td',r.patientName||'—'),node(doc,'td',r.doctorName||'—'));const td=node(doc,'td');td.append(status(r));line.append(td);body.append(line);}table.append(thead,body);wrap.append(table);container.append(wrap);
+   for(const r of sorted.slice(0,12)){const line=node(doc,'tr');line.append(node(doc,'td',fullTimeLabel(r.date)));if(options.includeAppointmentNames===true)line.append(node(doc,'td',r.patientName||'—'),node(doc,'td',r.doctorName||'—'));const td=node(doc,'td');td.append(status(r));line.append(td);Array.from(line.children).forEach((cell,index)=>{cell.dataset.label=cols[index];});body.append(line);}table.append(thead,body);wrap.append(table);container.append(wrap);
   }
   container.append(node(doc,'small','Overview shows selected loaded records only. The existing appointment module contains the authorized worklist.','dw-muted dw-footnote'));
  }

@@ -71,6 +71,7 @@ try{
     assert.equal(await dashboard.locator('.dw-content').evaluate(n=>getComputedStyle(n).gridTemplateColumns.trim().split(/\s+/).length),1);
     assert(await dashboard.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Assigned dashboard horizontally overflows viewport');
     assert(await dashboard.locator('.dw-primary').evaluate(n=>n.getBoundingClientRect().right<=window.innerWidth+1),'Primary action overflows');
+    if(await dashboard.locator('.dw-table').count()){assert.equal(await dashboard.locator('.dw-table td').first().evaluate(n=>getComputedStyle(n).display),'grid');assert(await dashboard.locator('.dw-table td').first().getAttribute('data-label'));}
   }
   await page.screenshot({path:resolve(artifacts,mode+'-mobile.png'),fullPage:true});
   assert.deepEqual(errors,[]);await page.close();console.log('PASS',mode,'desktop/mobile');

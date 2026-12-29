@@ -360,3 +360,38 @@
 #production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .production-tenant{
  background:var(--theme-surface,#f4f8f7)!important;padding:11px
 }
+
+/* Screenshot review: avoid breaking names/status words on phone-sized tables.
+   Keep semantic TABLE markup and expose the same column labels in each row. */
+@container (max-width:510px){
+ .kpm-design-workspace .dw-table-wrap{overflow:visible;border:0}
+ .kpm-design-workspace .dw-table{display:block;width:100%;min-width:0}
+ .kpm-design-workspace .dw-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .kpm-design-workspace .dw-table tbody{display:grid;gap:9px}
+ .kpm-design-workspace .dw-table tr{display:block;border:1px solid var(--dw-line);border-radius:9px;padding:6px 10px}
+ .kpm-design-workspace .dw-table td{display:grid;grid-template-columns:minmax(82px,.8fr) minmax(0,1.2fr);gap:8px;padding:8px 0;font-size:13px;align-items:start;overflow-wrap:break-word}
+ .kpm-design-workspace .dw-table td::before{content:attr(data-label);color:var(--dw-muted);font-weight:600;font-size:12px}
+ .kpm-design-workspace .dw-table td:last-child{border-bottom:0}
+ .kpm-design-workspace .dw-table tr:last-child td:not(:last-child){border-bottom:1px solid var(--dw-line)}
+ .kpm-design-workspace .dw-table .dw-status{justify-self:start;white-space:normal;overflow-wrap:normal}
+}
+/* Single-tenant context is a compact row instead of a tall duplicated label
+   and selector. Never remove the selected hospital or a nonempty status/error.
+   Multi-tenant selectors remain normal reachable keyboard controls. */
+#clinical-workspace[data-assigned-design]>.clinical-context:has(>select:has(option:only-child)){
+ grid-template-columns:auto minmax(0,1fr);padding:5px 10px;gap:6px 10px;margin:0 0 8px
+}
+#clinical-workspace[data-assigned-design]>.clinical-context>label{grid-column:auto}
+#clinical-workspace[data-assigned-design]>.clinical-context>p:empty{display:none}
+#clinical-workspace[data-assigned-design]>.clinical-context>p:not(:empty){grid-column:1/-1}
+#production-card:has(#clinical-workspace[data-assigned-design])>#status{font-size:12px;margin:0 0 10px}
+#production-card:has(#clinical-workspace[data-assigned-design])>.production-topbar,
+#production-card:has(#hospital-design-host .kpm-design-workspace)>.production-topbar{margin-bottom:12px}
+@media(max-width:600px){
+ #production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-bottom:12px
+ }
+ #production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut button{width:auto;font-size:12px;padding:6px 9px;white-space:normal}
+ #production-shell[data-assigned-design] .production-sidebar .production-tenant,
+ #production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .production-tenant{padding:7px 10px}
+}
