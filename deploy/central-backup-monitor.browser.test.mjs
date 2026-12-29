@@ -34,6 +34,15 @@ try{for(const width of [1280,320]){
  assert.equal(await page.getByRole('heading',{name:'Monitor',exact:true}).count(),1);
  assert.match(await page.locator('.website-daily').innerText(),/No actual daily samples yet/);
  assert.equal(await page.getByRole('navigation',{name:'Monitor sections'}).getByRole('button').count(),3);
+ assert.equal(await page.getByLabel('Storage graph format').locator('option').count(),5);
+ assert.equal(await page.getByLabel('Website reachability graph format').locator('option').count(),4);
+ await page.getByLabel('Storage graph format').selectOption('circle');
+ assert.match(await page.locator('.storage-circle-card').innerText(),/No measured storage observations yet/);
+ await page.getByLabel('Storage graph format').selectOption('line');
+ await page.getByLabel('Website reachability graph format').selectOption('tiles');
+ assert.equal(await page.locator('.website-reach-tile').count(),4);
+ assert.equal(await page.locator('.website-reach-tile').getByText('No current valid sample',{exact:true}).count(),4);
+ await page.getByLabel('Website reachability graph format').selectOption('circle');
  await page.evaluate(()=>{window.d1Metadata={scope:'d1_metadata_only',sources:Object.fromEntries(['marketplace','crm','auth','support'].map((source,i)=>[source,{checked_at:'2026-12-29T13:42:00Z',fresh:true,metadata_reachable:true,database_bytes:[1466368,176128,81920,2154496][i],rollback_available:true}]))};window.storageStatus={scope:'healthcare_physical_postgres_storage',healthcare_postgres:{checked_at:'2026-12-29T13:42:00Z',fresh:true,database_bytes:25165824,limit_bytes:null}};window.siteStatus={scope:'public_http_sampled',sources:{healthcare:{checked_at:'2026-12-29T13:42:00Z',fresh:true,state:'up',http_status:200,latency_ms:100},ecommerce:{checked_at:'2026-12-29T13:42:00Z',fresh:true,state:'down',http_status:503,latency_ms:300,consecutive_failures:2,first_failure_at:'2026-12-29T13:40:00Z',incident_confirmed_at:'2026-12-29T13:41:00Z'}},today:{healthcare:{samples:5,successes:5,failures:0},ecommerce:{samples:5,successes:3,failures:2}},recent_incidents:[{source:'ecommerce',started_at:'2026-12-29T13:40:00Z',confirmed_at:'2026-12-29T13:41:00Z',last_failed_at:'2026-12-29T13:41:00Z',recovered_at:'2026-12-29T13:42:00Z'}]};window.monitorTimer();});
  await page.getByText('Metadata reachable',{exact:true}).first().waitFor();
  assert.equal(await page.getByText('Metadata reachable',{exact:true}).count(),4);
@@ -50,13 +59,18 @@ try{for(const width of [1280,320]){
  await page.locator('.monitor-trend-point').first().waitFor();
  assert.equal(await page.locator('.monitor-trend-point').count(),2);
  assert.equal(await page.locator('.monitor-trend-point').first().getAttribute('data-bytes'),'25000000');
- assert.equal(await page.getByLabel('Storage graph format').locator('option').count(),4);
+ assert.equal(await page.getByLabel('Storage graph format').locator('option').count(),5);
  const numBefore=await page.evaluate(()=>calls.length);
- for(const format of ['area','bar','mini','line']){
+ for(const format of ['area','bar','mini','circle','line']){
    await page.getByLabel('Storage graph format').selectOption(format);
    assert.equal(await page.locator('.monitor-trend-display').getAttribute('data-format'),format);
    if(format==='bar')assert.equal(await page.locator('.monitor-trend-bar-track').count(),2);
-   else assert.equal(await page.locator('.monitor-trend-point').count(),2);
+   else if(format==='circle'){
+     assert.equal(await page.locator('.storage-circle-card .monitor-donut').count(),1);
+     assert.match(await page.locator('.storage-circle-card').innerText(),/1 of 5 measured/);
+     assert.equal(await page.locator('.storage-circle-card').getByText('No recorded observation · excluded from total',{exact:true}).count(),4);
+     assert.equal(await page.getByRole('img',{name:'Measured physical database storage distribution, not provider capacity'}).count(),1);
+   }else assert.equal(await page.locator('.monitor-trend-point').count(),2);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
  }
  assert.equal(await page.evaluate(()=>calls.length),numBefore);
@@ -71,6 +85,22 @@ try{for(const width of [1280,320]){
  await page.getByLabel('Storage graph format').selectOption('line');
  assert.equal(await page.locator('.website-source-card').getByText('Down at sampled endpoint',{exact:true}).count(),1);
  assert.equal(await page.getByRole('img',{name:/Website status distribution:/}).count(),1);
+ const websiteBefore=await page.evaluate(()=>calls.length);
+ for(const format of ['horizontal','vertical','tiles','circle']){
+  await page.getByLabel('Website reachability graph format').selectOption(format);
+  assert.equal(await page.locator('.website-reachability-format').getAttribute('data-format'),format);
+  if(format==='tiles'){assert.equal(await page.locator('.website-reach-tile').count(),4);assert.equal(await page.locator('.website-reach-tile').getByText('Unknown / waiting',{exact:true}).count(),2);}
+  if(format==='horizontal'){assert.equal(await page.locator('.website-reach-horizontal-row').count(),5);assert.match(await page.locator('.website-reach-horizontal').getAttribute('aria-label'),/Reachable 1.*Down at sampled endpoint 1.*Unknown \/ waiting 2/);}
+  if(format==='vertical')assert.equal(await page.locator('.website-reach-column').count(),5);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+ }
+ assert.equal(await page.evaluate(()=>calls.length),websiteBefore);
+ await page.getByLabel('Website reachability graph format').selectOption('tiles');
+ await page.evaluate(async()=>{monitor.hide();window.monitor=makeMonitor();await monitor.show();});
+ assert.equal(await page.getByLabel('Website reachability graph format').inputValue(),'tiles');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('kpm.monitor.websiteReachabilityFormat.v1')),'tiles');
+ await page.getByLabel('Website reachability graph format').selectOption('circle');
+
  assert.equal(await page.locator('.website-latency-chart .monitor-bar-fill').count(),2);
  assert.match(await page.locator('.website-daily').innerText(),/8 reachable checks · 2 failed checks · 80.0% of observed checks reachable/);
  assert.match(await page.locator('#monitor').innerText(),/Recovery first observed: 2026-12-29T13:42:00.000Z/);
