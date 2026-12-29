@@ -6,7 +6,7 @@ import {createLoginEmailSettings} from './login-email-settings.js?v=secure-email
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
 import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=physio-pro2';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=design-library1-r3-inner';
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=full-theme2';
 import {mountInvoiceAddresses} from './hospital-invoice-addresses.js?v=1';
@@ -17,7 +17,7 @@ let clinical,patientHub,loginEmailSettings,backupMonitor;
 let designRouteSeq=0,designLibraryClose=null,designLegacyDetails=null;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1-r3-inner');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[],clientOffboarding;
@@ -677,7 +677,7 @@ function formatDoctorTiming(days,from,to,from2='',to2=''){if(!days.length||days.
 function doctorTimingSelect(label,selected,end=false){const wrap=document.createElement('label'),select=document.createElement('select'),blank=document.createElement('option');wrap.textContent=label;select.setAttribute('aria-label',label);blank.value='';blank.textContent='Select time';select.append(blank);for(let min=0;min<1440+(end?1:0);min+=15){const h=Math.floor(min/60),m=min%60,value=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'),option=document.createElement('option');option.value=value;option.textContent=min===1440?'12:00 AM (end of day)':(h%12||12)+':'+String(m).padStart(2,'0')+(h<12?' AM':' PM');select.append(option);}select.value=selected||'';wrap.append(select);return {wrap,select};}
 async function refreshStaff(action='list',target={}){
   closeProfessionalCredentialDialog();closeStaffDetail();
-  const hospital_id=$('staff-hospital').value;if(workspaceMode==='hospital'&&!$('staff-onboarding').hidden){const seq=++workspaceThemeSeq;void applyWorkspaceThemeFor(authorizedThemeHospitals(verifiedClinicalItems).includes(hospital_id)?hospital_id:'',seq);}if(!hospital_id){staffLicense=null;staffBusy(false);return;}
+  const hospital_id=$('staff-hospital').value;if(workspaceMode==='hospital'&&!$('staff-onboarding').hidden){applyAssignedInnerDesign(hospital_id);const seq=++workspaceThemeSeq;void applyWorkspaceThemeFor(authorizedThemeHospitals(verifiedClinicalItems).includes(hospital_id)?hospital_id:'',seq);}if(!hospital_id){staffLicense=null;staffBusy(false);return;}
   const v=accessVersion,seq=++staffVersion;staffLicense=null;staffBusy(true);$('staff-license-notice')?.remove();$('staff-table').replaceChildren();if(action==='list')markWorkspaceLoading($('staff-status'));else $('staff-status').textContent='Updating staff access…';
   try{
     const {response,data}=await staffRequest({action,hospital_id,...target});
@@ -802,7 +802,7 @@ async function refreshReadiness(){
 // readiness checks remain the authority; absent/unknown assignments render legacy.
 function clearDesignRoute(){
  clientOffboarding?.hide();
- designRouteSeq++;
+ designRouteSeq++;restoreAssignedStaffLayout();
  if(typeof designLibraryClose==='function')designLibraryClose();else designLibraryClose?.destroy?.();designLibraryClose=null;
  const library=$('hospital-design-library-panel');if(library){library.hidden=true;library.replaceChildren();}
  const host=$('hospital-design-host');if(host){resetHospitalDesignWorkspace(host);host.replaceChildren();host.hidden=true;}
@@ -822,6 +822,18 @@ function assignedDesignScopes(items){
  const valid=items.filter(x=>x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired&&['basic','premium','enterprise','custom'].includes(x.plan_key)&&hospitalDesignKeys.includes(x.design_template)&&x.role!=='patient');
  return [...new Map(valid.map(x=>[x.id,x])).values()];
 }
+function restoreAssignedStaffLayout(){
+ const panel=$('staff-onboarding'),work=panel?.querySelector(':scope > .design-staff-workbench');if(!work)return;
+ for(const part of [...work.children])for(const node of [...part.children])panel.insertBefore(node,work);work.remove();
+}
+function arrangeAssignedStaffLayout(){
+ const panel=$('staff-onboarding');if(!panel||panel.hidden||panel.querySelector(':scope > .design-staff-workbench'))return;
+ const table=panel.querySelector(':scope > .table-wrap'),form=$('staff-invite-form');if(!table||!form)return;
+ const heading=panel.querySelector(':scope > h2'),work=planNode('div',undefined,'design-staff-workbench'),list=planNode('section',undefined,'design-staff-list'),actions=planNode('aside',undefined,'design-staff-actions');
+ panel.insertBefore(work,table);list.append(table);for(const node of [heading,$('staff-license-notice'),form,$('staff-status'),$('staff-invite-result')])if(node&&node.parentNode===panel)actions.append(node);
+ work.append(list,actions);
+}
+function applyAssignedInnerDesign(hospitalId){const shell=$('production-shell');const scope=assignedDesignScopes(verifiedClinicalItems).find(x=>x.id===hospitalId);if(scope&&['hospital','staff'].includes(workspaceMode)){shell.dataset.assignedDesign=scope.design_template;arrangeAssignedStaffLayout();}else{delete shell.dataset.assignedDesign;restoreAssignedStaffLayout();}}
 async function showAssignedHospitalDesign(context){
  const token=designRouteSeq,version=accessVersion,host=$('hospital-design-host'),overview=$('hospital-overview');
  const current=()=>token===designRouteSeq&&version===accessVersion&&['hospital','staff'].includes(workspaceMode)&&!!idleRemaining()&&!overview.hidden&&!$('hospital-admin').hidden;
@@ -856,7 +868,7 @@ async function showAssignedHospitalDesign(context){
  const available=()=>current()&&verifiedClinicalItems.some(x=>x.id===h&&x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired&&x.design_template===scope.design_template);
  try{
   statusMessage('Opening your assigned '+scope.design_template.replaceAll('_',' ')+' design…');
-  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1')]);
+  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1-r3-inner')]);
   if(!available())return;
   if(gate.error||gate.data!==true){statusMessage('The design is assigned, but clinical access could not be verified. Your existing management tools remain available.',true);return;}
   // Module list is derived from the exact same role and plan predicate as navigation.
@@ -947,7 +959,7 @@ function setWorkspaceTab(tab,context={}){
   if(workspaceMode==='super')neutralHospitalTheme();
   else if(!clinical.allowed().includes(tab)&&tab!=='patient-connect'){
    const ids=authorizedThemeHospitals(verifiedClinicalItems),candidate=context.hospitalId||(tab==='staff'?$('staff-hospital').value:tab==='security'&&workspaceMode==='hospital'?$('branding-hospital').value:'');
-   void applyWorkspaceThemeFor(ids.includes(candidate)?candidate:ids.length===1?ids[0]:'',routeThemeSeq);
+   const selected=ids.includes(candidate)?candidate:ids.length===1?ids[0]:'';if(['staff','security'].includes(tab))applyAssignedInnerDesign(selected);void applyWorkspaceThemeFor(selected,routeThemeSeq);
   }
   const patientSelected=tab==='patient-connect'&&workspaceMode==='patient';$('patient-hub-panel').hidden=!patientSelected;if(patientSelected)void patientHub.show();else patientHub.hide();
   $('hospital-overview').hidden=tab!=='overview';$('platform-overview').hidden=tab!=='overview';
@@ -1217,7 +1229,7 @@ async function prepareBranding(preferred=''){
 async function refreshBranding(){
  const themeSeq=++workspaceThemeSeq;
  let themeHost=$('hospital-theme-editor');if(!themeHost){themeHost=document.createElement('section');themeHost.id='hospital-theme-editor';themeHost.className='panel';$('hospital-branding-panel').append(themeHost);}themeHost.replaceChildren();
- const seq=++brandVersion,h=brandSelect.value;void applyWorkspaceThemeFor(authorizedThemeHospitals(verifiedClinicalItems).includes(h)?h:'',themeSeq);currentProfile=null;clearProfileDraft();brandEdit.disabled=true;brandStatus.textContent='Loading hospital profile…';$('branding-registered').textContent='';
+ const seq=++brandVersion,h=brandSelect.value;if(!$('hospital-branding-panel').hidden)applyAssignedInnerDesign(h);void applyWorkspaceThemeFor(authorizedThemeHospitals(verifiedClinicalItems).includes(h)?h:'',themeSeq);currentProfile=null;clearProfileDraft();brandEdit.disabled=true;brandStatus.textContent='Loading hospital profile…';$('branding-registered').textContent='';
  $('invoice-address-settings')?.remove();
  if(!h){brandStatus.textContent='No approved Hospital Admin assignment is available.';return;}
  void mountInvoiceAddresses($('hospital-branding-panel'),client,h,{isCurrent:()=>brandCurrent(seq,h),confirm:kpmConfirm});
@@ -1252,7 +1264,7 @@ brandForm.addEventListener('submit',e=>{e.preventDefault();void saveBranding();}
 async function patientAPI(h,op,payload={}){const {data,error}=await client.rpc(['doctors','slots'].includes(op)?'kpm_appointment_availability':'kpm_patient_portal',{h,op,payload});if(error)throw Error(error.message);return data;}
 patientHub=createPatientHub($('patient-hub'),patientAPI,{
  confirm:message=>kpmConfirm(message,{title:'Patient account',button:'Continue'}),
- onSelect(h){if(workspaceMode!=='patient'||$('patient-hub-panel').hidden)return;clinical?.hide();const routeSeq=++workspaceThemeSeq;void applyWorkspaceThemeFor(h?.linked===true?h.id:'',routeSeq);brandLoadSeq++;setWorkspaceBrand(h?.name||'My health account');$('workspace-name').textContent=h?.registered_name||'My hospitals';},
+ onSelect(h){if(workspaceMode!=='patient'||$('patient-hub-panel').hidden)return;delete $('production-shell').dataset.assignedDesign;clinical?.hide();const routeSeq=++workspaceThemeSeq;void applyWorkspaceThemeFor(h?.linked===true?h.id:'',routeSeq);brandLoadSeq++;setWorkspaceBrand(h?.name||'My health account');$('workspace-name').textContent=h?.registered_name||'My hospitals';},
  async onRecords(h,same){
   if(workspaceMode!=='patient'||!same())return;
   const version=accessVersion,seq=++brandLoadSeq;
@@ -1263,7 +1275,13 @@ patientHub=createPatientHub($('patient-hub'),patientAPI,{
    if(!response.ok)throw Error('Unable to verify linked records');const overview=await response.json();
    if(!same()||version!==accessVersion||workspaceMode!=='patient')return;
    if(overview.mode!=='staff'||!Array.isArray(overview.items)||overview.items.some(x=>x.role!=='patient')||!overview.items.some(x=>x.id===h.id&&x.approved&&x.membership_active&&x.hospital_active))throw Error('Patient link not yet verified');
-   verifiedClinicalItems=overview.items;clinical.configure('patient',verifiedClinicalItems);$('clinical-nav').hidden=true;
+   // Presentation is optional and queried only after the selected patient link
+   // was freshly verified; unavailable/expired plans keep their existing record access.
+   let timer;const presentation=await Promise.race([Promise.all([optionalDesignAssignment(h.id,{attempts:1,timeout:2000}),Promise.resolve(client.rpc('kpm_plan_access',{h:h.id})).catch(()=>({error:true}))]).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500);})]);clearTimeout(timer);
+   if(!same()||version!==accessVersion||workspaceMode!=='patient')return;
+   const [design,plan]=presentation||[];const assigned=plan&&!plan.error&&plan.data?.term_status==='active'&&['basic','premium','enterprise','custom'].includes(plan.data.plan_key)&&plan.data.modules?.includes('patient-app')?resolvedDesignKey(design):null;
+   if(assigned)$('production-shell').dataset.assignedDesign=assigned;else delete $('production-shell').dataset.assignedDesign;
+   verifiedClinicalItems=overview.items.map(x=>x.id===h.id&&x.role==='patient'?{...x,design_template:assigned}:x);clinical.configure('patient',verifiedClinicalItems);$('clinical-nav').hidden=true;
    if(same()&&version===accessVersion)clinical.show('patient-app',h.id,true);
   }catch(e){if(same())status(e.message);}
  }

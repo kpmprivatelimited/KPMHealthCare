@@ -242,7 +242,7 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
  const amount=input(pay,'Actual amount received (₹)','number',{min:'0.01',step:'0.01',required:true}),ref=input(pay,'Verified bank UPI transaction reference','text',{maxLength:100});
  const refreshQR=bindPaymentQR(pay,h,c,{method,amount,ref,invoice,verified,state},isCurrent);
  const copyBox=el('section',undefined,'clinic-ops-form invoice-copy-box');copyBox.hidden=true;p.append(copyBox);
- const copySummary=el('div');copyBox.append(el('h3','Invoice copy after payment'),copySummary,el('p','The PDF is created locally from verified hospital invoice and payment records. It includes no payment QR.'));
+ if(root.classList.contains('assigned-module')){const work=el('div',undefined,'design-billing-workbench'),queue=el('section',undefined,'design-invoice-queue'),payment=el('aside',undefined,'design-payment-column');for(const node of [...p.children])if(node===search||node===list||node===status||node===picker.parentElement)queue.append(node);payment.append(pay,copyBox);work.append(queue,payment);p.append(work);}const copySummary=el('div');copyBox.append(el('h3','Invoice copy after payment'),copySummary,el('p','The PDF is created locally from verified hospital invoice and payment records. It includes no payment QR.'));
  const copyVerified=input(copyBox,'I verified the identity and authorization of the recipient for this invoice','checkbox');
  const copyStatus=live(copyBox),shareArea=el('div');shareArea.hidden=true;let prepared=null,copySeq=0,consentedNumber=null,printCleanup=null;
  const preview=el('section',undefined,'invoice-preview');preview.hidden=true;

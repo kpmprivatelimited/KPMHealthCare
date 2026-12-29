@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {hospitalDesignKeys} from '../auth/hospital-design-workspace.js';
 const source=readFileSync(new URL('../auth/production-setup.js',import.meta.url),'utf8');
-const scope=source.slice(source.indexOf('function assignedDesignScopes('),source.indexOf('function configureNavigation()')).replace("import('./clinical-workspace.js?v=design-library1')","Promise.resolve(env.mod)");
+const scope=source.slice(source.indexOf('function assignedDesignScopes('),source.indexOf('function configureNavigation()')).replace(/import\('\.\/clinical-workspace\.js\?v=design-library1[^']*'\)/g,"Promise.resolve(env.mod)");
 const retry=source.slice(source.indexOf('function resolvedDesignKey('),source.indexOf('async function hospitalPlanItems('));
 class Node{
  constructor(tag,text){this.tagName=tag.toUpperCase();this.textContent=text||'';this.children=[];this.dataset={};this.hidden=false;}
