@@ -21,7 +21,7 @@ export function createClient(){
   if(name==='kpm_hospital_design_template'){if(window.__mode==='slow-assignment')await new Promise(r=>setTimeout(r,3000)); if(window.__mode==='failed-assignment')return {error:{message:'Network unavailable'}}; return result({template_key:window.__template,design_version:window.__template?1:null});}
   if(name==='kpm_hospital_workspace_profile')return result({workspace_key:'physiotherapy'});
   if(name==='kpm_patient_portal_hospital')return result({connections:[{user_id:'fixture-new-patient',name:'Fictional request',email:'new@example.invalid',phone:'0000000001'}],bookings:[{id:'fixture-booking',name:'Fictional Patient',patient_id:'fixture-patient',preferred_at:'2099-01-01T04:30:00Z',eligible_doctors:[]}],can_link:true,patients:[{id:'fixture-patient',name:'Fictional Patient',mrn:'FIX-01'}]});
-  if(name==='kpm_patient_portal')return result(args?.op==='directory'?[{id:h,name:'Fictional Physiotherapy',registered_name:'Fictional Physiotherapy',linked:true}]:{linked:true,booking_enabled:false,bookings:[]});
+  if(name==='kpm_patient_portal')return result(args?.op==='directory'?[{id:h,name:'Fictional Physiotherapy',registered_name:'Fictional Physiotherapy',linked:true}]:args?.op==='doctors'?[{id:'fixture-doctor',name:'Fictional Physiotherapist'}]:args?.op==='slots'?[{at:new Date(Date.now()+86400000).toISOString(),booked:false}]:{linked:true,booking_enabled:window.__mode==='patient-assigned',bookings:[]});
   if(name==='kpm_consultation_worklist')return result([{id:'fixture-appointment',patient_id:'fixture-patient',full_name:'Fictional Patient',mrn:'FIX-01',doctor_id:'fixture-doctor',doctor_name:'Fictional Physiotherapist',scheduled_at:'2099-01-01T04:30:00Z',status:'scheduled',can_record:window.__mode==='doctor',recorded:false}]);
   if(name==='kpm_consultation_handoff')return result({note:''});
   if(name==='kpm_clinical_ready')return result(window.__mode!=='blocked');
@@ -64,7 +64,15 @@ try{
    } else {
     await page.waitForFunction(()=>!document.body.classList.contains('kpm-loading')&&!document.querySelector('#hospital-admin').hidden,{},{timeout:15000});
     if(mode.startsWith('patient-')){
-     await page.locator('#clinical-workspace .care-home').waitFor({state:'visible',timeout:20000});await capture('patient-home');
+     const patient=page.locator('#clinical-workspace');await patient.locator('.care-home').waitFor({state:'visible',timeout:20000});await capture('patient-home');
+     if(mode==='patient-assigned'){
+      const hub=page.locator('#patient-hub-panel');
+      await hub.getByRole('button',{name:'Request appointment',exact:true}).waitFor({state:'visible',timeout:8000});
+      await hub.getByLabel('Preferred doctor').selectOption('fixture-doctor');
+      await hub.getByLabel('Available time (IST)').locator('option').nth(1).waitFor({state:'attached'});
+      await hub.getByLabel('Available time (IST)').selectOption({index:1});await capture('patient-booking');
+     }
+     for(const tab of ['Visits','Records','Home']){await patient.locator('.care-tabs').getByRole('button',{name:tab,exact:true}).click();assert.equal(await patient.locator('.care-tabs').getByRole('button',{name:tab,exact:true}).getAttribute('aria-current'),'page');await capture('patient-'+tab.toLowerCase());}
     }else{
      await page.locator('#hospital-design-host .kpm-design-workspace').waitFor({state:'visible',timeout:20000});await capture('dashboard');
      for(const [route,css] of Object.entries({patients:'.design-record-workbench',appointments:'.design-appointment-workbench',consultation:'.design-consult-workbench',reports:'.design-report-list',followups:'.design-task-workbench',billing:'.design-billing-workbench','patient-app':'.design-patient-access-workbench'})){
@@ -73,10 +81,19 @@ try{
       if(route==='patients'){
        await body.getByRole('button',{name:'View details'}).first().click();await body.locator('.design-patient-identity').waitFor({state:'visible'});await capture('patient-detail');await body.getByRole('button',{name:'Back to patients'}).click();
       }
+      if(route==='appointments'){
+       await body.getByRole('button',{name:'Book appointment',exact:true}).waitFor({state:'visible'});await capture('existing-booking');
+       await body.getByText('Walk-in patient — register & book',{exact:true}).click();
+       await body.getByRole('button',{name:'Book appointment & register patient'}).waitFor({state:'visible'});await capture('walk-in-registration');
+      }
       if(route==='consultation'){await body.locator('#consultation-patient-filter').selectOption('fixture-appointment');await body.getByRole('button',{name:mode==='doctor'?'Submit consultation':'Save intake for doctor'}).waitFor({state:'visible',timeout:8000});await capture('consultation-editor');}
       if(route==='reports'&&mode==='doctor'){
        for(const label of ['Generate private report PDF','Preview draft PDF','Save private report'])await body.getByRole('button',{name:label,exact:true}).waitFor({state:'visible',timeout:8000});
        await capture('report-pdf-controls');
+       await body.getByText('My clinical e-signature settings',{exact:true}).click();
+       await body.locator('#doctor-signature-file').waitFor({state:'visible',timeout:8000});
+       assert.equal(await body.getByRole('button',{name:'Save my signature'}).isDisabled(),true);
+       await capture('own-signature-controls');
       }
       if(route==='reports'&&mode==='physiotherapy')assert.equal(await body.getByRole('button',{name:'Generate private report PDF'}).count(),0);
       if(route==='patient-app')await body.getByRole('button',{name:'Create invitation'}).waitFor({state:'visible'});
