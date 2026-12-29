@@ -26,13 +26,16 @@ export function websiteView(raw){
  return Object.entries(WEBSITE_LABELS).map(([key,label])=>{
   const r=source?.[key],checkedAt=r?.checked_at&&Number.isFinite(Date.parse(r.checked_at))?r.checked_at:null;
   const fresh=r?.fresh===true&&checkedAt!==null;
-  const status=fresh&&['up','suspect','down','unknown'].includes(r.state)?r.state:'unknown';
+  const status=fresh&&r.reason==='unexpected_redirect'&&r.state!=='up'?'probe_issue':fresh&&['up','suspect','down','unknown'].includes(r.state)?r.state:'unknown';
   const stats=raw?.scope==='public_http_sampled'?raw.today?.[key]:null;
-  return {key,label,checkedAt,fresh,status,httpStatus:fresh&&Number.isInteger(r.http_status)&&r.http_status>=100&&r.http_status<=599?r.http_status:null,
+  return {key,label,checkedAt,fresh,status,reason:fresh?r.reason||null:null,httpStatus:fresh&&Number.isInteger(r.http_status)&&r.http_status>=100&&r.http_status<=599?r.http_status:null,
    latency:fresh?number(r.latency_ms):null,firstFailed:r?.first_failure_at||null,started:r?.incident_started_at||null,confirmed:r?.incident_confirmed_at||null,gap:r?.incident_sampling_gap===true,
    failures:fresh?number(r.consecutive_failures):null,samples:number(stats?.samples),successes:number(stats?.successes),failedSamples:number(stats?.failures)};
  });
 }
+// Initial internal alias checks failed while independent public requests were 200.
+// Keep their observed failures but don't call these known probe-routing incidents downtime.
+export const knownInitialAliasIncident=i=>['healthcare','ecommerce','crm'].includes(i?.source)&&Date.parse(i.started_at)>=Date.parse('2026-12-29T15:22:00Z')&&Date.parse(i.started_at)<Date.parse('2026-12-29T15:23:00Z');
 export function ageLabel(stamp,now=Date.now()){
  const t=Date.parse(stamp);if(!Number.isFinite(t)||t>now)return 'Unknown';
  const n=Math.floor((now-t)/1000);return n<60?n+'s ago':n<3600?Math.floor(n/60)+'m '+n%60+'s ago':Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m ago';
@@ -71,15 +74,15 @@ export function createBackupMonitor({host,client,allowed}){
  function renderWebsite(panel,raw){
   const rows=websiteView(raw),grid=node('div',undefined,'backup-product-grid');
   grid.setAttribute('aria-label','Sampled public website health');
-  const label={up:'Reachable',suspect:'First failure — checking',down:'Down at sampled endpoint',unknown:'Unknown / waiting'};
-  const colors={up:'#168068',suspect:'#cf8d29',down:'#c94f54',unknown:'#a0aba7'};
+  const label={up:'Reachable',suspect:'First failure — checking',down:'Down at sampled endpoint',probe_issue:'Probe issue — not verified outage',unknown:'Unknown / waiting'};
+  const colors={up:'#168068',suspect:'#cf8d29',down:'#c94f54',probe_issue:'#a76da6',unknown:'#a0aba7'};
   const counts=Object.fromEntries(Object.keys(label).map(k=>[k,rows.filter(r=>r.status===k).length]));
   const summary=node('div',undefined,'monitor-kpis website-kpis');
   const trendToday=rows.filter(r=>r.samples!==null&&r.samples>0&&r.successes!==null&&r.failedSamples!==null&&r.successes+r.failedSamples===r.samples);
   const samples=trendToday.reduce((n,r)=>n+r.samples,0),successes=trendToday.reduce((n,r)=>n+r.successes,0),failed=trendToday.reduce((n,r)=>n+r.failedSamples,0);
   for(const [name,value,detail] of [
-   ['Reachable websites',counts.up+' / '+rows.length,'Most recent valid HTTP samples'],
-   ['Confirmed sampled incidents',String(counts.down),counts.suspect+' first failure(s) awaiting confirmation'],
+   ['Reachable websites',counts.up+' / '+rows.length,'Most recent valid public portal samples'],
+   ['Confirmed sampled incidents',String(counts.down),counts.suspect+' first failure(s) · '+counts.probe_issue+' probe issue(s)'],
    ['Today’s observed checks',samples?String(samples):'Awaiting samples',samples?successes+' reachable · '+failed+' failed · IST':'No observed checks yet']
   ]){const c=node('article',undefined,'monitor-kpi');c.append(node('p',name,'monitor-kpi-label'),node('strong',value,'monitor-kpi-value'),node('p',detail,'backup-detail'));summary.append(c);}
   const visual=node('section',undefined,'monitor-ranking website-visuals');visual.append(node('h3','Website reachability at a glance'));
@@ -98,7 +101,7 @@ export function createBackupMonitor({host,client,allowed}){
   if(samples){const track=node('div',undefined,'website-sample-track');track.setAttribute('role','img');track.setAttribute('aria-label',successes+' reachable of '+samples+' recorded checks');for(const [kind,n,color] of [['Reachable',successes,colors.up],['Failed',failed,colors.down]]){if(!n)continue;const segment=node('span');segment.style.width=(n/samples*100)+'%';segment.style.background=color;segment.title=kind+': '+n;track.append(segment);}daily.append(track,node('p',successes+' reachable checks · '+failed+' failed checks · '+(successes/samples*100).toFixed(1)+'% of observed checks reachable.','backup-detail'));}
   else daily.append(node('p','No actual daily samples yet. No uptime percentage is displayed.','backup-detail'));
   for(const row of rows){const line=node('div',undefined,'monitor-bar-row'),top=node('div',undefined,'website-daily-label');top.append(node('span',row.label),node('strong',row.samples!==null&&row.samples>0&&row.successes!==null&&row.failedSamples!==null?row.successes+' / '+row.samples:'Awaiting samples'));line.append(top);const track=node('div',undefined,'website-sample-track');if(row.samples!==null&&row.samples>0&&row.successes!==null&&row.failedSamples!==null&&row.successes+row.failedSamples===row.samples){for(const [n,color] of [[row.successes,colors.up],[row.failedSamples,colors.down]]){if(!n)continue;const segment=node('span');segment.style.width=(n/row.samples*100)+'%';segment.style.background=color;track.append(segment);}}else track.classList.add('monitor-bar-unknown');line.append(track);daily.append(line);}
-  daily.append(node('p','Only observed samples are counted; missing checks and very short outages are not inferred.','backup-detail'));
+  daily.append(node('p','Only observed probe attempts are counted; failed probe attempts may include monitoring routing issues, not confirmed website downtime. Missing checks and brief outages are not inferred.','backup-detail'));
   for(const row of rows){
    const card=node('article',undefined,'backup-product-card website-source-card'),head=node('div',undefined,'backup-product-heading');card.style.setProperty('--website-accent',colors[row.status]);
    head.append(node('h3',row.label+' website'),node('span',label[row.status],'backup-badge '+(row.status==='up'?'backup-badge-verified':row.status==='down'?'backup-badge-down':'backup-badge-unknown')));
@@ -115,8 +118,8 @@ export function createBackupMonitor({host,client,allowed}){
   const history=node('section',undefined,'monitor-incidents');history.append(node('h3','Observed downtime history'));
   const incidents=raw?.scope==='public_http_sampled'&&Array.isArray(raw.recent_incidents)?raw.recent_incidents.filter(i=>Object.hasOwn(WEBSITE_LABELS,i.source)).slice(0,30):[];
   if(!incidents.length)history.append(node('p',rows.some(r=>r.fresh)?'No confirmed incidents reported yet. Brief outages between samples may be missed.':'Awaiting genuine website telemetry.','backup-detail'));
-  for(const i of incidents){const box=node('article',undefined,'monitor-incident');box.append(node('strong',WEBSITE_LABELS[i.source]),node('p','First observed failure: '+fmtDate(i.started_at)),node('p','Confirmed: '+fmtDate(i.confirmed_at)+' · Last failed sample: '+fmtDate(i.last_failed_at)),node('p',i.recovered_at?'Recovery first observed: '+fmtDate(i.recovered_at):'Recovery not yet observed'));const start=Date.parse(i.started_at),end=Date.parse(i.recovered_at||i.last_failed_at);if(Number.isFinite(start)&&Number.isFinite(end)&&end>=start)box.append(node('p','Observed span: '+Math.floor((end-start)/60000)+'m '+Math.floor((end-start)%60000/1000)+'s'+(i.sampling_gap?' · sampling gap, exact downtime unknown':' · sampled estimate, not exact outage duration')));history.append(box);}
-  panel.replaceChildren(node('h3','Website & downtime monitor'),node('p','Actual HTTP checks every minute once activated. Two consecutive failed samples confirm a possible public portal outage; short or unobserved outages may be missed. Display age updates every second without sending requests. No login, orders, or database records are accessed.','backup-detail'),summary,visual,daily,grid,history);
+  for(const i of incidents){const knownIssue=knownInitialAliasIncident(i),box=node('article',undefined,'monitor-incident');box.append(node('strong',WEBSITE_LABELS[i.source]),...(knownIssue?[node('p','Initial monitor routing issue: independent public website checks returned HTTP 200. Not verified downtime. Raw history retained.','monitor-probe-note')]:[]),node('p','First observed failure: '+fmtDate(i.started_at)),node('p','Confirmed: '+fmtDate(i.confirmed_at)+' · Last failed sample: '+fmtDate(i.last_failed_at)),node('p',i.recovered_at?'Recovery first observed: '+fmtDate(i.recovered_at):'Recovery not yet observed'));const start=Date.parse(i.started_at),end=Date.parse(i.recovered_at||i.last_failed_at);if(Number.isFinite(start)&&Number.isFinite(end)&&end>=start)box.append(node('p',(knownIssue?'Observed probe issue span: ':'Observed span: ')+Math.floor((end-start)/60000)+'m '+Math.floor((end-start)%60000/1000)+'s'+(i.sampling_gap?' · sampling gap, exact downtime unknown':' · sampled estimate, not exact outage duration')));history.append(box);}
+  panel.replaceChildren(node('h3','Website & downtime monitor'),node('p','Direct public portal HTTP checks every minute once activated. Two consecutive failed samples can indicate a possible public portal outage; routing or redirect failures are probe issues,  short or unobserved outages may be missed. Display age updates every second without sending requests. No login, orders, or database records are accessed.','backup-detail'),summary,visual,daily,grid,history);
  }
  function renderMetadata(panel,raw,storage){
   const rows=metadataView(raw),ranked=rankStorage(raw,storage),known=ranked.filter(r=>r.size!==null);
