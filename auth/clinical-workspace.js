@@ -1,4 +1,4 @@
-import {hospitalDesignKeys,hospitalDesignModuleOrder,hospitalDesignIcon} from './hospital-design-workspace.js?v=design-library1-visual-reference1';
+import {hospitalDesignKeys,hospitalDesignModuleOrder,hospitalDesignIcon} from './hospital-design-workspace.js?v=design-library1-visual-reference1-nav-stability1';
 import {fetchPatientPhysioIds,patientCareSummary,renderPatientCareSummary} from './patient-care-summary.js?v=physio-pro2';
 import {decodeSignatureMark,renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
 import {mountPhysioReportFields,decodeHospitalReportLogo} from './physio-report.js?v=1';

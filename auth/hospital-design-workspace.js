@@ -245,7 +245,7 @@ function node(doc,tag,content,cls) {
 }
 function icon(doc,key){
  const s=doc.createElementNS('http://www.w3.org/2000/svg','svg');
- s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.setAttribute('focusable','false');
+ s.setAttribute('viewBox','0 0 24 24');s.setAttribute('width','20');s.setAttribute('height','20');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.setAttribute('focusable','false');
  const p=doc.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',svgPaths[key]||svgPaths.grid);s.append(p);return s;
 }
 export {icon as hospitalDesignIcon};
