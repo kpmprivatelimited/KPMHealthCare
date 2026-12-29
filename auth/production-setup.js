@@ -1,12 +1,12 @@
 import {createClientOffboarding} from './client-offboarding.js?v=offboarding1';
 import {createBackupMonitor} from './backup-monitor.js?v=graphics1-monitor4';
-import {hospitalDesignKeys,mountHospitalDesignWorkspace,resetHospitalDesignWorkspace,hospitalDesignIcon} from './hospital-design-workspace.js?v=design-library1-visual-reference1';
+import {hospitalDesignKeys,mountHospitalDesignWorkspace,resetHospitalDesignWorkspace,hospitalDesignIcon} from './hospital-design-workspace.js?v=design-library1-visual-reference1-nav-stability1-physio-flow1';
 import {renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
 import {createLoginEmailSettings} from './login-email-settings.js?v=secure-email1';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1-visual-reference1';
 import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1-physio-flow1';
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=full-theme2';
 import {renderSubscriptionUpiSettings,renderSubscriptionQuote,renderSubscriptionQuoteApproval} from './subscription-upi.js?v=subscription-qr1';
@@ -19,7 +19,7 @@ let clinical,patientHub,loginEmailSettings,backupMonitor;
 let designRouteSeq=0,designLibraryClose=null,designLegacyDetails=null;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1-nav-stability1-physio-flow1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[],clientOffboarding;
@@ -195,13 +195,13 @@ function show(id,keepLoading=false){
   $('production-shell').classList.toggle('production-workspace',dashboard);
   $('production-sidebar').hidden=!dashboard;$('production-topbar').hidden=!dashboard;
   $('access-other-login').hidden=true;$('release-panel').hidden=true;$('release-documents-panel').hidden=true;$('patient-hub-panel').hidden=true;$('hospital-subscription-panel').hidden=true;$('hospital-branding-panel').hidden=true;$('account-security-panel').hidden=true;$('readonly-notice').hidden=true;$('dashboard-security-shortcut').hidden=true;
-  if(!dashboard){clearWorkspaceTheme();setWorkspaceBrand(keepLoading?'Secure workspace':'KPM Health Care',!keepLoading);document.title=keepLoading?'Opening secure workspace…':loginTitle?loginTitle+' | KPM Health Care':'KPM Health Care | Sign in';clinical?.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
+  if(!dashboard){delete $('production-shell').dataset.assignedNavigation;clearWorkspaceTheme();setWorkspaceBrand(keepLoading?'Secure workspace':'KPM Health Care',!keepLoading);document.title=keepLoading?'Opening secure workspace…':loginTitle?loginTitle+' | KPM Health Care':'KPM Health Care | Sign in';clinical?.reset();verifiedClinicalItems=[];workspaceMode=null;canManageStaff=false;$('workspace-name').textContent='KPM Health Care';$('workspace-role').textContent='';$('production-nav').classList.remove('mobile-open');$('mobile-nav').setAttribute('aria-expanded','false');}
   $('page-heading').textContent=id==='admin'?'Super Admin Dashboard':id==='hospital-admin'?'Hospital Admin Dashboard':id==='login'?(loginTitle||'Welcome back'):'Secure your hospital account';
   $('setup-description').hidden=id==='admin'||id==='hospital-admin'||id==='limited-account';
   if(id==='limited-account')$('page-heading').textContent='Your KPM account';if(id==='patient-register')$('page-heading').textContent='Create patient account';
 }
 function clearAccess(){
-  clearDesignRoute();
+  clearDesignRoute();delete $('production-shell').dataset.assignedNavigation;
   backupMonitor?.hide();
   loginEmailSettings?.hide();
   closeProfessionalCredentialDialog();closeStaffDetail();clearStaffIdentityWarning();$('staff-display-name').value='';
@@ -939,7 +939,7 @@ async function showAssignedHospitalDesign(context){
  const available=()=>current()&&verifiedClinicalItems.some(x=>x.id===h&&x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired&&x.design_template===scope.design_template);
  try{
   statusMessage('Opening your assigned '+scope.design_template.replaceAll('_',' ')+' design…');
-  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1')]);
+  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1-nav-stability1-physio-flow1')]);
   if(!available())return;
   if(gate.error||gate.data!==true){statusMessage('The design is assigned, but clinical access could not be verified. Your existing management tools remain available.',true);return;}
   // Module list is derived from the exact same role and plan predicate as navigation.
@@ -980,7 +980,7 @@ async function showAssignedHospitalDesign(context){
  }catch{if(current()&&!$('production-shell').dataset.assignedDesign)statusMessage('Unable to display the assigned design. Retry; all existing management tools are unchanged.',true);}
 }
 
-function updateAssignedNavigationLabels(){const active=verifiedClinicalItems.filter(x=>x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired);const styled=['hospital','staff'].includes(workspaceMode)&&active.length>0&&new Set(active.map(x=>x.id)).size===1&&active.every(x=>hospitalDesignKeys.includes(x.design_template));for(const [id,label,legacy,key,glyph] of [['nav-overview','Today','Dashboard','calendar','▦'],['nav-security','Settings','Account security','grid','⚿'],['nav-staff','Staff & access','Staff management','person','♙']]){const n=$(id);if(!n)continue;const mark=styled?hospitalDesignIcon(document,key):planNode('span',glyph);mark.setAttribute('aria-hidden','true');n.replaceChildren(mark,document.createTextNode(' '+(styled?label:legacy)));}}
+function updateAssignedNavigationLabels(){const active=verifiedClinicalItems.filter(x=>x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired);const styled=['hospital','staff'].includes(workspaceMode)&&active.length>0&&new Set(active.map(x=>x.id)).size===1&&active.every(x=>hospitalDesignKeys.includes(x.design_template))&&new Set(active.map(x=>x.design_template)).size===1;const shell=$('production-shell');if(styled)shell.dataset.assignedNavigation='true';else delete shell.dataset.assignedNavigation;for(const [id,label,legacy,key,glyph] of [['nav-overview','Today','Dashboard','calendar','▦'],['nav-security','Settings','Account security','grid','⚿'],['nav-staff','Staff & access','Staff management','person','♙']]){const n=$(id);if(!n)continue;const mark=styled?hospitalDesignIcon(document,key):planNode('span',glyph);mark.setAttribute('aria-hidden','true');n.replaceChildren(mark,document.createTextNode(' '+(styled?label:legacy)));}}
 function configureNavigation(){
   clinical.configure(workspaceMode,verifiedClinicalItems);updateAssignedNavigationLabels();const locked=allSubscriptionsExpired();clearInterval(expiryTimer);if(['hospital','staff'].includes(workspaceMode))expiryTimer=setInterval(()=>void checkSubscriptionTransition(),60000);
   const patientMode=workspaceMode==='patient';$('nav-patient-connect').hidden=!patientMode;$('nav-overview').hidden=patientMode||locked;$('nav-readiness').hidden=workspaceMode!=='super';$('nav-backups').hidden=workspaceMode!=='super';$('nav-designs').hidden=workspaceMode!=='super';$('nav-offboarding').hidden=workspaceMode!=='super';if(locked)$('clinical-nav').hidden=true;if(patientMode)$('clinical-nav').hidden=true;
