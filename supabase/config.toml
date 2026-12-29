@@ -15,3 +15,6 @@ additional_redirect_urls = ["http://localhost:8000/auth/"]
 enable_signup = false
 [storage]
 enabled = true
+
+[functions.optional-payment-gateway]
+verify_jwt = false
