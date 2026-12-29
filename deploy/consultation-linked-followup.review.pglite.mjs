@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const {PGlite}=await import(process.env.PGLITE_PACKAGE||'@electric-sql/pglite');
+const db=new PGlite();
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const [h,h2,p,p2,d,d2,u,u2,n,e,e2,e3]=[1,2,3,4,5,6,7,8,9,10,11,12].map(id);
+try{
+await db.exec(`
+create schema auth;create schema kpm_private;create role anon;create role authenticated;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
+grant usage on schema auth,kpm_private to authenticated;grant execute on function auth.uid() to authenticated;
+create type public.staff_role as enum ('doctor','nurse','patient','hospital_admin');
+create table kpm_private.test_hospital(id uuid primary key, current_term boolean,ready boolean,consultation boolean,followups boolean);
+create table kpm_private.test_roles(h uuid,actor uuid,r public.staff_role,verified boolean,assigned_patient uuid);
+create function kpm_private.clinical_ready(h uuid) returns boolean language sql stable security definer as $$select ready from kpm_private.test_hospital where id=h$$;
+create function kpm_private.subscription_current(h uuid) returns boolean language sql stable security definer as $$select current_term from kpm_private.test_hospital where id=h$$;
+create function kpm_private.custom_module_allowed(h uuid,m text) returns boolean language sql stable security definer as $$select case when m='consultation' then consultation when m='followups' then followups else false end from kpm_private.test_hospital where id=h$$;
+create function kpm_private.has_role(h uuid,rs public.staff_role[]) returns boolean language sql stable security definer as $$select exists(select 1 from kpm_private.test_roles x where x.h=has_role.h and x.actor=auth.uid() and x.r=any(rs))$$;
+create function kpm_private.active_consultation_doctor(h uuid,d uuid) returns boolean language sql stable security definer as $$select exists(select 1 from kpm_private.test_roles x where x.h=active_consultation_doctor.h and x.actor=d and x.r='doctor' and x.verified)$$;
+create function kpm_private.assigned(h uuid,p uuid,rs public.staff_role[]) returns boolean language sql stable security definer as $$select exists(select 1 from kpm_private.test_roles x where x.h=assigned.h and x.actor=auth.uid() and x.assigned_patient=p and x.r=any(rs))$$;
+create table public.encounters(hospital_id uuid,id uuid,patient_id uuid,clinician_id uuid,clinical_note text,occurred_at timestamptz,primary key(hospital_id,id));
+create table public.consultation_signers(hospital_id uuid,encounter_id uuid,clinician_id uuid,display_name text);
+create table public.followups(hospital_id uuid,id uuid default gen_random_uuid(),patient_id uuid,due_at timestamptz,instructions text,completed boolean default false,cancelled_at timestamptz,primary key(hospital_id,id));
+create table public.audit_events(hospital_id uuid,actor_id uuid,entity text,operation text,record_id text);
+create table kpm_private.consultation_release_snapshots(id int,snapshot jsonb);
+alter table public.followups enable row level security;grant select on public.followups to authenticated;
+create policy own_followup on public.followups for select to authenticated using(kpm_private.assigned(hospital_id,patient_id,array['patient','doctor','nurse']::public.staff_role[]));
+insert into kpm_private.test_hospital values ('${h}',true,true,true,true),('${h2}',true,true,true,true);
+insert into kpm_private.test_roles values ('${h}','${d}','doctor',true,'${p}'),('${h}','${d2}','doctor',true,'${p}'),('${h}','${u}','patient',true,'${p}'),('${h}','${u2}','patient',true,'${p2}'),('${h}','${n}','nurse',true,'${p}');
+insert into public.encounters values ('${h}','${e}','${p}','${d}','FICTIONAL original note',now()-interval '1 day'),('${h}','${e2}','${p}','${d}','FICTIONAL unsigned record',now()-interval '1 day'),('${h2}','${e3}','${p2}','${d}','FICTIONAL other tenant',now()-interval '1 day');
+insert into public.consultation_signers values ('${h}','${e}','${d}','Fictional doctor'),('${h2}','${e3}','${d}','Fictional doctor');
+insert into kpm_private.consultation_release_snapshots values(1,'{"care_plan":"FICTIONAL original release"}');
+`);
+await db.exec(readFileSync(new URL('consultation-linked-followup.review.sql',import.meta.url),'utf8'));
+const role=async actor=>{await db.exec('reset role');await db.query('select set_config(\'test.actor\',$1,false)',[actor]);await db.exec('set role authenticated');};
+const owner=()=>db.exec('reset role');
+const payload={due_at:new Date(Date.now()+86400000*10).toISOString(),instructions:'Fictional instructions only',confirmed:true};
+const call=async(op,pl={},hospital=h,encounter=e)=>(await db.query('select public.kpm_consultation_followup($1,$2,$3,$4::jsonb) as result',[hospital,encounter,op,JSON.stringify(pl)])).rows[0].result;
+const deny=async(fn,code)=>{try{await fn();assert.fail('Unexpected authorization');}catch(err){if(err.code!==code)throw err;}};
+await role(d);assert.deepEqual(await call('get'),{linked:false});
+await deny(()=>call('create',{...payload,confirmed:false}),'P0001');
+await deny(()=>call('create',{...payload,due_at:'2020-01-01T00:00:00Z'}),'P0001');
+await deny(()=>call('create',{...payload,instructions:'  '}),'P0001');
+await deny(()=>call('create',{...payload,instructions:'x'.repeat(1001)}),'P0001');
+await deny(()=>call('create',payload,h,e2),'42501');
+await deny(()=>call('create',payload,h2,e3),'42501');
+await deny(()=>call('create',payload,h2,e),'42501');
+for(const actor of [d2,u,u2,n]){await role(actor);await deny(()=>call('get'),'42501');await deny(()=>call('create',payload),'42501');}
+await role(d);
+const task=await call('create',payload);assert(task.linked);assert(!task.already_linked);
+const retry=await call('create',{...payload,instructions:'Different fictional text'});assert(retry.already_linked);assert.equal(retry.followup_id,task.followup_id);assert.equal(retry.instructions,payload.instructions);
+assert.equal((await call('get')).followup_id,task.followup_id);
+await deny(()=>db.query('select * from kpm_private.consultation_followup_links'),'42501');
+await role(u);assert.equal((await db.query('select * from public.followups')).rows[0].instructions,payload.instructions);assert(!('encounter_id' in (await db.query('select * from public.followups')).rows[0]));
+await role(u2);assert.equal((await db.query('select * from public.followups')).rows.length,0);
+await owner();assert.equal((await db.query('select count(*)::int as n from public.followups')).rows[0].n,1);assert.equal((await db.query('select count(*)::int as n from public.audit_events')).rows[0].n,1);
+assert.equal((await db.query('select clinical_note from public.encounters where id=$1',[e])).rows[0].clinical_note,'FICTIONAL original note');
+assert.deepEqual((await db.query('select snapshot from kpm_private.consultation_release_snapshots')).rows[0].snapshot,{care_plan:'FICTIONAL original release'});
+await db.query('update public.followups set completed=true where id=$1',[task.followup_id]);await role(d);assert((await call('get')).completed);assert((await call('create',payload)).completed);
+for(const column of ['current_term','ready','followups','consultation']){await owner();await db.exec('update kpm_private.test_hospital set '+column+'=false');await role(d);await deny(()=>call('get'),'42501');await deny(()=>call('create',payload),'42501');await owner();await db.exec('update kpm_private.test_hospital set '+column+'=true');}
+await owner();await db.query('update kpm_private.test_roles set verified=false where actor=$1',[d]);await role(d);await deny(()=>call('create',payload),'42501');
+await owner();await db.query('update kpm_private.test_roles set verified=true,assigned_patient=$1 where actor=$2',[p2,d]);await role(d);await deny(()=>call('create',payload),'42501');
+await owner();await db.exec('set role anon');await deny(()=>call('get'),'42501');
+console.log('PASS real PostgreSQL engine (PGlite), minimal synthetic policy fixtures: actual SQL compiled and ran; input validation, original signer/role/patient/tenant/session and plan gates, duplicate and completed state, patient-only RLS, private link, audit, unchanged note and release, anon denial.');
+}finally{await db.close();}
