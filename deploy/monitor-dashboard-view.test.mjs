@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../auth/backup-monitor.js',import.meta.url),'utf8');
-const {rankStorage,websiteView,ageLabel,monitorView}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {rankStorage,websiteView,ageLabel,monitorView,knownInitialAliasIncident}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 test('ranking includes separate measured Postgres, physical shared D1 exactly once, ignores unknown',()=>{
  const ts='2026-12-29T14:45:00Z';const d={scope:'d1_metadata_only',sources:{marketplace:{checked_at:ts,fresh:true,metadata_reachable:true,database_bytes:1466368},support:{checked_at:ts,fresh:true,metadata_reachable:true,database_bytes:2154496},crm:{checked_at:ts,fresh:false,metadata_reachable:true,database_bytes:999999999}}};
  const s={scope:'healthcare_physical_postgres_storage',healthcare_postgres:{checked_at:ts,fresh:true,database_bytes:25165824,limit_bytes:null}};
@@ -28,4 +28,13 @@ test('website/storage schema keeps anonymous reports HMAC-scoped, gated read and
  assert.match(sql,/where excluded\.last_observed_at>production_storage_daily\.last_observed_at/);
  assert.match(sql,/pg_catalog\.pg_database_size\(pg_catalog\.current_database\(\)\)/);
  assert.doesNotMatch(sql,/delete\s+from|update kpm_private\.backup_|insert into kpm_private\.backup_|storage\.objects|service_role/i);
+});
+
+test('routing errors are probe issues, known false initial samples annotated without hiding real incidents',()=>{
+ const stamp='2026-12-29T15:26:01Z';
+ const v=websiteView({scope:'public_http_sampled',sources:{healthcare:{checked_at:stamp,fresh:true,state:'down',reason:'unexpected_redirect',http_status:404},crm:{checked_at:stamp,fresh:true,state:'down',reason:'http_status',http_status:503}}});
+ assert.equal(v[0].status,'probe_issue');assert.equal(v[2].status,'down');
+ assert.equal(knownInitialAliasIncident({source:'healthcare',started_at:'2026-12-29T15:22:01.227Z'}),true);
+ assert.equal(knownInitialAliasIncident({source:'vendor_partner',started_at:'2026-12-29T15:22:01.227Z'}),false);
+ assert.equal(knownInitialAliasIncident({source:'healthcare',started_at:'2026-12-29T15:40:00Z'}),false);
 });
