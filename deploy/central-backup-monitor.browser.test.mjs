@@ -6,7 +6,8 @@ const browser=await chromium.launch({headless:true,...(process.env.KPM_CHROMIUM?
 try{for(const width of [1280,320]){
  const page=await browser.newPage({viewport:{width,height:900}});
  await page.route(/^https?:/,r=>r.abort());
- await page.setContent('<section id="backup-monitor-panel"><div id="monitor"></div></section>');
+ await page.route('https://monitor.test/',r=>r.fulfill({contentType:'text/html',body:'<section id="backup-monitor-panel"><div id="monitor"></div></section>'}));
+ await page.goto('https://monitor.test/');
  await page.addStyleTag({content:readFileSync(new URL('../auth/dashboard.css',import.meta.url),'utf8')});
  await page.evaluate(async moduleURL=>{
   const {createBackupMonitor}=await import(moduleURL);
@@ -22,7 +23,8 @@ try{for(const width of [1280,320]){
    if(name==='kpm_backup_cleanup_preview')return {data:{id:'fixture-request',expires_at:'2027-01-01T00:00:00Z',count:1,items:[{id:'fixture-backup',product:'healthcare',completed_at:'2026-01-01T00:00:00Z',byte_count:100}]}};
    if(name==='kpm_backup_cleanup_confirm')return {data:{state:'confirmed',executed:false}};
   }};
-  window.monitor=createBackupMonitor({host:document.getElementById('monitor'),client,allowed:()=>window.allow});
+  window.makeMonitor=()=>createBackupMonitor({host:document.getElementById('monitor'),client,allowed:()=>window.allow});
+  window.monitor=makeMonitor();
   await monitor.show();
  },url);
  assert.match(await page.locator('#monitor').innerText(),/Storage quota: Unknown/);
@@ -45,8 +47,28 @@ try{for(const width of [1280,320]){
  assert.equal(await page.getByRole('img',{name:'Measured physical database storage distribution, not provider capacity'}).count(),1);
  assert.match(await page.locator('.monitor-trend').innerText(),/Trend appears after at least two actual storage observations/);
  await page.evaluate(()=>{window.storageStatus.trends={healthcare_postgres:[{utc_day:'2026-12-29',first_observed_at:'2026-12-29T13:42:00Z',last_observed_at:'2026-12-29T13:52:00Z',first_bytes:25000000,last_bytes:25165824,samples:2}]};window.monitorTimer();});
- await page.getByText('measured change',{exact:false}).waitFor();
- assert.equal(await page.locator('.monitor-trend-bars span').count(),2);
+ await page.locator('.monitor-trend-point').first().waitFor();
+ assert.equal(await page.locator('.monitor-trend-point').count(),2);
+ assert.equal(await page.locator('.monitor-trend-point').first().getAttribute('data-bytes'),'25000000');
+ assert.equal(await page.getByLabel('Storage graph format').locator('option').count(),4);
+ const numBefore=await page.evaluate(()=>calls.length);
+ for(const format of ['area','bar','mini','line']){
+   await page.getByLabel('Storage graph format').selectOption(format);
+   assert.equal(await page.locator('.monitor-trend-display').getAttribute('data-format'),format);
+   if(format==='bar')assert.equal(await page.locator('.monitor-trend-bar-track').count(),2);
+   else assert.equal(await page.locator('.monitor-trend-point').count(),2);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+ }
+ assert.equal(await page.evaluate(()=>calls.length),numBefore);
+ assert.equal(await page.locator('.monitor-trend-details').getByText('2026-12-29T13:42:00.000Z',{exact:false}).count(),1);
+ await page.getByLabel('Storage graph format').selectOption('area');
+ await page.evaluate(()=>window.monitorTimer());
+ await page.waitForFunction(()=>document.querySelector('.monitor-trend-display').dataset.format==='area');
+ assert.equal(await page.getByLabel('Storage graph format').inputValue(),'area');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('kpm.monitor.storageTrendFormat.v1')),'area');
+ await page.evaluate(async()=>{monitor.hide();window.monitor=makeMonitor();await monitor.show();});
+ assert.equal(await page.getByLabel('Storage graph format').inputValue(),'area');
+ await page.getByLabel('Storage graph format').selectOption('line');
  assert.equal(await page.locator('.website-source-card').getByText('Down at sampled endpoint',{exact:true}).count(),1);
  assert.equal(await page.getByRole('img',{name:/Website status distribution:/}).count(),1);
  assert.equal(await page.locator('.website-latency-chart .monitor-bar-fill').count(),2);
