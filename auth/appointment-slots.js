@@ -64,17 +64,17 @@ export function setupAppointmentSlots({doctor,day,time,notice,fetchSlots,isCurre
   }catch(e){if(token===seq&&isCurrent())notice.textContent='Could not load available times. Please select the date again.';}
  }
  doctor.addEventListener('change',()=>void load());day.addEventListener('change',()=>void load());mode?.addEventListener('change',()=>void load());
- if(series?.patient&&!preferredAt&&!preferredDoctor)installRecurringVisitPreview({doctor,day,time,notice,patient:series.patient,mode,fetchSlots,isCurrent,emergency,load});
+ if(series?.patient&&!preferredAt&&!preferredDoctor)installRecurringVisitPreview({doctor,day,time,notice,patient:series.patient,newPatient:!!series.newPatient,mode,fetchSlots,isCurrent,emergency,load});
  void load();return load;
 }
 
 // Only enabled by the existing registered-patient booking form. Each selected
 // row fills that form's date and time; staff still explicitly books one visit
 // through the normal checked, audited single-appointment RPC.
-function installRecurringVisitPreview({doctor,day,time,notice,patient,mode,fetchSlots,isCurrent,emergency,load}){
+function installRecurringVisitPreview({doctor,day,time,notice,patient,newPatient=false,mode,fetchSlots,isCurrent,emergency,load}){
  const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
  const box=el('details'),summary=el('summary','Plan repeated treatment visits (preview only)');
- const help=el('p','Choose a registered patient, doctor, first date and available time. Preview later visits at the same time in IST. This does not book or reserve any visit. Select one available date and use Book appointment; confirm every visit separately. The preview resets when the appointment form reloads.');
+ const help=el('p',(newPatient?'Enter the new patient name, doctor, first date and available time. ':'Choose a registered patient, doctor, first date and available time. ')+'Preview later visits at the same time in IST. This does not book or reserve any visit. Select one available date and use Book appointment; confirm every visit separately. The preview resets when the appointment form reloads.');
  const options=(values,label)=>{const parent=el('label',label),select=el('select');for(const [v,text] of values){const o=el('option',text);o.value=String(v);select.append(o);}parent.append(select);box.append(parent);return select;};
  box.append(summary,help);
  const count=options(Array.from({length:11},(_,i)=>[i+2,String(i+2)]),'Number of planned visits');count.value='6';
@@ -84,14 +84,16 @@ function installRecurringVisitPreview({doctor,day,time,notice,patient,mode,fetch
  box.append(preview,status,rows);notice.after(box);
  let revision=0,loading=false;
  function clear(message=''){revision++;loading=false;rows.replaceChildren();status.textContent=message;preview.disabled=false;}
- function sync(){box.hidden=!!emergency();clear(box.open?'Selection changed. Check the repeated visit availability again.':'');}
+ const updateVisibility=()=>{box.hidden=!!emergency()||(newPatient&&mode?.value!=='repeat');};
+ function sync(){updateVisibility();clear(box.open?'Selection changed. Check the repeated visit availability again.':'');}
  for(const e of [doctor,day,time,patient,count,interval,mode])e?.addEventListener('change',sync);
+ if(newPatient)patient.addEventListener('input',sync);mode?.addEventListener('change',()=>{if(mode.value==='repeat')box.open=true;});
  preview.onclick=async()=>{
-  if(loading||!isCurrent()||emergency())return;
+  if(loading||!isCurrent()||emergency()||box.hidden)return;
   clear();const token=revision,doctorId=doctor.value,patientId=patient.value,firstAt=time.value;
-  if(!patientId||!doctorId||!firstAt||!Number.isFinite(Date.parse(firstAt))||dayInIst(Date.parse(firstAt))!==day.value){status.textContent='Choose the existing patient, doctor, date and an available time first.';return;}
+  if(!patientId.trim()||!doctorId||!firstAt||!Number.isFinite(Date.parse(firstAt))||dayInIst(Date.parse(firstAt))!==day.value){status.textContent=newPatient?'Enter the new patient name and choose the doctor, date and an available time first.':'Choose the existing patient, doctor, date and an available time first.';return;}
   loading=true;preview.disabled=true;status.textContent='Checking planned dates against current doctor availability…';
-  const current=()=>isCurrent()&&token===revision&&patient.value===patientId&&doctor.value===doctorId&&time.value===firstAt&&!emergency();
+  const current=()=>isCurrent()&&token===revision&&patient.value===patientId&&doctor.value===doctorId&&time.value===firstAt&&!emergency()&&!box.hidden;
   try{
    const result=await previewRecurringVisitAvailability({doctorId,startAt:firstAt,count:count.value,intervalDays:interval.value,fetchSlots,isCurrent:current});
    if(!current())return;
@@ -117,5 +119,5 @@ function installRecurringVisitPreview({doctor,day,time,notice,patient,mode,fetch
   }catch(e){if(current())status.textContent=e.message||'Unable to check the planned dates. No appointments have been booked.';}
   finally{if(current()){loading=false;preview.disabled=false;}}
  };
- box.hidden=!!emergency();
+ updateVisibility();
 }
