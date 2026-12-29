@@ -34,9 +34,9 @@ jobs:
           rm -rf dist
           sh deploy/build-static.sh
           node --test $(find deploy -maxdepth 1 -name '*.test.mjs' ! -name '*.browser.test.mjs' | sort)
-          test "$(find dist -type f | wc -l)" -eq 70
+          test "$(find dist -type f | wc -l)" -eq 71
           test "$(find dist/auth/demo -type f | wc -l)" -eq 22
-          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 48
+          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 49
           test -f dist/auth/demo/index.html
           test -f dist/auth/demo/sample-upi-qr.png
           for file in adapter.js portal.js demo.css dashboard.css clinical-workspace.js clinic-operations.js patient-hub.js patient-care-summary.js lab-catalog.js upi-qr.js qrcode-generator.js appointment-slots.js prescription-pdf.js report-pdf.js hospital-theme.js hospital-invoice-addresses.js doctor-signature.js doctor-credentials.js physio-report.js physio-course.js; do test -f "dist/auth/demo/demo-assets/$file"; done
@@ -45,6 +45,8 @@ jobs:
           for file in client-offboarding.js hospital-design-library.js hospital-design-library.css hospital-design-workspace.js hospital-design-workspace.css; do test -f "dist/auth/$file"; cmp "auth/$file" "dist/auth/$file"; done
           test -f dist/auth/login-email-settings.js
           cmp auth/login-email-settings.js dist/auth/login-email-settings.js
+          test -f dist/auth/optional-payment-gateway.js
+          cmp auth/optional-payment-gateway.js dist/auth/optional-payment-gateway.js
           test -f dist/auth/clinical-workspace.js
           test -f dist/auth/appointment-slots.js
           test -f dist/auth/upi-qr.js

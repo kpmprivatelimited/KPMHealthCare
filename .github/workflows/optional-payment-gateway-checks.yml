@@ -1,0 +1,24 @@
+name: Optional payment gateway readiness checks
+on:
+  pull_request:
+    paths: ['auth/clinic-operations.js','auth/optional-payment-gateway.js','deploy/optional-payment-gateway*','supabase/functions/optional-payment-gateway/**','.github/workflows/optional-payment-gateway-checks.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Pin isolated test dependencies
+        run: npm install --no-save --package-lock=false @electric-sql/pglite@0.3.14 playwright@1.62.1
+      - name: Synthetic provider contract and disposable database
+        run: |
+          node --test deploy/optional-payment-gateway.provider.test.mjs
+          node deploy/optional-payment-gateway.pglite.mjs
+      - name: Exact billing UI in a real browser with synthetic responses
+        run: |
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
+          test -n "$CHROMIUM_PATH"
+          node deploy/optional-payment-gateway.browser.test.mjs
