@@ -24,7 +24,7 @@ export function createClient(){
   if(name==='kpm_patient_portal')return result(args?.op==='directory'?[{id:h,name:'Fictional Physiotherapy',registered_name:'Fictional Physiotherapy',linked:true}]:{linked:true,booking_enabled:false,bookings:[]});
   if(name==='kpm_consultation_worklist')return result([{id:'fixture-appointment',patient_id:'fixture-patient',full_name:'Fictional Patient',mrn:'FIX-01',doctor_id:'fixture-doctor',doctor_name:'Fictional Physiotherapist',scheduled_at:'2099-01-01T04:30:00Z',status:'scheduled',can_record:false,recorded:false}]);
   if(name==='kpm_consultation_handoff')return result({note:''});
-  if(name==='kpm_clinical_ready')return result(window.__mode!=='blocked');
+  if(name==='kpm_clinical_ready'){if(window.__navGateDelay)await new Promise(r=>setTimeout(r,window.__navGateDelay));if(window.__navGateFailure)return {data:null,error:{message:'Synthetic unavailable gate'}};return result(window.__mode!=='blocked');}
   if(name==='kpm_hospital_theme')return result({theme_key:'teal',editable:true});
   if(name==='kpm_hospital_profile')return result({display_name:'Fictional Physiotherapy'});
   return result([]);
@@ -38,7 +38,7 @@ try{
  for(const mode of process.env.TEST_CASE?[process.env.TEST_CASE]:[...hospitalDesignKeys,'legacy','patient-assigned','patient-legacy']){
   const page=await browser.newPage({viewport:{width:1280,height:900}});const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(({mode})=>{if(window.top!==window)return;window.__mode=mode;window.__template=mode.endsWith('legacy')?null:mode==='patient-assigned'?'physiotherapy':mode;window.__calls=[];window.__reads=[];localStorage.setItem('kpm-idle-v2:fixture-session',String(Date.now()));},{mode});
+  await page.addInitScript(({mode})=>{if(window.top!==window)return;window.__mode=mode;window.__template=mode.endsWith('legacy')?null:mode==='patient-assigned'?'physiotherapy':mode;window.__calls=[];window.__reads=[];window.__navFrames=[];const sample=()=>{if(!document.body?.classList.contains('kpm-loading')){const sidebar=document.querySelector('#production-sidebar');if(sidebar&&!sidebar.hidden){for(const icon of sidebar.querySelectorAll('.nav>svg')){const box=icon.getBoundingClientRect(),button=icon.parentElement,style=getComputedStyle(button);if(box.width>0&&box.height>0)window.__navFrames.push({width:box.width,height:box.height,font:parseFloat(style.fontSize),row:button.getBoundingClientRect().height});}if(window.__navFrames.length>12000)window.__navFrames.splice(0,window.__navFrames.length-12000);}}requestAnimationFrame(sample);};requestAnimationFrame(sample);localStorage.setItem('kpm-idle-v2:fixture-session',String(Date.now()));},{mode});
   await page.route('**/*',async route=>{const url=route.request().url();if(url.startsWith('http://127.0.0.1:'))return route.continue();if(url.startsWith('https://esm.sh/')&&url.includes('supabase-js'))return route.fulfill({status:200,contentType:'application/javascript',headers:{'access-control-allow-origin':'*'},body:mock});if(url.includes('/functions/v1/patient-onboarding'))return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({links:[]})});if(url.includes('/functions/v1/account-overview'))return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({mode:'staff',items:[{id:'fixture-hospital',code:'FIXTURE',name:'Fictional Physiotherapy',role:mode.startsWith('patient-')?'patient':'hospital_admin',approved:true,membership_active:true,hospital_active:true,can_manage:!mode.startsWith('patient-')}]})});return route.abort();});
   await page.goto('http://127.0.0.1:'+server.address().port+(mode.startsWith('patient-')?'/auth/patient':'/auth/administrator'));
   await page.waitForFunction(()=>!document.body.classList.contains('kpm-loading')&&!document.querySelector('#hospital-admin').hidden,{},{timeout:15000});
@@ -51,6 +51,33 @@ try{
   const host=page.locator('#hospital-design-host');
   if(mode==='legacy'||mode==='blocked'){await page.waitForTimeout(400);assert.equal(await host.locator('.kpm-design-workspace').count(),0);assert.equal(await page.locator('#production-shell').getAttribute('data-assigned-design'),null);}
   else{await host.locator('.kpm-design-workspace').waitFor({state:'visible',timeout:mode==='slow-data'?5500:12000});assert.equal(await host.locator('.kpm-design-workspace').getAttribute('data-template-key'),mode);assert.equal(await page.locator('#production-shell').getAttribute('data-assigned-design'),mode);await page.screenshot({path:resolve(artifacts,mode+'-dashboard.png'),fullPage:true});}
+  if(mode==='legacy'){assert.equal(await page.locator('#production-shell').getAttribute('data-assigned-navigation'),null);assert.match(await page.locator('#nav-overview').innerText(),/Dashboard/);}
+  if(mode==='physiotherapy'){
+   const shell=page.locator('#production-shell');
+   const checkFrames=async name=>{const frames=await page.evaluate(()=>window.__navFrames);assert(frames.length>0,name+' sampled visible SVG frames');assert(frames.every(x=>x.width<=22&&x.height<=22&&x.font<=15&&x.row<=66),name+' oversized navigation frame: '+JSON.stringify(frames.find(x=>x.width>22||x.height>22||x.font>15||x.row>66)));};
+   await checkFrames('initial rendering');assert.equal(await shell.getAttribute('data-assigned-navigation'),'true');
+   await page.evaluate(()=>{window.__navGateDelay=1200;window.__navFrames=[];});
+   await page.locator('#clinical-nav button[data-tab=patients]').click();
+   await page.waitForFunction(()=>!document.querySelector('#production-shell').hasAttribute('data-assigned-design')&&!document.querySelector('#clinical-workspace').hasAttribute('data-assigned-design'));
+   await page.waitForTimeout(180);assert.equal(await shell.getAttribute('data-assigned-navigation'),'true');
+   await checkFrames('slow desktop transition');await page.screenshot({path:resolve(artifacts,'nav-slow-desktop.png')});
+   await page.locator('#clinical-workspace[data-assigned-design=physiotherapy] .design-record-workbench').waitFor({state:'visible'});
+   await page.evaluate(()=>{window.__navGateFailure=true;window.__navFrames=[];});
+   await page.locator('#clinical-nav button[data-tab=appointments]').click();await page.waitForTimeout(1400);
+   assert.equal(await page.locator('#clinical-workspace .assigned-module').count(),0);assert.equal(await shell.getAttribute('data-assigned-navigation'),'true');
+   await checkFrames('failed desktop route gate');await page.screenshot({path:resolve(artifacts,'nav-failed-desktop.png')});
+   await page.evaluate(()=>{window.__navGateFailure=false;window.__navFrames=[];});
+   await page.setViewportSize({width:390,height:844});
+   await page.locator('#mobile-nav').click();
+   await page.locator('#clinical-nav button[data-tab=patients]').click();
+   await page.locator('#mobile-nav').click();await page.waitForTimeout(180);
+   assert.equal(await shell.getAttribute('data-assigned-navigation'),'true');await checkFrames('slow mobile transition');await page.screenshot({path:resolve(artifacts,'nav-slow-mobile.png')});
+   await page.locator('#clinical-workspace[data-assigned-design=physiotherapy] .design-record-workbench').waitFor({state:'visible'});
+   await page.evaluate(()=>{window.__navGateDelay=0;window.__navFrames=[];});
+   await page.setViewportSize({width:1280,height:900});await page.locator('#nav-security').click();await page.waitForTimeout(100);
+   await checkFrames('settings transition');await page.locator('#nav-staff').click();await page.waitForTimeout(100);await checkFrames('staff transition');
+   assert.equal(await shell.getAttribute('data-assigned-navigation'),'true');
+  }
   const routeChecks={patients:'.design-record-workbench',appointments:'.design-appointment-workbench',consultation:'.design-consult-workbench',reports:'.design-report-list',followups:'.design-task-workbench',billing:'.design-billing-workbench','patient-app':'.design-patient-access-workbench'};
   for(const route of mode==='legacy'?['patients','patient-app']:Object.keys(routeChecks)){
    const nav=page.locator('#clinical-nav button[data-tab="'+route+'"]');

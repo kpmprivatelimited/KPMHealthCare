@@ -100,13 +100,13 @@
 .kpm-assigned-legacy-details{margin:20px 0;border:1px solid var(--line,#dce7e5);border-radius:12px;padding:14px;background:#fff;color:var(--ink,#17363a)}
 .kpm-assigned-legacy-details>summary{cursor:pointer;font-weight:650;padding:2px 4px}
 .kpm-assigned-legacy-details[open]>summary{margin-bottom:14px}
-#production-shell[data-assigned-design] .production-sidebar,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar{background:#fff!important;color:var(--ink,#163d52);border-right:1px solid var(--line,#dce7e5);box-shadow:none}
-#production-shell[data-assigned-design] .production-sidebar :is(.brand,.production-tenant,.nav,.sidebar-bottom a,.clinical-nav-caption),#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar :is(.brand,.production-tenant,.nav,.sidebar-bottom a,.clinical-nav-caption){color:var(--ink,#163d52)!important}
-#production-shell[data-assigned-design] .production-sidebar .production-tenant,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .production-tenant{background:var(--theme-pale,#e7f5f3)!important;border:1px solid var(--line,#dce7e5)}
-#production-shell[data-assigned-design] .production-sidebar .nav.active,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav.active{background:var(--theme-pale,#e7f5f3)!important;color:var(--theme-accent,#08766d)!important;box-shadow:inset 3px 0 var(--theme-accent,#08766d);border-radius:8px}
-#production-shell[data-assigned-design] .production-sidebar .nav:not(.active):hover,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav:not(.active):hover{background:var(--theme-surface,#f4f8f7)!important;color:var(--ink,#163d52)!important}
-#production-shell[data-assigned-design] .production-sidebar :is(small,.production-tenant span),#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar :is(small,.production-tenant span){color:var(--muted,#52696c)!important}
-#production-shell[data-assigned-design] .production-sidebar .clinical-legacy-modules>summary,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .clinical-legacy-modules>summary{color:var(--ink,#163d52)!important}
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar{background:#fff!important;color:var(--ink,#163d52);border-right:1px solid var(--line,#dce7e5);box-shadow:none}
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar :is(.brand,.production-tenant,.nav,.sidebar-bottom a,.clinical-nav-caption),#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar :is(.brand,.production-tenant,.nav,.sidebar-bottom a,.clinical-nav-caption){color:var(--ink,#163d52)!important}
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar .production-tenant,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .production-tenant{background:var(--theme-pale,#e7f5f3)!important;border:1px solid var(--line,#dce7e5)}
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar .nav.active,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav.active{background:var(--theme-pale,#e7f5f3)!important;color:var(--theme-accent,#08766d)!important;box-shadow:inset 3px 0 var(--theme-accent,#08766d);border-radius:8px}
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar .nav:not(.active):hover,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav:not(.active):hover{background:var(--theme-surface,#f4f8f7)!important;color:var(--ink,#163d52)!important}
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar :is(small,.production-tenant span),#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar :is(small,.production-tenant span){color:var(--muted,#52696c)!important}
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar .clinical-legacy-modules>summary,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .clinical-legacy-modules>summary{color:var(--ink,#163d52)!important}
 #clinical-workspace[data-assigned-design] .panel{background:#fff;border-radius:12px;border:1px solid var(--line,#dce7e5);box-shadow:none;padding:clamp(16px,2.1vw,28px)}
 #clinical-workspace[data-assigned-design] .panel .panel{box-shadow:none;background:var(--theme-surface,#f5f8fa)}
 #clinical-workspace[data-assigned-design] .care-records th{font-weight:650;text-transform:none;font-size:13px}
@@ -115,7 +115,7 @@
 #clinical-workspace[data-assigned-design] form{max-width:880px;padding-bottom:18px}
 #clinical-workspace[data-assigned-design] :is(input,select,textarea){min-height:44px;border-radius:8px}
 #clinical-workspace[data-assigned-design] .clinical-context{background:var(--theme-surface,#f4f8f7);margin-block:0 16px}
-@media(max-width:760px){#production-shell[data-assigned-design] .production-sidebar,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar{border-right:0;border-bottom:1px solid var(--line,#dce7e5)}}
+@media(max-width:760px){#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar{border-right:0;border-bottom:1px solid var(--line,#dce7e5)}}
 
 /* Actual assigned inner workspaces. Existing DOM controls, handlers and permission
    checks remain authoritative. These styles never affect a legacy or unassigned site. */
@@ -439,17 +439,17 @@
 #production-shell.production-workspace:has(#clinical-workspace[data-assigned-design]){
  background:var(--theme-surface,#f4f8f7)
 }
-#production-shell[data-assigned-design] .production-sidebar .nav.active,
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar .nav.active,
 #production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav.active{
  background:var(--theme-navy,#16495f)!important;color:#fff!important;box-shadow:none;
 }
-#production-shell[data-assigned-design] .production-sidebar .nav.active span,
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar .nav.active span,
 #production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav.active span{color:#fff!important}
-#production-shell[data-assigned-design] .production-sidebar .nav,
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar .nav,
 #production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav{
  min-height:44px;font-size:14px;padding:10px 12px;margin-bottom:0
 }
-#production-shell[data-assigned-design] .production-sidebar .production-tenant,
+#production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar .production-tenant,
 #production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .production-tenant{
  background:var(--theme-surface,#f4f8f7)!important;padding:11px
 }
@@ -485,7 +485,7 @@
   display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-bottom:12px
  }
  #production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut button{width:auto;font-size:12px;padding:6px 9px;white-space:normal}
- #production-shell[data-assigned-design] .production-sidebar .production-tenant,
+ #production-shell:is([data-assigned-design],[data-assigned-navigation]) .production-sidebar .production-tenant,
  #production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .production-tenant{padding:7px 10px}
 }
 
@@ -706,7 +706,8 @@
 #clinical-workspace[data-assigned-design] .design-billing-extra{margin-top:18px;padding:14px;border:1px solid var(--line,#dce5e7);border-radius:10px;background:#fff}
 #clinical-workspace[data-assigned-design] .design-billing-extra>summary{font-size:15px;font-weight:650;color:var(--theme-accent,var(--teal,#087e7a));cursor:pointer}
 #clinical-workspace[data-assigned-design] .design-billing-extra[open]>summary{margin-bottom:14px}
-#production-shell[data-assigned-design] .production-sidebar .nav>svg,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav>svg{width:21px;height:21px;flex:0 0 21px;vertical-align:middle;margin-inline-end:8px}
+/* Intrinsic SVG dimensions plus unconditional sidebar bounds prevent a 300x150 fallback while routes are loading. */
+#production-shell .production-sidebar .nav>svg{width:21px;height:21px;max-width:21px;max-height:21px;flex:0 0 21px;display:inline-block;vertical-align:middle;margin-inline-end:8px}
 
 #clinical-workspace[data-assigned-design] .design-pdf-canvas-view canvas{display:block;max-width:100%;height:auto;margin:10px auto 0;background:white;border:1px solid var(--line,#dce5e7);box-shadow:0 3px 12px #11223312}
 #clinical-workspace[data-assigned-design] .design-pdf-controls{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:10px}
