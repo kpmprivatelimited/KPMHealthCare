@@ -1,5 +1,5 @@
 import {createClientOffboarding} from './client-offboarding.js?v=offboarding1';
-import {createBackupMonitor} from './backup-monitor.js?v=graphics1';
+import {createBackupMonitor} from './backup-monitor.js?v=graphics1-live-meta1';
 import {hospitalDesignKeys,mountHospitalDesignWorkspace,resetHospitalDesignWorkspace} from './hospital-design-workspace.js?v=design-library1';
 import {renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
 import {createLoginEmailSettings} from './login-email-settings.js?v=secure-email1';
