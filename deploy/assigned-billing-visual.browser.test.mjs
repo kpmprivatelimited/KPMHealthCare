@@ -115,7 +115,7 @@ try{
  assert.equal(await page.evaluate(()=>window.__billingCalls.filter(([n,a])=>n==='kpm_confirm_payment'&&a.i==='invoice-manual').length),0);
  await counter.getByLabel('I checked the patient’s phone or medical record number against the selected record').check();
  await counter.getByAltText('Amount-specific hospital UPI payment QR').waitFor();
- assert.match(await counter.locator('.clinic-payment-qr').innerText(),/350\.50/);
+ assert.match(await counter.locator('div.clinic-payment-qr').innerText(),/350\.50/);
  assert.equal(await counter.getByRole('button',{name:'Close billing visit'}).count(),0);
  await page.screenshot({path:resolve(artifacts,'physio-new-manual-qr.png'),fullPage:true});
  await counter.getByLabel('Verified bank UPI transaction reference').fill('SYNTHETIC-UTR-123');
@@ -136,7 +136,7 @@ try{
  assert.equal(await page.evaluate(()=>window.__billingCalls.filter(([n])=>n==='kpm_issue_itemized_invoice').length),1);
  assert.deepEqual(await page.evaluate(()=>window.__billingCalls.find(([n])=>n==='kpm_clinical_charges_branch')[1]),{h:'fixture-hospital',payload:{source_type:'consultation',source_id:'fixture-encounter',amount_minor:52000},branch:'fixture-branch',branch_revision:1});
  await counter.getByLabel('I checked the patient’s phone or medical record number against the selected record').check();
- await counter.getByAltText('Amount-specific hospital UPI payment QR').waitFor();assert.match(await counter.locator('.clinic-payment-qr').innerText(),/520\.00/);
+ await counter.getByAltText('Amount-specific hospital UPI payment QR').waitFor();assert.match(await counter.locator('div.clinic-payment-qr').innerText(),/520\.00/);
  assert.equal(await page.evaluate(()=>window.__billingCalls.filter(([n,a])=>n==='kpm_confirm_payment'&&a.i==='invoice-linked').length),0);
 
  await page.setViewportSize({width:390,height:844});assert.equal(await counter.locator('.design-billing-workbench').evaluate(n=>getComputedStyle(n).gridTemplateColumns.trim().split(/\s+/).length),1);

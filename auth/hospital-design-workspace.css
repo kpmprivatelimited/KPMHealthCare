@@ -756,3 +756,7 @@
 #clinical-workspace[data-assigned-design="physiotherapy"] .design-emergency-appointment-action{border:1px solid var(--line,#d7e1e5);border-radius:9px;padding:12px;min-width:0}
 #clinical-workspace[data-assigned-design="physiotherapy"] .design-emergency-appointment-action button{width:100%;margin:0}
 #clinical-workspace[data-assigned-design="physiotherapy"] .design-emergency-appointment-action p{font-size:12px;margin:8px 0 0}
+
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-consult-optional{margin:12px 0;border:1px solid var(--line,#dce5e7);background:#fff;padding:12px;border-radius:8px}
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-consult-optional summary{cursor:pointer;font-weight:600}
+@media(min-width:1100px){#clinical-workspace[data-assigned-design="physiotherapy"] .design-history-column:has(.design-consult-live-pdf){position:sticky;top:12px;max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain}}
