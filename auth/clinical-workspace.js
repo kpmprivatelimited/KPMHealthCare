@@ -6,7 +6,7 @@ import {mountPhysioCourseWorkspace,courseReportLayout} from './physio-course.js?
 import {createReportPdf} from './report-pdf.js?v=physio-sessions1';
 import {prescriptionReferencePdf} from './prescription-pdf.js?v=physio-pro2';
 import {setupAppointmentSlots,istDate} from './appointment-slots.js?v=physio-pro2';
-import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf,localInvoicePdf} from './clinic-operations.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1';
+import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,physioBillingHandoffCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf,localInvoicePdf} from './clinic-operations.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1';
 import {renderPatientQueue,markWorkspaceLoading,mountAssignedPatientChrome} from './patient-hub.js?v=ecg-module1-visual-reference1';
 import {clinicianDisplayName,clinicianRoleLabel,fetchDoctorCredentials} from './doctor-credentials.js?v=1';
 import {invoiceBranchChoices} from './hospital-invoice-addresses.js?v=1';
@@ -1173,27 +1173,53 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
   for(const [key,label] of options){const b=el('button',label+' ('+d.followups.filter(x=>inMode(x,key)).length+')','secondary');b.type='button';b.onclick=()=>{mode=key;draw();};buttons.set(key,b);tabs.append(b);}find.oninput=draw;draw();
  }}
 
- if(id==='billing'){if(has('hospital_admin'))await upiSettings(root,h,c,{isCurrent,confirm:confirmAction,reload});if(has('hospital_admin','accountant'))await billingServiceCharges(root,h,c,{isCurrent,confirm:confirmAction,reload,canIssue:has('accountant'),physio:workflow.workspaceKey==='physiotherapy'});if(!isCurrent())return;
- if(has('hospital_admin','accountant'))await billingCounter(root,h,c,{isCurrent,confirm:confirmAction,reload,accounts:has('accountant'),selectedInvoiceId:workflow.context?.invoiceId});if(!isCurrent())return;if(designed){const counter=root.querySelector('.design-billing-workbench')?.closest('.clinic-ops-panel');if(counter){counter.classList.add('design-billing-primary');const firstPanel=root.querySelector(':scope > .panel');if(firstPanel&&firstPanel!==counter)root.insertBefore(counter,firstPanel);}}
+ if(id==='billing'){
+ const physioFlow=workflow.assignedDesign==='physiotherapy',context=physioFlow?workflow.context||{}:{};
+ const focusPatient=patients.find(p=>p.id===context.patientId&&p.hospital_id===h)||null;
+ const guardedPatientId=physioFlow&&context.patientId?String(context.patientId):'';
+ const encounterId=physioFlow&&context.encounterId?String(context.encounterId):'';
+ const pendingHandoff=!!encounterId&&!context.invoiceId;
+ function openIssued(invoiceId,row){
+  if(!isCurrent())return;const matched=row?patients.find(x=>x.hospital_id===h&&x.mrn===row.mrn):null;
+  // The actual invoice ID comes only from a successful issue RPC; no local
+  // draft or QR scan records a payment. Navigation preserves hospital scope.
+  const patientId=matched?.id||'';
+  if(!workflow.navigate?.('billing',{invoiceId,patientId,prepareUpi:true}))reload();
+ }
+ const closeBilling=()=>{if(isCurrent())workflow.navigate?.('billing',{});};
+ if(has('hospital_admin'))await upiSettings(root,h,c,{isCurrent,confirm:confirmAction,reload});
+ if(has('hospital_admin','accountant')){if(physioFlow)await physioBillingHandoffCharges(root,h,c,{isCurrent,confirm:confirmAction,reload,canIssue:has('accountant'),physio:workflow.workspaceKey==='physiotherapy',focusPatient,encounterId:pendingHandoff?encounterId:'',onIssued:openIssued});else await billingServiceCharges(root,h,c,{isCurrent,confirm:confirmAction,reload,canIssue:has('accountant'),physio:workflow.workspaceKey==='physiotherapy'});}if(!isCurrent())return;
+ if(has('hospital_admin','accountant'))await billingCounter(root,h,c,{isCurrent,confirm:confirmAction,reload,accounts:has('accountant'),selectedInvoiceId:workflow.context?.invoiceId,physioFlow,selectedPatientId:guardedPatientId,prepareUpi:context.prepareUpi===true,onClose:physioFlow?closeBilling:null});if(!isCurrent())return;if(designed){const counter=root.querySelector('.design-billing-workbench')?.closest('.clinic-ops-panel');if(counter){counter.classList.add('design-billing-primary');const firstPanel=root.querySelector(':scope > .panel');if(firstPanel&&firstPanel!==counter)root.insertBefore(counter,firstPanel);const linked=root.querySelector('.design-billing-handoff');if(linked)root.insertBefore(linked,counter);}}
  const p=panel('Billing & payments','Record actual cash or bank-verified UPI transactions only. No external payment is initiated.');const partial=[d.invoices,d.invoice_items,d.payments].some(x=>x.length>=250);const total=i=>d.invoice_items.filter(x=>x.invoice_id===i).reduce((a,x)=>a+x.quantity*Number(x.unit_amount_minor),0),paid=i=>d.payments.filter(x=>x.invoice_id===i&&x.status==='confirmed').reduce((a,x)=>a+Number(x.amount_minor),0);
  if(has('accountant')){
   try{
    const branches=await invoiceBranchChoices(c,h);if(!isCurrent())return;
-   let readCharges,submitting=false,issued=false;
-   form(p,'Issue manual service invoice',[pfield,['category','Service category','select',serviceChoices],['invoice_branch','Invoice branch / address','select',branches.options]],
+   let readCharges,manualAttest,submitting=false,issued=false,manualHost=p;
+   // Report-less/reference visits remain a separate, explicitly manual bill.
+   // Do not offer an unlinked duplicate invoice inside a linked encounter.
+   if(physioFlow&&!encounterId&&!context.invoiceId){
+    manualHost=el('details',undefined,'design-billing-manual design-billing-extra');manualHost.append(el('summary','Create manual invoice (no report needed)'),el('p','Use only for a separate service or reference-only visit without an existing consultation charge. Verify the actual agreed fee and that this service has not already been billed.','muted'));manualHost.open=!!focusPatient&&!context.invoiceId;
+    const counter=root.querySelector('.design-billing-primary');if(counter)counter.after(manualHost);else root.append(manualHost);
+   }
+   if(!physioFlow||(!encounterId&&!context.invoiceId))form(manualHost,'Issue manual service invoice',[pfield,['category','Service category','select',serviceChoices],['invoice_branch','Invoice branch / address','select',branches.options]],
     'Issue itemized invoice',async v=>{
-     if(submitting||issued)return false;
+     if(submitting||issued)return false;if(physioFlow&&!manualAttest?.checked)throw Error('Verify this manual service has not already been charged.');
      const bill={p:v.p,category:v.category,...branches.branch(v.invoice_branch),...readCharges()};
      submitting=true;
-     try{const ref=await rpc('kpm_issue_itemized_invoice',bill);if(!ref)throw Error('Check the invoice list before retrying.');issued=true;}
+     try{const ref=await rpc('kpm_issue_itemized_invoice',bill);if(!ref)throw Error('Check the invoice list before retrying.');issued=true;
+      if(physioFlow&&isCurrent()){notifyClinic('Invoice issued. No payment recorded.');if(!workflow.navigate?.('billing',{invoiceId:ref,patientId:bill.p,prepareUpi:true}))reload();return false;}
+     }
      finally{submitting=false;}
     },'Confirm the patient, branch, service charges and approved discount before issuing this invoice.',(controls,f)=>{
-     controls.invoice_branch.value=branches.defaultValue;readCharges=staffCharges(controls,f,money);
+     controls.invoice_branch.value=branches.defaultValue;
+     if(physioFlow){controls.category.value='consultation';if(focusPatient)controls.p.value=focusPatient.id;}
+     readCharges=staffCharges(controls,f,money);
+     if(physioFlow){manualAttest=staffField(f,'I verified the patient, actual approved charges, and that this manual service has not already been billed','checkbox',{required:true});}
     });
   }catch(e){if(isCurrent())p.append(el('p','Invoice branch options unavailable: '+e.message,'notice'));}
  }
  if(partial)p.append(el('p','List limit reached; totals are withheld because records may be incomplete.','notice'));
- table(p,['Invoice','Patient','Service','Total','Paid','Balance','Status'],d.invoices.map(x=>[x.invoice_no,pname(x.patient_id),serviceLabels[x.service_category]||'General',partial?'—':money(total(x.id)),partial?'—':money(paid(x.id)),partial?'—':money(total(x.id)-paid(x.id)),x.status]));table(p,['Method','Amount','Reference','Status'],d.payments.map(x=>[x.method,money(x.amount_minor),x.provider_reference,x.status]));table(p,['Payment date','Invoice','Method','Confirmed amount','Reference'],d.payments.filter(x=>x.status==='confirmed').map(x=>[date(x.recorded_at),d.invoices.find(i=>i.id===x.invoice_id)?.invoice_no||'Invoice',x.method.toUpperCase(),money(x.amount_minor),x.provider_reference]));if(designed){const counter=root.querySelector('.design-billing-primary');if(counter){const extra=el('details',undefined,'design-billing-extra');extra.append(el('summary','Billing settings & other services'));for(const node of [...root.querySelectorAll(':scope > .panel')])if(node!==counter)extra.append(node);if(extra.children.length>1)root.append(extra);}}}
+ table(p,['Invoice','Patient','Service','Total','Paid','Balance','Status'],d.invoices.map(x=>[x.invoice_no,pname(x.patient_id),serviceLabels[x.service_category]||'General',partial?'—':money(total(x.id)),partial?'—':money(paid(x.id)),partial?'—':money(total(x.id)-paid(x.id)),x.status]));table(p,['Method','Amount','Reference','Status'],d.payments.map(x=>[x.method,money(x.amount_minor),x.provider_reference,x.status]));table(p,['Payment date','Invoice','Method','Confirmed amount','Reference'],d.payments.filter(x=>x.status==='confirmed').map(x=>[date(x.recorded_at),d.invoices.find(i=>i.id===x.invoice_id)?.invoice_no||'Invoice',x.method.toUpperCase(),money(x.amount_minor),x.provider_reference]));if(designed){const counter=root.querySelector('.design-billing-primary');if(counter){const extra=el('details',undefined,'design-billing-extra');extra.append(el('summary','Billing settings & other services'));for(const node of [...root.querySelectorAll(':scope > .panel')])if(node!==counter&&!node.classList.contains('design-billing-handoff'))extra.append(node);if(extra.children.length>1)root.append(extra);}}}
  if(id==='notifications'){const p=panel('In-app notifications','Refresh for authorized reminders. WhatsApp notices are optional, staff-reviewed and manually sent. No paid API or background delivery.');table(p,['Reminder','Due','Status'],[...d.appointments.filter(x=>x.status==='scheduled').map(x=>['Appointment',date(x.scheduled_at),'Scheduled']),...d.followups.filter(x=>!x.completed&&!x.cancelled_at).map(x=>['Follow-up',date(x.due_at),'Open']),...d.prescriptions.filter(x=>!x.released&&!x.cancelled_at&&x.prescriber_id===uid).map(x=>['Prescription draft',x.starts_on,'Pending release']),...d.notifications.map(x=>[x.kind,date(x.due_at),x.delivered_at?'Delivered':'Pending'])]);const w=panel('WhatsApp notices','Only appointment, released prescription and open follow-up notices. Verify patient consent and phone before opening WhatsApp. No medical details are included.');table(w,['Patient','Notice','Due','Action'],[...d.appointments.filter(x=>x.status==='scheduled').map(x=>[pname(x.patient_id),'Appointment',date(x.scheduled_at),whatsappButton(x.patient_id,'appointment')]),...d.prescriptions.filter(x=>x.released).map(x=>[pname(x.patient_id),'Prescription available','—',whatsappButton(x.patient_id,'prescription')]),...d.followups.filter(x=>!x.completed&&!x.cancelled_at).map(x=>[pname(x.patient_id),'Follow-up',date(x.due_at),whatsappButton(x.patient_id,'followup')])]);}
  if(id==='patient-app'){const p=panel('Patient app','Patient accounts are separate from administrator access. Patients must verify their identity before seeing their own records.');p.append(el('p','Patients will see their own appointments, released reports, medicines, invoices and reminders.'));}
  {const refresh=btn('Refresh records',async()=>{});if(designed)refresh.classList.add('design-refresh');root.prepend(refresh);}status.textContent='Authorized records loaded. Up to 250 per table; not a complete export.';
