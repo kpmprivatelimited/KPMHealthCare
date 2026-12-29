@@ -460,7 +460,7 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
  function panel(title,desc){const p=el('section',undefined,'panel');p.append(el('h2',title));if(desc)p.append(el('p',desc,'muted'));root.append(p);return p;}
  function table(p,headers,rows){if(!rows.length){p.append(el('p','No authorized records found.','muted'));return;}const wrap=el('div',undefined,'table-wrap'),t=el('table',undefined,'care-records'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const x of headers){const th=el('th',x);th.scope='col';tr.append(th);}head.append(tr);for(const row of rows){const r=el('tr');for(const value of row){const td=el('td');td.dataset.label=headers[r.children.length];if(value instanceof Node)td.append(value);else td.textContent=value??'—';r.append(td);}body.append(r);}t.append(head,body);wrap.append(t);p.append(wrap);}
  let fi=0;
- function form(p,title,fields,label,fn,confirmText,setup){const f=el('form');f.append(el('h3',title));const controls={};for(const [key,name,type,choices,optional] of fields){let e=el(type==='select'?'select':type==='textarea'?'textarea':'input');if(!['select','textarea'].includes(type))e.type=type;e.id='clinical-input-'+(++fi);e.required=!optional;if(type==='text'||type==='textarea')e.maxLength=type==='text'?150:5000;if(type==='email')e.maxLength=254;if(type==='tel')e.maxLength=64;if(type==='file')e.accept='application/pdf,.pdf';if(type==='number'){e.min='1';e.max='1000000';e.step='1';}if(type==='amount'){e.type='number';e.min='0.01';e.max='1000000';e.step='0.01';}if(type==='select'){const o=el('option','Choose…');o.value='';e.append(o);for(const [value,name] of choices){const o=el('option',name);o.value=value;e.append(o);}}const l=el('label',name);l.htmlFor=e.id;f.append(l,e);controls[key]=e;}if(setup)setup(controls,f);const b=el('button',label,'primary');b.type='submit';f.append(b);f.onsubmit=async event=>{event.preventDefault();if(!isCurrent()||!f.reportValidity()||(confirmText&&!await confirmAction(confirmText))||!isCurrent())return;b.disabled=true;try{const v=Object.fromEntries(Object.entries(controls).map(([k,e])=>[k,e.type==='file'?e.files[0]:e.value.trim()]));const outcome=await fn(v);if(outcome===false)return;if(isCurrent()){notifyClinic(label+' completed.');reload();}}catch(e){if(isCurrent()){status.textContent='Action failed: '+(e?.message||'Check the details and permissions; no success was confirmed.');notifyClinic(status.textContent,true);}}finally{b.disabled=false;}};p.append(f);}
+ function form(p,title,fields,label,fn,confirmText,setup){const f=el('form');f.append(el('h3',title));const controls={};for(const [key,name,type,choices,optional] of fields){let e=el(type==='select'?'select':type==='textarea'?'textarea':'input');if(!['select','textarea'].includes(type))e.type=type;e.id='clinical-input-'+(++fi);e.required=!optional;if(type==='text'||type==='textarea')e.maxLength=type==='text'?150:5000;if(type==='email')e.maxLength=254;if(type==='tel')e.maxLength=64;if(type==='file')e.accept='application/pdf,.pdf';if(type==='number'){e.min='1';e.max='1000000';e.step='1';}if(type==='amount'){e.type='number';e.min='0.01';e.max='1000000';e.step='0.01';}if(type==='select'){const o=el('option','Choose…');o.value='';e.append(o);for(const [value,name] of choices){const o=el('option',name);o.value=value;e.append(o);}}const l=el('label',name);l.htmlFor=e.id;f.append(l,e);controls[key]=e;}if(setup)setup(controls,f);const b=el('button',label,'primary');b.type='submit';f.append(b);f.onsubmit=async event=>{event.preventDefault();if(!isCurrent()||!f.reportValidity()||(confirmText&&!await confirmAction(confirmText))||!isCurrent())return;b.disabled=true;try{const v=Object.fromEntries(Object.entries(controls).map(([k,e])=>[k,e.type==='file'?e.files[0]:e.composeOrder?e.composeOrder():e.value.trim()]));const outcome=await fn(v);if(outcome===false)return;if(isCurrent()){notifyClinic(label+' completed.');reload();}}catch(e){if(isCurrent()){status.textContent='Action failed: '+(e?.message||'Check the details and permissions; no success was confirmed.');notifyClinic(status.textContent,true);}}finally{b.disabled=false;}};p.append(f);}
 
  // Rx signer metadata is separately scoped by the prescription's SELECT policy.
  // No admin name or primary-doctor branding can substitute for the actual prescriber.
@@ -881,7 +881,7 @@ export async function renderClinicalRecords(root,id,h,roles,c,isCurrent,reload,c
   if(prepared){success.append(el('p','Consultation PDF generated automatically from the saved clinical record.'),consultationPdfActions(prepared.record));}
   else{success.append(el('p','The consultation was saved. PDF cannot be prepared now: '+problem,'muted'),btn('Refresh saved consultation',async()=>{}));}
   if(r.prescription_ids?.length&&workflow.canNavigate?.('prescriptions')){const review=el('button','Review linked private prescriptions','secondary');review.type='button';review.onclick=()=>reviewLinked(r.encounter_id);success.append(review);}
-  selection.append(success);notifyClinic('Consultation saved'+(prepared?'; PDF ready.':'.'));return false;},'Confirm the selected patient and authentic clinician signing identity. Submit these clinical comments with your own configured visual mark if present? Medicines remain private drafts for review.',(controls,f)=>{controls.at.value=toLocalDateTime(new Date());f.addEventListener('input',()=>{dirty=true;});if(canPrescribe)drafts=prescriptionDraftEditor(f,catalog);});
+  selection.append(success);notifyClinic('Consultation saved'+(prepared?'; PDF ready.':'.'));return false;},'Confirm the selected patient and authentic clinician signing identity. Submit these clinical comments, including any entered allergy review, observed vitals and relevant history, with your own configured visual mark if present? Medicines remain private drafts for review.',(controls,f)=>{controls.at.value=toLocalDateTime(new Date());consultationExtras(controls);f.addEventListener('input',()=>{dirty=true;});if(canPrescribe)drafts=prescriptionDraftEditor(f,catalog);});
  }
  function linkedFollowupControls(record){
   const group=el('details');group.append(el('summary','Plan linked follow-up'),el('p','Create a follow-up task for this recorded visit. The due date and instructions will be visible to its verified patient. This does not book an appointment or release clinical notes. Use Follow-ups to reschedule, complete or cancel an existing task.','muted'));
@@ -1027,6 +1027,72 @@ function staffField(box,label,type='text',options={}){
 function staffGroup(parent,heading){
  const fieldset=el('fieldset',undefined,'kpm-staff-group');
  fieldset.append(el('legend',heading));parent.append(fieldset);return fieldset;
+}
+function staffRows(parent,name,fields,max=20,initial=1){
+ const list=el('div'),add=el('button','+ Add '+name,'secondary'),rows=[];
+ parent.append(list,add);add.type='button';
+ const sync=()=>{add.disabled=rows.length>=max;rows.forEach((r,i)=>{r.label.textContent=name[0].toUpperCase()+name.slice(1)+' '+(i+1);r.remove.disabled=rows.length<=initial;});};
+ function append(){
+  if(rows.length>=max)return;
+  const card=el('div',undefined,'kpm-staff-row'),top=el('div',undefined,'kpm-form-bar'),label=el('strong'),remove=el('button','Remove','secondary');
+  remove.type='button';top.append(label,remove);card.append(top);
+  const controls={};for(const [key,title,type='text',options={}] of fields)controls[key]=staffField(card,title,type,options);
+  const row={label,remove,controls};rows.push(row);list.append(card);
+  remove.onclick=()=>{const i=rows.indexOf(row);if(i<0||rows.length<=initial)return;rows.splice(i,1);card.remove();sync();parent.dispatchEvent(new Event('input',{bubbles:true}));};
+  sync();return Object.values(controls)[0];
+ }
+ add.onclick=()=>{append()?.focus();parent.dispatchEvent(new Event('input',{bubbles:true}));};
+ for(let i=0;i<initial;i++)append();
+ return ()=>rows.map(r=>Object.fromEntries(Object.entries(r.controls).map(([k,e])=>[k,e.value.trim()])));
+}
+function appendClinicalValue(base,extra){
+ const text=[base,extra].filter(Boolean).join('\n');
+ if(text.length>5000)throw Error('Shorten the entry to 5,000 characters including the added fields.');
+ return text;
+}
+// New structured entry fields compose into the existing clinical narrative before
+// the existing explicit clinician signature action. No new encounter columns:
+// historical attestation fingerprints include the full stored encounter row.
+function optionalConsultationNarrative({note='',exam='',allergyStatus='',allergyDetails='',history='',vitals=[]},now=Date.now()){
+ const allergies=String(allergyDetails??'').trim(),historyValue=String(history??'').trim();
+ const labels={unknown:'Unknown / not established',none:'No known allergies (explicitly recorded by clinician)',documented:'Documented by clinician'};
+ if(!['','unknown','none','documented'].includes(allergyStatus))throw Error('Choose a valid allergy review status.');
+ if(allergies.length>1000||historyValue.length>2000)throw Error('Keep allergy details within 1,000 characters and history within 2,000.');
+ if(allergyStatus==='documented'&&!allergies)throw Error('Enter the actual documented allergy information.');
+ if((!allergyStatus||allergyStatus==='none')&&allergies)throw Error('Choose an appropriate allergy status for the entered details; leave details blank when explicitly recording no known allergies.');
+ if(!Array.isArray(vitals)||vitals.length>10)throw Error('Record up to ten observed vital entries.');
+ const observations=vitals.map(r=>{
+  const [name,value,unit,at]=['name','value','unit','at'].map(k=>String(r?.[k]??'').trim());
+  if(!name||!value||!unit||!at)throw Error('Complete the actual observation name, measured value, units and observed time for every row, or remove the unused row.');
+  if(name.length>100||value.length>80||unit.length>40||[name,value,unit].some(x=>/[|\x00-\x1f\x7f]/.test(x)))throw Error('Use concise recorded observations and units without separators or control characters.');
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at))throw Error('Choose the actual observation date and time.');
+  const instant=new Date(at);
+  if(!Number.isFinite(instant.getTime())||instant.getTime()>now)throw Error('Observation time must be a valid recorded time, not a future time.');
+  const local=new Date(instant.getTime()-instant.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  if(local!==at)throw Error('Choose a valid local observation time.');
+  return name+' | '+value+' | '+unit+' | '+instant.toISOString();
+ });
+ const noteExtras=[allergyStatus?'Allergy review status: '+labels[allergyStatus]:'',allergies?'Allergy review details:\n'+allergies:'',historyValue?'Relevant clinical history (clinician-entered):\n'+historyValue:''].filter(Boolean);
+ const noteValue=appendClinicalValue(note,noteExtras.join('\n'));
+ const examValue=appendClinicalValue(exam,observations.length?['Observed vitals (clinician-entered; measurement date/time UTC)','Observation | Measured value | Units | Observed time (UTC)',...observations].join('\n'):'');
+ return {note:noteValue,exam:examValue};
+}
+function consultationExtras(controls){
+ const fields=el('div',undefined,'kpm-staff-row');controls.at.after(fields);
+ const allergyStatus=staffField(fields,'Allergy review status (optional)','select'),allergyDetails=staffField(fields,'Actual allergy information / unknown-status details (optional)','textarea',{maxLength:1000}),history=staffField(fields,'Relevant clinical history (optional)','textarea',{maxLength:2000}),next=staffField(fields,'Planned follow-up','date');
+ for(const [value,label] of [['','Not recorded (leave blank)'],['unknown','Unknown / not established'],['none','No known allergies (explicit clinical review)'],['documented','Documented allergy information']]){const opt=el('option',label);opt.value=value;allergyStatus.append(opt);}
+ const observations=staffGroup(fields,'Optional observed vitals');
+ observations.append(el('p','Enter only actual measured values and units, with the time observed. No normal ranges, diagnosis, interpretation or automatic conversion is provided. Omit unused rows.','muted'));
+ const getVitals=staffRows(observations,'observation',[['name','Observation name','text',{maxLength:100}],['value','Measured value','text',{maxLength:80}],['unit','Units (as observed)','text',{maxLength:40}],['at','Observed date and time (local)','datetime-local']],10,0);
+ const composed=()=>optionalConsultationNarrative({note:controls.note.value.trim(),exam:controls.exam.value.trim(),allergyStatus:allergyStatus.value,allergyDetails:allergyDetails.value,history:history.value,vitals:getVitals()});
+ controls.note.composeOrder=()=>composed().note;
+ controls.exam.composeOrder=()=>composed().exam;
+ const read=(input,label)=>input.value.trim()?label+': '+input.value.trim():'';
+ controls.plan.composeOrder=()=>{
+  if(next.value&&next.value<controls.at.value.slice(0,10))throw Error('Follow-up cannot precede the consultation.');
+  return appendClinicalValue(controls.plan.value.trim(),read(next,'Planned review'));
+ };
+ fields.append(el('small','These optional entries become part of this visit’s signed clinical note and examination and will be included if you explicitly release this consultation copy to the patient. Blank does not mean no known allergies. The review date is printed in the care plan; use the separate follow-up task or Appointments when appropriate.','muted'));
 }
 function reportLayouts(controls,f,physioOptions){
  const section=staffGroup(f,'Document layout');
