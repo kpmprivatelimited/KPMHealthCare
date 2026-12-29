@@ -8,12 +8,14 @@ export function monitorView(state){
   canPreview:known&&used/limit>=.90&&state?.warning===true&&state?.cleanup_ready===true,
   sections:Object.entries(PRODUCT_LABELS).map(([key,label])=>{
    const s=state?.sections?.[key];
-   return {label,configured:s?.configured===true,completedAt:s?.completed_at||null,verifiedAt:s?.verified_at||null,
+   return {key,label,configured:s?.configured===true,completedAt:s?.completed_at||null,verifiedAt:s?.verified_at||null,
     provenance:s?.provenance==='verified_private_drive'?'Verified private Drive':s?.provenance==='private_github_artifact'?'Historical private GitHub artifact; not proof of Drive transfer':null,
     size:number(s?.byte_count)};
   })};
 }
-const fmtSize=v=>v===null?'Unknown':(v/1048576).toFixed(2)+' MiB';
+const fmtSize=v=>v===null?'Unknown':v>=1073741824?(v/1073741824).toFixed(2)+' GiB':(v/1048576).toFixed(2)+' MiB';
+const fmtPercent=v=>v===null?'Unknown':v===0?'0%':v<.01?'<0.01%':v.toFixed(v<1?2:1)+'%';
+const statusFor=s=>!s.configured?'Not configured':s.provenance==='Verified private Drive'?'Verified private Drive':s.provenance?.startsWith('Historical')?'Historical artifact only':'Verification unknown';
 const fmtDate=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():'Unknown';
 export function createBackupMonitor({host,client,allowed}){
  let generation=0,active=false;
@@ -29,14 +31,52 @@ export function createBackupMonitor({host,client,allowed}){
   try{raw=await call('kpm_backup_monitor_status');}catch{}
   if(!valid(seq))return;
   const state=monitorView(raw);
-  const title=node('h2','Central backup monitor'),status=node('p',state.known?'Account-wide storage: '+state.percent.toFixed(1)+'% used ('+fmtSize(number(raw.used_bytes))+' / '+fmtSize(number(raw.limit_bytes))+'), measured '+fmtDate(raw.measured_at):'Storage quota: Unknown. Secure Drive telemetry is not verified.');
+  const title=node('h2','Central backup monitor');
+  const subtitle=node('p','Backup coverage and storage across KPM products.','backup-subtitle');
+  const summary=node('section',undefined,'backup-summary');
+  summary.setAttribute('aria-label','Account-wide Google Drive storage');
+  const quota=node('article',undefined,'backup-quota-card');
+  quota.append(node('h3','Google Drive storage'),node('p',fmtPercent(state.percent),'backup-quota-value'));
+  const status=node('p',state.known?fmtSize(number(raw.used_bytes))+' used / '+fmtSize(number(raw.limit_bytes))+' total · measured '+fmtDate(raw.measured_at):'Storage quota: Unknown. Secure Drive telemetry is not verified.','backup-detail');
   status.setAttribute('role','status');
-  const section=node('section');for(const s of state.sections){
-   const card=node('article',undefined,'panel');card.append(node('h3',s.label),node('p',s.configured?'Last verified snapshot: '+fmtDate(s.completedAt):s.label==='KPM Health Care'?'No current monitor telemetry.':'Not configured'));
-   if(s.configured)card.append(node('p',s.provenance||'Unknown provenance'),node('p','Whole product snapshot size: '+fmtSize(s.size)));
-   section.append(card);
+  quota.append(status);
+  if(state.known){
+   const meter=node('meter',undefined,'backup-meter');meter.min=0;meter.max=100;
+   meter.low=0;meter.high=90;meter.optimum=0;meter.value=Math.min(100,state.percent);
+   meter.setAttribute('aria-label','Account-wide storage used');meter.setAttribute('aria-valuetext',fmtPercent(state.percent)+' used; warning threshold 90%');
+   quota.append(meter,node('p','0% used • Warning at 90% • 100% used','backup-meter-legend'));
+  }else quota.append(node('div','Waiting for verified telemetry','backup-unknown-meter'));
+  const coverage=node('article',undefined,'backup-quota-card');
+  const verified=state.sections.filter(s=>statusFor(s)==='Verified private Drive').length;
+  coverage.append(node('h3','Verified Drive coverage'),node('p',String(verified)+' / '+state.sections.length,'backup-quota-value'),
+   node('p','Distinct reporting groups with verified Drive metadata; not a count of accounts or a proof of restore.','backup-detail'));
+  const coverageMeter=node('meter',undefined,'backup-meter');coverageMeter.min=0;coverageMeter.max=state.sections.length;coverageMeter.value=verified;
+  coverageMeter.setAttribute('aria-label','Reporting groups with verified private Drive metadata');
+  coverageMeter.setAttribute('aria-valuetext',verified+' of '+state.sections.length+' reporting groups');
+  coverage.append(coverageMeter,node('p','Vendor and partner share a reporting group; no duplicate storage totals.','backup-detail'));
+  summary.append(quota,coverage);
+  const section=node('section',undefined,'backup-product-grid');section.setAttribute('aria-label','Product backup coverage');
+  const renderCard=(s,label,shared=false,primary=true)=>{
+   const card=node('article',undefined,'backup-product-card');
+   const labelRow=node('div',undefined,'backup-product-heading');labelRow.append(node('h3',label));
+   const kind=statusFor(s);
+   const badge=node('span',kind,'backup-badge '+(kind==='Verified private Drive'?'backup-badge-verified':s.configured?'backup-badge-unknown':'backup-badge-pending'));
+   labelRow.append(badge);card.append(labelRow);
+   if(s.configured){
+    card.append(node('p','Snapshot completed: '+fmtDate(s.completedAt),'backup-detail'),
+     node('p','Last verification: '+fmtDate(s.verifiedAt),'backup-detail'));
+    if(primary)card.append(node('p',(shared?'Shared snapshot size: ':'Whole product snapshot size: ')+fmtSize(s.size),'backup-size'));
+    if(kind!=='Verified private Drive')card.append(node('p',s.provenance||'Unknown provenance','backup-detail'));
+   }else card.append(node('p',s.key==='healthcare'?'No current monitor telemetry.':'No verified backup metadata configured.','backup-detail'));
+   if(shared)card.append(node('p',primary?'Shared reporting group: vendor and partner; snapshot size counted here only.':'Shared reporting group: see Vendor accounts for snapshot size. No individual account storage attribution.','backup-detail'));
+   return card;
+  };
+  for(const s of state.sections){
+   if(s.key==='vendor_partner'){section.append(renderCard(s,'Vendor accounts',true),renderCard(s,'Partner accounts',true,false));}
+   else section.append(renderCard(s,s.label));
   }
-  host.replaceChildren(title,status,node('p','Storage quota may include Gmail and Photos. Hospital-specific and partner-specific storage attribution is unavailable. Backup history is preserved indefinitely by default; no automatic cleanup.'),section);
+  host.replaceChildren(title,subtitle,summary,node('h3','Product backup status'),section,
+   node('p','Storage quota may include Gmail and Photos. Hospital-specific, vendor-specific and partner-specific storage attribution is unavailable. Backup history is preserved indefinitely by default; no automatic cleanup.','backup-detail'));
   if(state.warning)host.append(node('p','Warning: account-wide storage has reached 90%. No data will be removed automatically.','notice'));
   const refresh=btn('Refresh',()=>void show());host.append(refresh);
   const previewBtn=btn('Preview eligible backups',async()=>{

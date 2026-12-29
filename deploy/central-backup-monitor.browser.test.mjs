@@ -6,7 +6,8 @@ const browser=await chromium.launch({headless:true,...(process.env.KPM_CHROMIUM?
 try{for(const width of [1280,320]){
  const page=await browser.newPage({viewport:{width,height:900}});
  await page.route(/^https?:/,r=>r.abort());
- await page.setContent('<section id="monitor"></section>');
+ await page.setContent('<section id="backup-monitor-panel"><div id="monitor"></div></section>');
+ await page.addStyleTag({content:readFileSync(new URL('../auth/dashboard.css',import.meta.url),'utf8')});
  await page.evaluate(async moduleURL=>{
   const {createBackupMonitor}=await import(moduleURL);
   window.calls=[];window.allow=true;window.payload=null;
@@ -19,8 +20,15 @@ try{for(const width of [1280,320]){
   await monitor.show();
  },url);
  assert.match(await page.locator('#monitor').innerText(),/Storage quota: Unknown/);
- for(const label of ['KPM Health Care','E-commerce','CRM','Vendor / partner accounts'])assert.equal(await page.getByRole('heading',{name:label,exact:true}).count(),1);
+ for(const label of ['KPM Health Care','E-commerce','CRM','Vendor accounts','Partner accounts'])assert.equal(await page.getByRole('heading',{name:label,exact:true}).count(),1);
  assert(await page.getByRole('button',{name:'Preview eligible backups'}).isDisabled());
+ assert.equal(await page.getByLabel('Account-wide storage used').count(),0);
+ await page.evaluate(async()=>{window.payload={quota_known:true,used_bytes:4612179,limit_bytes:16106127360,sections:{vendor_partner:{configured:true,byte_count:1048576,provenance:'verified_private_drive',completed_at:'2026-12-29T03:53:00Z',verified_at:'2026-12-29T13:06:40Z'}}};await monitor.show();});
+ assert.match(await page.locator('#monitor').innerText(),/0.03%/);
+ assert.equal(await page.getByLabel('Account-wide storage used').count(),1);
+ assert.equal(await page.getByText('Shared snapshot size: 1.00 MiB',{exact:true}).count(),1);
+ assert.match(await page.locator('#monitor').innerText(),/1 \/ 4/);
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
  await page.evaluate(async()=>{window.payload={quota_known:true,used_bytes:90,limit_bytes:100,warning:true,cleanup_ready:true};await monitor.show();});
  assert.match(await page.locator('#monitor').innerText(),/reached 90%/);
  await page.getByRole('button',{name:'Preview eligible backups'}).click();
@@ -31,5 +39,5 @@ try{for(const width of [1280,320]){
  assert(await confirm.isDisabled());
  assert.deepEqual(await page.evaluate(()=>calls.filter(a=>a[0]==='kpm_backup_cleanup_confirm')), [['kpm_backup_cleanup_confirm',{request_id:'fixture-request',confirmation:'CONFIRM BACKUP CLEANUP'}]]);
  await page.evaluate(()=>{window.allow=false;monitor.hide();});assert.equal(await page.locator('#monitor').innerText(),'');
- await page.close();console.log('PASS browser mock: '+width+'px, unknown quota, 4 sections, threshold warning, typed queue, no deletion and signout cleanup');
+ await page.close();console.log('PASS browser mock: '+width+'px, unknown quota, 5 visual cards, shared source counted once, threshold warning, typed queue, no deletion and signout cleanup');
 }}finally{await browser.close();}
