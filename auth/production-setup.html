@@ -25,6 +25,7 @@
 <button class="nav" type="button" id="nav-staff" data-tab="staff" hidden><span aria-hidden="true">♙</span> Staff management</button>
 <button class="nav" type="button" id="nav-invite" data-tab="invite" hidden><span aria-hidden="true">＋</span> Invite administrator</button>
 <div id="clinical-nav" hidden></div>
+<button class="nav" type="button" id="nav-backups" data-tab="backups" hidden>Backup monitor</button>
 <button class="nav" type="button" id="nav-readiness" data-tab="readiness" hidden><span aria-hidden="true">◷</span> Release status</button>
 
 </nav>
@@ -53,6 +54,8 @@
 <p role="status" aria-live="polite" id="staff-status"></p><div id="staff-invite-result" hidden><p>Private single-use invitation. Send only to the verified recipient; no automatic email is sent.</p><label for="staff-link">Invitation link</label><input readonly id="staff-link" autocomplete="off"><div class="invite-actions"><button class="secondary" id="staff-copy" type="button">Copy link</button><a id="staff-email-draft" class="secondary">Open email draft</a><button class="secondary" id="staff-hide" type="button">Hide link</button></div></div></section>
 <div class="notice" id="hospital-hold" role="status"><strong id="hospital-access-title">Clinical access status</strong><p id="hospital-access-description">Checking your hospital access.</p></div></section>
 <section id="admin" hidden aria-label="Super Admin dashboard">
+<section class="panel" id="backup-monitor-panel" hidden aria-label="Central backup monitor"></section>
+
 <div id="platform-overview"><div class="welcome"><div><span class="pill">KPM Super Admin</span><h2>Hospital oversight</h2><p id="admin-email"></p></div><div class="super-actions"><button class="secondary" id="refresh-hospitals" type="button">Refresh hospitals</button><button class="primary" id="open-create" type="button">+ Add hospital</button></div></div>
 <div class="metrics"><article><span>Hospitals shown</span><strong id="hospital-count">—</strong></article><article><span>Active</span><strong id="active-count">—</strong></article><article><span>Inactive</span><strong id="inactive-count">—</strong></article></div>
 <section id="plan-upgrade-banner" class="notice" hidden aria-live="polite"><strong id="plan-upgrade-banner-text">Subscription upgrade requests</strong><button class="secondary" id="review-upgrade-notifications" type="button">Review upgrade requests</button></section>
