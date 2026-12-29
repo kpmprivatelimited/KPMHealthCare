@@ -34,9 +34,9 @@ jobs:
           rm -rf dist
           sh deploy/build-static.sh
           node --test $(find deploy -maxdepth 1 -name '*.test.mjs' ! -name '*.browser.test.mjs' | sort)
-          test "$(find dist -type f | wc -l)" -eq 70
+          test "$(find dist -type f | wc -l)" -eq 71
           test "$(find dist/auth/demo -type f | wc -l)" -eq 22
-          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 48
+          test "$(find dist -type f ! -path 'dist/auth/demo/*' | wc -l)" -eq 49
           test -f dist/auth/demo/index.html
           test -f dist/auth/demo/sample-upi-qr.png
           for file in adapter.js portal.js demo.css dashboard.css clinical-workspace.js clinic-operations.js patient-hub.js patient-care-summary.js lab-catalog.js upi-qr.js qrcode-generator.js appointment-slots.js prescription-pdf.js report-pdf.js hospital-theme.js hospital-invoice-addresses.js doctor-signature.js doctor-credentials.js physio-report.js physio-course.js; do test -f "dist/auth/demo/demo-assets/$file"; done
@@ -50,6 +50,7 @@ jobs:
           test -f dist/auth/upi-qr.js
           test -f dist/auth/qrcode-generator.js
           test -f dist/auth/subscription-billing.js
+          cmp auth/subscription-upi.js dist/auth/subscription-upi.js
           test -f dist/auth/prescription-pdf.js
           test -f dist/auth/report-pdf.js
           test -f dist/auth/hospital-theme.js
@@ -70,16 +71,20 @@ jobs:
       - name: Verify assigned workspaces in a real browser (fictional fixtures only)
         timeout-minutes: 7
         run: |
-          npm install --no-save --package-lock=false playwright@1.62.1
+          npm install --no-save --package-lock=false playwright@1.62.1 @electric-sql/pglite@0.3.14
           export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
           test -n "$CHROMIUM_PATH"
           node deploy/assigned-inner-workspace.browser.test.mjs
+          node deploy/subscription-upi-quote.pglite.mjs
+          node deploy/subscription-upi-quote.browser.test.mjs
       - name: Save browser verification screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: assigned-workspace-fixture-screenshots
-          path: artifacts/assigned-inner/
+          path: |
+            artifacts/assigned-inner/
+            artifacts/subscription-upi/
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload development portal to Cloudflare Pages
