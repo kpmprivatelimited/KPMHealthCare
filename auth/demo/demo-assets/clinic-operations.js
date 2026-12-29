@@ -528,7 +528,7 @@ export async function revenueDashboard(root,h,c,isCurrent){
 }
 
 // Explicitly selected, documented physiotherapy care. No package credit or automatic charges.
-export async function physioBilling(root,h,c,{isCurrent,confirm,reload,canIssue}){
+export async function physioBilling(root,h,c,{isCurrent,confirm,reload,canIssue,onIssued=null}){
  const p=panel(root,'Physiotherapy session & course billing','Choose a saved completed session or one agreed treatment-course package. Enter the actual approved fee and verify the care has not already been billed manually. Clinical visit counts are not a prepaid-credit ledger.');
  const status=live(p,'Loading saved treatment courses…');let courses;
  try{courses=await rpc(c,'kpm_physio_billing',{h,op:'list',payload:{}});}catch(e){if(isCurrent())status.textContent='Physiotherapy billing unavailable: '+e.message;return;}
@@ -564,7 +564,7 @@ export async function physioBilling(root,h,c,{isCurrent,confirm,reload,canIssue}
   if(!await confirm('Issue the actual '+(kind==='package'?'course package':'completed session')+' invoice for '+row.patient+' at '+fmt(fee)+'? No payment will be recorded. Verify it has not already been billed elsewhere.')||!isCurrent()||chosen!==row||mode.value!==selected||branch.value!==selectedBranch||paise(amount.value)!==fee||!attest.checked)return;
   busy=true;issue.disabled=true;course.disabled=true;
   try{const result=await rpc(c,'kpm_physio_billing',{h,op:'issue',payload:{kind,course_id:row.id,session_id:session_id||null,amount_minor:fee,confirmed:true},...b});
-   if(isCurrent()){status.textContent=(result.already_issued?'Existing invoice confirmed: ':'Issued invoice: ')+result.invoice_no+'. Find it in Billing & Payments. No payment recorded.';notifyClinic(status.textContent);await reload();}}
+   if(isCurrent()){status.textContent=(result.already_issued?'Existing invoice confirmed: ':'Issued invoice: ')+result.invoice_no+'. Find it in Billing & Payments. No payment recorded.';notifyClinic(status.textContent);if(onIssued&&result.invoice_id)await onIssued(result.invoice_id,row);else await reload();}}
   catch(err){if(isCurrent())status.textContent='Invoice issuance unconfirmed: '+err.message+'. Refresh and check the saved invoice reference before retrying.';}
   finally{busy=false;if(isCurrent()){issue.disabled=false;course.disabled=false;}}
  };
