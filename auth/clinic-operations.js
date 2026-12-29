@@ -238,8 +238,11 @@ function downloadInvoiceBlob(blob,filename='hospital-invoice.pdf'){
 }
 
 // Shared billing counter: server-side searchable selector, identity and audited collection.
-export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='all',accounts=false,selectedInvoiceId=''}){
+export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='all',accounts=false,selectedInvoiceId='',physioFlow=false,selectedPatientId='',prepareUpi=false,onClose=null}){
  const designed=root.classList.contains('assigned-module');
+ // Scope this workflow convenience only to the assigned physiotherapy Billing route.
+ const focused=designed&&physioFlow&&scope==='all',patientScope=focused?String(selectedPatientId||''):'';
+ let prepareInvoice=focused&&prepareUpi?selectedInvoiceId:'';
  const p=panel(root,scope==='pharmacy'?'Pharmacy Billing & Payments':'Billing & Payments counter','Search by patient name, phone, medical record/patient ID or invoice number, then select the matching invoice. Confirm the patient identity before collection or preparing a copy.');
  const search=form(p,'Find patient or invoice'),term=input(search,'Patient name, phone, MRN / ID or invoice number','text',{maxLength:120});
  const list=el('div'),status=live(p),picker=input(p,'Select matching patient / invoice','select',{required:!designed});options(picker,[],'Search and choose an invoice');p.append(list);let selected=null,rows=[],searchSeq=0,debounce=null;
@@ -269,7 +272,7 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
  const refreshQR=bindPaymentQR(pay,h,c,{method,amount,ref,invoice,verified,state,blocked:()=>gatewayLocked},isCurrent);
  const gateway=mountGatewayPayment(pay,c,h,{invoice,method,verified,state,isCurrent,confirm,onLock:locked=>{gatewayLocked=locked;for(const field of [method,state,amount,ref])field.parentElement.hidden=locked;for(const radio of radios)radio.disabled=locked;if(designed&&!locked)ref.parentElement.hidden=ref.disabled;if(manualSave)manualSave.disabled=locked;void refreshQR();},onPaid:id=>openInvoice(id)});
  const copyBox=el('section',undefined,'clinic-ops-form invoice-copy-box');copyBox.hidden=true;p.append(copyBox);
- let filter='unpaid',tabs=null,paymentColumn=null,selectionNote=null,documentActions=null,readOnlyNote=null,copyHint=null;
+ let filter='unpaid',tabs=null,paymentColumn=null,selectionNote=null,documentActions=null,readOnlyNote=null,copyHint=null,finishNote=null;
  const invoiceDate=row=>{const value=new Date(row.created_at||'');return Number.isNaN(value.getTime())?'Not recorded':new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}).format(value);};
  const paidInFull=row=>Number(row.balance_minor)<=0;
  const stateLabel=row=>paidInFull(row)?'Paid':row.collection_state==='hold'?'Hold':Number(row.paid_minor)>0?'Part paid':'Pending';
@@ -294,7 +297,9 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
   summary.classList.add('design-invoice-summary');itemBox.classList.add('design-invoice-items');pay.classList.add('design-payment-form');verified.parentElement.classList.add('design-billing-identity');verified.parentElement.prepend(verified);
   readOnlyNote=el('p','Viewing invoice summary only. An authorized collection role is required to access charges or record payments.','notice');readOnlyNote.hidden=true;paymentColumn.append(readOnlyNote);
   documentActions=el('div',undefined,'design-invoice-actions');paymentColumn.append(documentActions);
+  if(focused){finishNote=el('section',undefined,'notice design-payment-complete');finishNote.hidden=true;paymentColumn.append(finishNote);}
   work.append(queue,paymentColumn);p.append(work);
+  if(patientScope&&typeof onClose==='function')queue.prepend(button('Clear patient handoff / all patients',()=>{if(isCurrent())onClose();}));
  }const copySummary=el('div');copyBox.append(el('h3','Invoice copy after payment'),copySummary,el('p','The PDF is created locally from verified hospital invoice and payment records. It includes no payment QR.'));
  const copyVerified=input(copyBox,'I verified the identity and authorization of the recipient for this invoice','checkbox');
  const copyStatus=live(copyBox),shareArea=el('div');shareArea.hidden=true;let prepared=null,copySeq=0,consentedNumber=null,printCleanup=null;
@@ -381,7 +386,7 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
  if(typeof MutationObserver==='function'){const lifetime=new MutationObserver(()=>{if(!isCurrent()||!root.isConnected){lifetime.disconnect();clearPrepared();}});lifetime.observe(document.body,{childList:true,subtree:true});}
  function toggle(){amount.readOnly=state.value!=='received';ref.required=state.value==='received'&&method.value==='upi';ref.disabled=method.value!=='upi'||state.value!=='received';syncMethod();if(designed){ref.parentElement.hidden=gatewayLocked||ref.disabled;if(manualSave)manualSave.textContent=state.value==='received'?'Confirm receipt (manual)':'Save payment status (no receipt)';}}
  method.addEventListener('change',toggle);state.addEventListener('change',toggle);
- function clearChoice(){gateway.reset();selected=null;invoice.value='';picker.value='';pay.hidden=true;verified.checked=false;copyVerified.checked=false;copyBox.hidden=true;prepareButton.disabled=true;clearPrepared();if(designed){summary.hidden=true;summary.replaceChildren();itemBox.hidden=true;itemBox.replaceChildren();selectionNote.hidden=false;readOnlyNote.hidden=true;documentActions.hidden=true;}void refreshQR();}
+ function clearChoice(){if(finishNote){finishNote.hidden=true;finishNote.replaceChildren();}gateway.reset();selected=null;invoice.value='';picker.value='';pay.hidden=true;verified.checked=false;copyVerified.checked=false;copyBox.hidden=true;prepareButton.disabled=true;clearPrepared();if(designed){summary.hidden=true;summary.replaceChildren();itemBox.hidden=true;itemBox.replaceChildren();selectionNote.hidden=false;readOnlyNote.hidden=true;documentActions.hidden=true;}void refreshQR();}
  function choose(row,scroll=true){
   clearChoice();if(!row)return;selected=row;picker.value=row.id;const collectible=row.can_collect&&Number(row.balance_minor)>0;invoice.value=collectible?row.id:'';pay.hidden=!collectible;copyBox.hidden=!(row.can_collect&&Number(row.paid_minor)>0);
   copySummary.replaceChildren(el('strong',row.full_name+' · MRN '+row.mrn),el('p','Recorded phone: '+(row.phone||'Not recorded')+' · Invoice '+row.invoice_no));
@@ -403,7 +408,16 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
    else{itemBox.replaceChildren(el('h3','Itemized charges'));table(itemBox,['Item','Supplied quantity','Unit price','Line amount'],detail.items.map(x=>[x.description,x.quantity,fmt(x.unit_minor),fmt(x.line_minor)]));}
    if(detail.availability?.length){itemBox.append(el('h4','Unavailable / partially supplied (not additional charges)'));table(itemBox,['Medicine','Prescribed','Supplied','Reason'],detail.availability.map(x=>[x.medicine,x.prescribed??'—',x.dispensed,x.reason]));}verified.disabled=false;
   }catch(e){if(isCurrent()&&selected===row)itemBox.replaceChildren(el('p','Unable to load itemized charges: '+e.message,'notice'));}})();
-  if(collectible){verified.checked=false;method.value=row.method_name||'';state.value=row.collection_state==='hold'?'hold':designed?'received':'pending';amount.value=(Number(row.balance_minor)/100).toFixed(2);ref.value='';toggle();void refreshQR();void gateway.refresh();}
+  if(collectible){verified.checked=false;
+   const newUpi=prepareInvoice===row.id&&!row.method_name&&row.collection_state!=='hold';
+   if(prepareInvoice===row.id)prepareInvoice='';
+   method.value=row.method_name||(newUpi?'upi':'');state.value=row.collection_state==='hold'?'hold':designed?'received':'pending';amount.value=(Number(row.balance_minor)/100).toFixed(2);ref.value='';toggle();void refreshQR();void gateway.refresh();
+   if(newUpi&&finishNote){finishNote.hidden=false;finishNote.append(el('strong','Invoice issued — payment still pending'),el('p','Verify the patient identity to reveal the exact hospital UPI QR. Choose Cash if appropriate. Confirm actual funds received before closing.'));}
+  }
+  if(finishNote&&row.can_collect&&Number(row.balance_minor)===0&&Number(row.paid_minor)>0&&row.collection_state==='received'){
+   finishNote.hidden=false;finishNote.append(el('strong','Payment complete — verified receipt recorded'),el('p','The linked patient account can view this issued invoice and confirmed payment. No unverified account is linked automatically.'));
+   if(typeof onClose==='function')finishNote.append(button('Close billing visit',()=>{if(isCurrent())onClose();},true));
+  }
   if(designed){if(!inFilter(row))filter=paidInFull(row)?'paid':'unpaid';renderQueue();}
   else status.textContent='Selected '+row.invoice_no+' · '+row.full_name+' · '+(row.collection_state==='received'?'Received':row.collection_state==='hold'?'Hold':'Pending');
   if(scroll){const target=designed?paymentColumn:collectible?pay:copyBox.hidden?p:copyBox;target.scrollIntoView?.({block:'nearest'});}
@@ -429,7 +443,7 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
   clearTimeout(debounce);const token=++searchSeq;clearChoice();rows=[];options(picker,[],'Loading matching invoices…');list.replaceChildren();status.textContent='Loading hospital invoices…';
   try{
    const found=await rpc(c,'kpm_billing_counter',{h,op:'list',payload:{search:term.value.trim(),scope}});if(!isCurrent()||token!==searchSeq)return;
-   rows=found;options(picker,rows.map(r=>[r.id,r.full_name+' · MRN '+r.mrn+' · '+r.invoice_no+' · '+fmt(r.balance_minor)+' due']),'Choose a matching patient / invoice');
+   rows=patientScope?found.filter(r=>r.patient_id===patientScope):found;options(picker,rows.map(r=>[r.id,r.full_name+' · MRN '+r.mrn+' · '+r.invoice_no+' · '+fmt(r.balance_minor)+' due']),'Choose a matching patient / invoice');
    if(designed)renderQueue();else{
     const details=el('details');details.append(el('summary','View matching invoice list ('+rows.length+')'));list.append(details);
     table(details,['Patient','Phone','MRN / ID','Service','Invoice','Total','Received','Outstanding','Status','Action'],rows.map(r=>[r.full_name,r.phone||'—',r.mrn||r.patient_id,serviceLabels[r.service_category]||'General',r.invoice_no,fmt(r.total_minor),fmt(r.paid_minor),fmt(r.balance_minor),r.collection_state==='received'?'Received':(Number(r.paid_minor)>0?'Partially received · ':'')+(r.collection_state==='hold'?'Hold':'Pending'),button('Select bill',()=>choose(r))]));
@@ -438,7 +452,22 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
    if(preselect){const row=rows.find(r=>r.id===preselect);if(row)choose(row);else status.textContent='The issued invoice was not found in your authorized billing results. Ask the billing counter to search its invoice number.';}
   }catch(e){if(isCurrent()&&token===searchSeq){options(picker,[],'Unable to load invoices');status.textContent='Unable to load hospital invoices: '+e.message;}}
  }
- function openInvoice(id){if(!isCurrent())return;term.value=rows.find(r=>r.id===id)?.invoice_no||'PHARM-'+id;return load(id);}
+ async function openInvoice(id){
+  if(!isCurrent())return;const known=rows.find(r=>r.id===id&&(!patientScope||r.patient_id===patientScope));
+  if(known){term.value=known.invoice_no;return load(id);}
+  if(!focused){term.value='PHARM-'+id;return load(id);}
+  // Newly issued service/manual invoices do not have the pharmacy prefix.
+  // Resolve the actual invoice number through a fresh tenant-scoped SELECT,
+  // then the existing authorized counter API selects the exact invoice ID.
+  const generation=++searchSeq;
+  try{
+   const matches=check(await c.from('invoices').select('hospital_id,id,patient_id,invoice_no,status').eq('hospital_id',h).eq('id',id).limit(2));
+   if(!isCurrent()||generation!==searchSeq)return;
+   const row=Array.isArray(matches)&&matches.length===1?matches[0]:null;
+   if(!row||row.id!==id||row.hospital_id!==h||row.status!=='issued'||(patientScope&&row.patient_id!==patientScope)||!row.invoice_no)throw Error('Issued invoice unavailable in this authorized patient workspace');
+   term.value=row.invoice_no;return load(id);
+  }catch(e){if(isCurrent()&&generation===searchSeq){clearChoice();status.textContent='Invoice selection unavailable: '+e.message+'. Search the recorded invoice before attempting another charge.';}}
+ }
  submit(search,designed?'Search / refresh':'Search / refresh invoices',()=>load(),status,isCurrent);
  term.addEventListener('input',()=>{clearTimeout(debounce);searchSeq++;clearChoice();rows=[];options(picker,[],'Searching…');list.replaceChildren();status.textContent='Searching hospital invoices…';debounce=setTimeout(()=>{if(isCurrent())void load();},320);});
  manualSave=submit(pay,'Save payment status',async()=>{if(gateway.isLocked())throw Error('Verify or close the automatic QR before another payment.');const row=selected;if(!row||verified.disabled||!verified.checked||row.id!==invoice.value)throw Error('Select the invoice and verify the patient identity first.');
@@ -448,7 +477,7 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
   }else{if(!await confirm('Mark this bill '+pickedState.toUpperCase()+'? No money will be recorded.')||!isCurrent()||selected!==row||!verified.checked)return;
    await rpc(c,'kpm_billing_counter',{h,op:'state',payload:{invoice_id:row.id,state:pickedState,method:pickedMethod}});}
   if(isCurrent()){notifyClinic(pickedState==='received'?'Verified receipt recorded.':'Collection status saved; no payment recorded.');if(selected===row)await openInvoice(row.id);else await load();}},status,isCurrent);
- toggle();if(selectedInvoiceId)await openInvoice(selectedInvoiceId);else await load();
+ toggle();if(selectedInvoiceId)await openInvoice(selectedInvoiceId);else{if(patientScope)term.value=patientScope;await load();}
  return {openInvoice};
 }
 
@@ -636,7 +665,7 @@ export async function revenueDashboard(root,h,c,isCurrent){
 }
 
 // Explicitly selected, documented physiotherapy care. No package credit or automatic charges.
-export async function physioBilling(root,h,c,{isCurrent,confirm,reload,canIssue}){
+export async function physioBilling(root,h,c,{isCurrent,confirm,reload,canIssue,onIssued=null}){
  const p=panel(root,'Physiotherapy session & course billing','Choose a saved completed session or one agreed treatment-course package. Enter the actual approved fee and verify the care has not already been billed manually. Clinical visit counts are not a prepaid-credit ledger.');
  const status=live(p,'Loading saved treatment courses…');let courses;
  try{courses=await rpc(c,'kpm_physio_billing',{h,op:'list',payload:{}});}catch(e){if(isCurrent())status.textContent='Physiotherapy billing unavailable: '+e.message;return;}
@@ -672,7 +701,7 @@ export async function physioBilling(root,h,c,{isCurrent,confirm,reload,canIssue}
   if(!await confirm('Issue the actual '+(kind==='package'?'course package':'completed session')+' invoice for '+row.patient+' at '+fmt(fee)+'? No payment will be recorded. Verify it has not already been billed elsewhere.')||!isCurrent()||chosen!==row||mode.value!==selected||branch.value!==selectedBranch||paise(amount.value)!==fee||!attest.checked)return;
   busy=true;issue.disabled=true;course.disabled=true;
   try{const result=await rpc(c,'kpm_physio_billing',{h,op:'issue',payload:{kind,course_id:row.id,session_id:session_id||null,amount_minor:fee,confirmed:true},...b});
-   if(isCurrent()){status.textContent=(result.already_issued?'Existing invoice confirmed: ':'Issued invoice: ')+result.invoice_no+'. Find it in Billing & Payments. No payment recorded.';notifyClinic(status.textContent);await reload();}}
+   if(isCurrent()){status.textContent=(result.already_issued?'Existing invoice confirmed: ':'Issued invoice: ')+result.invoice_no+'. Find it in Billing & Payments. No payment recorded.';notifyClinic(status.textContent);if(onIssued&&result.invoice_id)await onIssued(result.invoice_id,row);else await reload();}}
   catch(err){if(isCurrent())status.textContent='Invoice issuance unconfirmed: '+err.message+'. Refresh and check the saved invoice reference before retrying.';}
   finally{busy=false;if(isCurrent()){issue.disabled=false;course.disabled=false;}}
  };
@@ -687,4 +716,33 @@ export async function billingServiceCharges(root,h,c,{isCurrent,confirm,reload,c
  const amount=input(f,'Approved charge (₹)','number',{required:true,min:'0.01',step:'0.01'}),s=live(p);
  const invoiceBranch=input(f,'Invoice branch / address','select',{required:true});options(invoiceBranch,branches.options);invoiceBranch.value=branches.defaultValue;
  submit(f,'Issue service invoice',async()=>{const [source_type,source_id]=sel.value.split('|');if(!await confirm('Issue this service invoice for the approved charge of ₹'+amount.value+'? This service can be billed only once.')||!isCurrent())return;await rpc(c,'kpm_clinical_charges_branch',{h,payload:{source_type,source_id,amount_minor:paise(amount.value)},...branches.branch(invoiceBranch.value)});if(isCurrent()){notifyClinic('Change saved successfully.');reload();}},s,isCurrent);
+}
+
+// Dedicated, assigned-physiotherapy-only service handoff.
+export async function physioBillingHandoffCharges(root,h,c,{isCurrent,confirm,reload,canIssue,physio=false,focusPatient=null,encounterId='',onIssued=null}){
+ if(physio)await physioBilling(root,h,c,{isCurrent,confirm,reload,canIssue,onIssued});if(!isCurrent())return;
+ const handoff=!!encounterId,p=panel(root,handoff?'Consultation ready for billing':'Automatically detected service charges',handoff?'Review the selected recorded consultation. Enter its actual agreed charge; no report fee or treatment price is invented.':'New consultations, verified laboratory orders and released standalone reports appear here for billing. Historical records are not automatically re-billed. Linked visit or lab reports do not create duplicate charges. Enter the actual approved service fee; no price is invented.');
+ if(handoff)p.classList.add('design-billing-handoff');
+ const candidates=await rpc(c,'kpm_clinical_charges',{h,op:'list',payload:{}});if(!isCurrent())return;
+ // The source RPC intentionally exposes only MRN and name (not patient ID).
+ // Match both the authorized MRN and the exact encounter ID. Never silently
+ // switch to another unbilled visit if this one is no longer eligible.
+ const rows=handoff?(focusPatient&&focusPatient.mrn?candidates.filter(x=>x.source_type==='consultation'&&x.source_id===encounterId&&x.mrn===focusPatient.mrn):[]):candidates;
+ if(handoff&&!rows.length)p.append(el('p','No unbilled charge is available for this selected consultation. It may already have an invoice. Review the selected patient’s existing bills before making any new charge.','notice'));
+ if(handoff&&rows.length&&!canIssue)p.append(el('p','Only authorized Billing staff may issue this service invoice.','notice'));
+ table(p,['Service','Patient / MRN','Description','Date'],rows.map(x=>[serviceLabels[x.source_type],x.patient+' / '+x.mrn,x.label,dt(x.service_at)]));
+ if(!canIssue||!rows.length)return;
+ const branches=await invoiceBranchChoices(c,h);if(!isCurrent())return;const f=form(p,'Issue categorized service invoice'),sel=input(f,'Service ready for billing','select',{required:true});options(sel,rows.map(x=>[x.source_type+'|'+x.source_id,serviceLabels[x.source_type]+' · '+x.patient+' · '+x.label]));
+ if(handoff)sel.value=rows[0].source_type+'|'+rows[0].source_id;
+ const amount=input(f,'Approved charge (₹)','number',{required:true,min:'0.01',max:'1000000',step:'0.01'}),s=live(p);
+ if(handoff)f.append(el('p','The consultation record does not store a clinician-entered price. Use the agreed clinic fee or a documented fee supplied by the doctor; existing issued charges are in the counter below.','muted'));
+ const invoiceBranch=input(f,'Invoice branch / address','select',{required:true});options(invoiceBranch,branches.options);invoiceBranch.value=branches.defaultValue;
+ submit(f,'Issue service invoice',async()=>{
+  const service=sel.value,row=rows.find(x=>x.source_type+'|'+x.source_id===service),branch=invoiceBranch.value,value=paise(amount.value);
+  if(!row||value<1||value>100000000)throw Error('Choose one eligible service and enter an approved fee');
+  if(!await confirm('Issue this service invoice for '+row.patient+' · MRN '+row.mrn+' at '+fmt(value)+'? This service can be billed only once. No payment recorded.')||!isCurrent()||sel.value!==service||invoiceBranch.value!==branch||paise(amount.value)!==value)return;
+  const result=await rpc(c,'kpm_clinical_charges_branch',{h,payload:{source_type:row.source_type,source_id:row.source_id,amount_minor:value},...branches.branch(branch)});
+  if(!result?.invoice_id)throw Error('Invoice issuance unconfirmed. Check the existing invoice before retrying.');
+  if(isCurrent()){notifyClinic('Invoice issued. No payment recorded.');if(onIssued)await onIssued(result.invoice_id,row);else reload();}
+ },s,isCurrent);
 }
