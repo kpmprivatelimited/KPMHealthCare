@@ -589,8 +589,8 @@
 #production-shell[data-patient-portal] #clinical-workspace:not([hidden]),#production-shell[data-patient-portal] #clinical-workspace .assigned-module{margin:0;padding:0;gap:14px}
 #clinical-workspace[data-assigned-design] .design-patient-home:not([hidden]){display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:24px;align-items:stretch;margin:0}
 #clinical-workspace .design-patient-home>.patient-overview-welcome{grid-column:1/-1;font-size:clamp(29px,3.4vw,44px);line-height:1.12;font-weight:750;letter-spacing:-1.2px;margin:0 0 8px;color:var(--ink,#0e2839)}
-#clinical-workspace[data-assigned-design] .design-patient-home>.patient-overview-card{min-width:0;grid-column:auto;border:1px solid var(--line,#c7d7dc);border-radius:12px;background:rgba(255,255,255,.93);overflow:hidden;box-shadow:0 3px 8px rgb(16 55 70 / 3%);padding:0;margin:0}
-#clinical-workspace[data-assigned-design] .design-patient-home>.patient-overview-reports{grid-column:1/-1}
+#clinical-workspace[data-assigned-design] .design-patient-home>section.patient-overview-card{min-width:0;grid-column:auto;border:1px solid var(--line,#c7d7dc);border-radius:12px;background:rgba(255,255,255,.93);overflow:hidden;box-shadow:0 3px 8px rgb(16 55 70 / 3%);padding:0;margin:0}
+#clinical-workspace[data-assigned-design] .design-patient-home>section.patient-overview-reports{grid-column:1/-1}
 #clinical-workspace .patient-overview-card-heading{display:flex;align-items:center;gap:12px;margin:0;padding:15px 20px;background:var(--theme-pale,#d9f1f0);color:var(--ink,#102e43);font-size:clamp(19px,2.1vw,27px);letter-spacing:-.5px;line-height:1.25}
 #clinical-workspace .patient-overview-card svg{width:25px;height:25px;flex:none;color:var(--theme-accent,#086e76)}
 #clinical-workspace .patient-overview-card-heading svg{width:31px;height:31px}
@@ -707,3 +707,6 @@
 #clinical-workspace[data-assigned-design] .design-billing-extra>summary{font-size:15px;font-weight:650;color:var(--theme-accent,var(--teal,#087e7a));cursor:pointer}
 #clinical-workspace[data-assigned-design] .design-billing-extra[open]>summary{margin-bottom:14px}
 #production-shell[data-assigned-design] .production-sidebar .nav>svg,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav>svg{width:21px;height:21px;flex:0 0 21px;vertical-align:middle;margin-inline-end:8px}
+
+#clinical-workspace[data-assigned-design] .design-pdf-canvas-view canvas{display:block;max-width:100%;height:auto;margin:10px auto 0;background:white;border:1px solid var(--line,#dce5e7);box-shadow:0 3px 12px #11223312}
+#clinical-workspace[data-assigned-design] .design-pdf-controls{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:10px}

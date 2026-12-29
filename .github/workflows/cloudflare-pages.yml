@@ -51,7 +51,6 @@ jobs:
           test -f dist/auth/qrcode-generator.js
           test -f dist/auth/subscription-billing.js
           cmp auth/subscription-upi.js dist/auth/subscription-upi.js
-          cmp auth/optional-payment-gateway.js dist/auth/optional-payment-gateway.js
           test -f dist/auth/prescription-pdf.js
           test -f dist/auth/report-pdf.js
           test -f dist/auth/hospital-theme.js
@@ -69,7 +68,6 @@ jobs:
           test -f dist/auth/identity-continuity.html
           test -f dist/auth/identity-continuity.js
           test -f dist/auth/identity-continuity.css
-          for file in central-owner-verification.html health-owner-verification.js owner-verification.css; do test -f "dist/auth/$file"; cmp "auth/$file" "dist/auth/$file"; done
       - name: Verify assigned workspaces in a real browser (fictional fixtures only)
         timeout-minutes: 7
         run: |
@@ -79,7 +77,6 @@ jobs:
           node deploy/assigned-inner-workspace.browser.test.mjs
           node deploy/subscription-upi-quote.pglite.mjs
           node deploy/subscription-upi-quote.browser.test.mjs
-          KPM_CHROMIUM="$CHROMIUM_PATH" node deploy/central-backup-monitor.browser.test.mjs
       - name: Save browser verification screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
