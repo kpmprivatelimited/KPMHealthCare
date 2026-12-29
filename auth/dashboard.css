@@ -651,3 +651,22 @@ body{font-family:Inter,system-ui,sans-serif}
 #clinical-workspace .kpm-physio-workspace .kpm-form-field :is(input,select,textarea):focus-visible{outline:2px solid #1b6485;outline-offset:2px}
 #clinical-workspace .kpm-physio-workspace .kpm-physio-clinician-fact{grid-column:1/-1;margin-top:4px}
 #clinical-workspace .kpm-physio-workspace :is(button.primary,button.secondary){min-height:44px}
+
+/* Central backup monitor only: no change to authentication or other pages. */
+#backup-monitor-panel .backup-subtitle{color:var(--muted);margin-bottom:18px}
+#backup-monitor-panel .backup-summary,#backup-monitor-panel .backup-product-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px;margin:0 0 20px}
+#backup-monitor-panel .backup-quota-card,#backup-monitor-panel .backup-product-card{min-width:0;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff;overflow-wrap:anywhere}
+#backup-monitor-panel .backup-quota-card{background:#f1f8f6;border-color:#a9d1c6}
+#backup-monitor-panel .backup-quota-card h3,#backup-monitor-panel .backup-product-card h3{font-size:16px;margin:0 0 10px;line-height:1.3}
+#backup-monitor-panel .backup-quota-value{font-size:clamp(25px,4vw,37px);font-weight:750;line-height:1.25;color:var(--dark);margin:0 0 6px}
+#backup-monitor-panel .backup-detail,#backup-monitor-panel .backup-meter-legend{font-size:13px;color:var(--muted);margin:0 0 8px}
+#backup-monitor-panel .backup-meter{width:100%;min-width:0;height:22px;accent-color:#086b63;margin:4px 0}
+#backup-monitor-panel .backup-unknown-meter{border:1px dashed #a2bcb7;border-radius:8px;padding:8px;color:#48605b;font-size:13px}
+#backup-monitor-panel .backup-product-heading{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+#backup-monitor-panel .backup-product-heading h3{margin:0}
+#backup-monitor-panel .backup-badge{font-size:12px;line-height:1.4;font-weight:700;border-radius:999px;padding:5px 9px}
+#backup-monitor-panel .backup-badge-verified{background:#d8f2e8;color:#175b3e}
+#backup-monitor-panel .backup-badge-pending{background:#edf1f0;color:#425751}
+#backup-monitor-panel .backup-badge-unknown{background:#fff0cf;color:#755016}
+#backup-monitor-panel .backup-size{font-size:14px;font-weight:650;margin:0 0 8px}
+@media(max-width:420px){#backup-monitor-panel .backup-quota-card,#backup-monitor-panel .backup-product-card{padding:13px}}

@@ -24,3 +24,8 @@ test('staged RPC no storage delete, no worker endpoint, super and AAL2 checks',(
  const page=readFileSync(new URL('../auth/production-setup.js',import.meta.url),'utf8');
  assert(page.includes("nav-backups').hidden=workspaceMode!=='super'"));assert(page.includes("tab==='backups'&&workspaceMode==='super'"));assert(page.includes('backupMonitor?.hide()'));
 });
+
+test('reporting groups stay distinct; vendor and partner are one shared data source',()=>{
+ const v=monitorView({quota_known:true,used_bytes:4612179,limit_bytes:16106127360,sections:{vendor_partner:{configured:true,byte_count:123,provenance:'verified_private_drive',verified_at:'2026-12-29T13:06:40Z'}}});
+ assert.equal(v.sections.length,4);assert.equal(v.sections.filter(s=>s.key==='vendor_partner').length,1);assert.equal(v.sections.filter(s=>s.configured).length,1);assert(v.percent>0&&v.percent<0.1);
+});
