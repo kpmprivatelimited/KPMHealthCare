@@ -91,7 +91,9 @@ declare admin boolean:=false; super boolean:=false; s kpm_private.hospital_upi_s
 begin
  super:=coalesce(kpm_private.is_platform_admin(),false) and coalesce(kpm_private.portal_session_verified(),false);
  admin:=coalesce(kpm_private.clinical_ready(h),false) and kpm_private.has_role(h,array['hospital_admin']::public.staff_role[]);
- if h is null or not(super or admin or(kpm_private.clinical_ready(h) and kpm_private.has_role(h,array['accountant','pharmacist']::public.staff_role[]))) then
+ if h is null or not (super or (kpm_private.clinical_ready(h) and
+   (admin or kpm_private.has_role(h,array['accountant','pharmacist']::public.staff_role[])) and
+   (kpm_private.custom_module_allowed(h,'billing') or kpm_private.custom_module_allowed(h,'pharmacy')))) then
   raise exception 'Authorized hospital billing access required' using errcode='42501';end if;
  select * into s from kpm_private.hospital_upi_settings where hospital_id=h;
  if op='get' then
@@ -102,7 +104,7 @@ begin
   'awaiting_renewal_count',case when super or admin then (select count(*) from kpm_private.gateway_attempts a where a.hospital_id=h and a.state='review' and a.review_reason='subscription_expired') else 0 end);
  end if;
  if op='request' then
-  if not admin or not coalesce(s.enabled and s.dynamic_enabled,false) or not kpm_private.plan_module_enabled(h,'billing') or payload->'accepted_hospital_fees' is distinct from 'true'::jsonb then
+  if not admin or not coalesce(s.enabled and s.dynamic_enabled,false) or not kpm_private.custom_module_allowed(h,'billing') or payload->'accepted_hospital_fees' is distinct from 'true'::jsonb then
    raise exception 'Hospital Admin must verify manual UPI and accept their own merchant fees first' using errcode='42501';end if;
   if s.gateway_enabled then raise exception 'Automatic verification already approved';end if;
   update kpm_private.hospital_upi_settings set gateway_requested_by=auth.uid(),gateway_requested_at=now() where hospital_id=h;
@@ -136,8 +138,8 @@ begin
  select * into inv from public.invoices where hospital_id=h and id=i and status='issued' and invoice_no not like 'DEMO-%' and currency='INR';
  if not found then raise exception 'Authorized issued invoice unavailable' using errcode='42501';end if;
  accounts:=kpm_private.has_role(h,array['accountant']::public.staff_role[]) and kpm_private.custom_module_allowed(h,'billing');
- pharmacy:=kpm_private.plan_module_enabled(h,'pharmacy') and exists(select 1 from public.pharmacy_dispensations d where d.hospital_id=h and d.invoice_id=i) and
- (kpm_private.has_role(h,array['hospital_admin']::public.staff_role[]) or (kpm_private.has_role(h,array['pharmacist']::public.staff_role[]) and kpm_private.assigned(h,inv.patient_id,array['pharmacist']::public.staff_role[]) and kpm_private.custom_module_allowed(h,'pharmacy')));
+ pharmacy:=kpm_private.custom_module_allowed(h,'pharmacy') and exists(select 1 from public.pharmacy_dispensations d where d.hospital_id=h and d.invoice_id=i) and
+ (kpm_private.has_role(h,array['hospital_admin']::public.staff_role[]) or kpm_private.pharmacy_invoice_allowed(h,i,inv.patient_id));
  if not(accounts or pharmacy) then raise exception 'Authorized invoice collection required' using errcode='42501';end if;
  select * into s from kpm_private.hospital_upi_settings where hospital_id=h;
  select * into a from kpm_private.gateway_attempts where hospital_id=h and invoice_id=i order by (state='review') desc,(state in('opening','active')) desc,created_at desc limit 1;
@@ -259,53 +261,34 @@ end $f$;
 revoke all on function kpm_private.gateway_manual_payment_guard() from public,anon,authenticated,service_role;
 create trigger gateway_manual_payment_guard before insert or update on public.payments for each row execute function kpm_private.gateway_manual_payment_guard();
 
--- Block new manual QR display for an unresolved automatic reservation.
-create or replace function kpm_private.hospital_upi_action(h uuid,op text,payload jsonb) returns jsonb
-language plpgsql security definer set search_path='' as $f$
-declare editor boolean;path text;handle text;payee text;workspace_name text;invoice_key uuid;patient uuid;balance numeric;setting kpm_private.hospital_upi_settings%rowtype;
-begin
- if not kpm_private.clinical_ready(h) or not kpm_private.has_role(h,array['hospital_admin','accountant','pharmacist']::public.staff_role[]) then raise exception 'Authorized hospital payment access required' using errcode='42501';end if;
- editor:=kpm_private.has_role(h,array['hospital_admin']::public.staff_role[]);
- select coalesce(b.display_name,x.name) into workspace_name from public.hospitals x left join kpm_private.hospital_branding b on b.hospital_id=x.id where x.id=h;
- if op='get' then return coalesce((select jsonb_build_object('enabled',enabled,'dynamic_enabled',dynamic_enabled,'upi_id',upi_id,'payee_name',payee_name,'workspace_name',workspace_name,'qr_path',case when enabled then qr_path end,'editable',editor,'verified_at',verified_at) from kpm_private.hospital_upi_settings where hospital_id=h and (enabled or editor)),jsonb_build_object('enabled',false,'dynamic_enabled',false,'workspace_name',workspace_name,'editable',editor));end if;
- if op='quote' then
-  invoice_key:=(payload->>'invoice_id')::uuid;
-  select i.patient_id into patient from public.invoices i where i.hospital_id=h and i.id=invoice_key and i.status='issued' and i.invoice_no not like 'DEMO-%';
-  if not found then raise exception 'Authorized issued invoice unavailable' using errcode='42501';end if;
-  if not kpm_private.has_role(h,array['accountant']::public.staff_role[]) then
-   if not exists(select 1 from public.pharmacy_dispensations d where d.hospital_id=h and d.invoice_id=invoice_key)
-    or (not editor and not kpm_private.assigned(h,patient,array['pharmacist']::public.staff_role[])) then raise exception 'Authorized pharmacy invoice unavailable' using errcode='42501';end if;
-  end if;
-  if exists(select 1 from kpm_private.gateway_attempts a where a.hospital_id=h and a.invoice_id=invoice_key and a.state in('opening','active','review')) then
+-- Precisely patch the CURRENT manual UPI function, not an older source
+-- snapshot. Preserve existing custom plan, doctor-admin, routed pharmacy,
+-- direct quote, expiry, permissions and other future compatible guards.
+-- Require the reviewed live authorization anchors and a unique insertion
+-- point; any unknown definition fails closed before altering this function.
+do $patch$
+declare current_definition text; patched_definition text;
+ anchor text:=$anchor$  select * into setting from kpm_private.hospital_upi_settings where hospital_id=h and enabled and dynamic_enabled;$anchor$;
+ addition text:=$addition$  if exists(select 1 from kpm_private.gateway_attempts a where a.hospital_id=h and a.invoice_id=invoice_key and a.state in('opening','active','review')) then
    raise exception 'An automatic QR is unresolved. Verify or close it before opening a manual QR.';
   end if;
-  select * into setting from kpm_private.hospital_upi_settings where hospital_id=h and enabled and dynamic_enabled;
-  if not found then raise exception 'Ask Hospital Admin to configure and verify the hospital UPI ID for amount-specific QR';end if;
-  select coalesce(sum(x.quantity::numeric*x.unit_amount_minor),0)-(select coalesce(sum(p.amount_minor),0) from public.payments p where p.hospital_id=h and p.invoice_id=invoice_key and p.status='confirmed') into balance from public.invoice_items x where x.hospital_id=h and x.invoice_id=invoice_key;
-  if balance is null or balance<1 or balance>9007199254740991 or balance<>trunc(balance) then raise exception 'No valid outstanding amount for this invoice';end if;
-  return jsonb_build_object('invoice_id',invoice_key,'amount_minor',balance,'upi_id',setting.upi_id,'payee_name',setting.payee_name,'workspace_name',workspace_name,'reference',replace(gen_random_uuid()::text,'-',''));
+$addition$;
+begin
+ current_definition:=pg_get_functiondef('kpm_private.hospital_upi_action(uuid,text,jsonb)'::regprocedure);
+ if position($module$ if not (kpm_private.custom_module_allowed(h,'billing') or kpm_private.custom_module_allowed(h,'pharmacy')) then raise exception 'Module not authorized' using errcode='42501';end if;$module$ in current_definition)=0
+  or position($accountant$  if not (kpm_private.has_role(h,array['accountant']::public.staff_role[]) and kpm_private.custom_module_allowed(h,'billing')) then$accountant$ in current_definition)=0
+  or position($pharmacy$   if not kpm_private.custom_module_allowed(h,'pharmacy') or not exists(select 1 from public.pharmacy_dispensations d where d.hospital_id=h and d.invoice_id=invoice_key)
+    or (not editor and not kpm_private.pharmacy_invoice_allowed(h,invoice_key,patient)) then raise exception 'Authorized pharmacy invoice unavailable' using errcode='42501';end if;$pharmacy$ in current_definition)=0
+  or length(current_definition)-length(replace(current_definition,anchor,''))<>length(anchor)
+  or position(addition in current_definition)>0 then
+  raise exception 'Manual UPI authorization/quote function changed; review before applying optional gateway' using errcode='55000';
  end if;
- if not editor then raise exception 'Only Hospital Admin can change the receiving UPI account' using errcode='42501';end if;
- if op in ('save','save_dynamic') then
-  if payload->>'verified' is distinct from 'true' then raise exception 'Independently verify the authorized hospital receiving account first';end if;
-  path:=payload->>'qr_path';handle:=btrim(coalesce(payload->>'upi_id',''));payee:=btrim(coalesce(payload->>'payee_name',''));
-  if length(payee) not between 2 and 100 or payee ~ '[[:cntrl:]]' or handle !~ '^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,64}$' or length(handle)>128 then raise exception 'Enter valid hospital UPI ID and bank-verified payee name';end if;
-  if op='save' then
-   if path is null or split_part(path,'/',1)<>h::text or not kpm_private.hospital_upi_qr_access(path,true)
-     or not exists(select 1 from storage.objects where bucket_id='kpm-hospital-upi-qr' and name=path and owner_id=auth.uid()::text)
-     then raise exception 'Upload the verified bank-issued QR';end if;
-  else
-   path:=null;
-  end if;
-  insert into kpm_private.hospital_upi_settings(hospital_id,upi_id,payee_name,qr_path,enabled,verified_by,dynamic_enabled) values(h,handle,payee,path,true,auth.uid(),op='save_dynamic')
-  on conflict(hospital_id) do update set upi_id=excluded.upi_id,payee_name=excluded.payee_name,qr_path=excluded.qr_path,enabled=true,verified_by=excluded.verified_by,verified_at=now(),dynamic_enabled=excluded.dynamic_enabled;
- elsif op='disable' then update kpm_private.hospital_upi_settings set enabled=false,verified_by=auth.uid(),verified_at=now() where hospital_id=h;
- else raise exception 'UPI action unavailable';end if;
- insert into public.audit_events(hospital_id,actor_id,entity,operation,record_id) values(h,auth.uid(),'hospital_upi',upper(op),h::text);
- return jsonb_build_object('ok',true);
-end;$f$;
-
-
+ patched_definition:=replace(current_definition,anchor,addition||anchor);
+ execute patched_definition;
+ if pg_get_functiondef('kpm_private.hospital_upi_action(uuid,text,jsonb)'::regprocedure) is distinct from patched_definition then
+  raise exception 'Manual UPI patch verification failed; no role change permitted' using errcode='55000';
+ end if;
+end $patch$;
 
 -- Exceptional owner-side reconciliation. No API grant, no browser access,
 -- no automatic ledger receipt or bank action. Operator must verify the exact

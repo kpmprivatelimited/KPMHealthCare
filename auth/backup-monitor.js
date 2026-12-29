@@ -8,6 +8,14 @@ const TREND_MODES=Object.freeze({line:'Line chart',area:'Area chart',bar:'Groupe
 const TREND_PREF='kpm.monitor.storageTrendFormat.v1',MiB=1048576;
 const WEBSITE_MODES=Object.freeze({circle:'Circle chart',horizontal:'Horizontal bars',vertical:'Vertical bars',tiles:'Website status tiles'});
 const WEBSITE_PREF='kpm.monitor.websiteReachabilityFormat.v1';
+const BACKUP_MODES=Object.freeze({meter:'Original meter',circle:'Circle chart',horizontal:'Horizontal bars',vertical:'Vertical bars',tiles:'Status tiles'});
+const BACKUP_PREF='kpm.monitor.backupCoverageFormat.v1';
+const HISTORY_MODES=Object.freeze({cards:'Original cards',table:'History table',timeline:'Compact timeline'}),HISTORY_PREF='kpm.monitor.downtimeHistoryFormat.v1';
+const BACKUP_COVERAGE=Object.freeze({
+ verified:{label:'Verified private Drive',short:'Verified',color:'#176b62'},
+ none:{label:'No backup',short:'No backup',color:'#a93645'},
+ unknown:{label:'Unknown / not verified',short:'Unknown',color:'#637873'}
+});
 const SHORT_STORAGE_LABELS=Object.freeze({healthcare_postgres:'Health Care',marketplace:'Marketplace',crm:'CRM',auth:'Auth',support:'Support'});
 const TREND_COLORS=Object.freeze({healthcare_postgres:'#176b62',marketplace:'#345c99',crm:'#95600e',auth:'#7554a3',support:'#a43c61'});
 const fmtTrendBytes=n=>(n/MiB).toFixed(n>100*MiB?1:2)+' MiB';
@@ -90,11 +98,16 @@ export function monitorView(state){
 const fmtSize=v=>v===null?'Unknown':v>=1073741824?(v/1073741824).toFixed(2)+' GiB':(v/1048576).toFixed(2)+' MiB';
 const fmtPercent=v=>v===null?'Unknown':v===0?'0%':v<.01?'<0.01%':v.toFixed(v<1?2:1)+'%';
 const statusFor=s=>!s.reported?'Backup status unknown':!s.configured?'No backup':s.provenance==='Verified private Drive'?'Verified private Drive':s.provenance?.startsWith('Historical')?'Historical artifact only':'Verification unknown';
+export function backupCoverageView(state){
+ const sections=state.sections.map(s=>({...s,status:statusFor(s),category:statusFor(s)==='Verified private Drive'?'verified':statusFor(s)==='No backup'?'none':'unknown'}));
+ const counts=Object.fromEntries(Object.keys(BACKUP_COVERAGE).map(k=>[k,sections.filter(s=>s.category===k).length]));
+ return {sections,counts,total:sections.length};
+}
 const fmtDate=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():'Unknown';
 export function createBackupMonitor({host,client,allowed}){
  let generation=0,active=false,metadataTimer=null,ageTimer=null,metadataBusy=false;
- let trendMode='line',trendDetails=false,websiteMode='circle';
- try{const saved=localStorage.getItem(TREND_PREF);if(Object.hasOwn(TREND_MODES,saved))trendMode=saved;const websiteSaved=localStorage.getItem(WEBSITE_PREF);if(Object.hasOwn(WEBSITE_MODES,websiteSaved))websiteMode=websiteSaved;}catch{}
+ let trendMode='line',trendDetails=false,websiteMode='circle',backupMode='meter',historyOpen=true,historyMode='cards';
+ try{const saved=localStorage.getItem(TREND_PREF);if(Object.hasOwn(TREND_MODES,saved))trendMode=saved;const websiteSaved=localStorage.getItem(WEBSITE_PREF);if(Object.hasOwn(WEBSITE_MODES,websiteSaved))websiteMode=websiteSaved;const backupSaved=localStorage.getItem(BACKUP_PREF);if(Object.hasOwn(BACKUP_MODES,backupSaved))backupMode=backupSaved;const historySaved=localStorage.getItem(HISTORY_PREF);if(Object.hasOwn(HISTORY_MODES,historySaved))historyMode=historySaved;}catch{}
  const node=(tag,text,css)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(css)e.className=css;return e;};
  const btn=(label,fn)=>{const b=node('button',label,'secondary');b.type='button';b.addEventListener('click',fn);return b;};
  const valid=seq=>active&&seq===generation&&allowed();
@@ -178,9 +191,47 @@ export function createBackupMonitor({host,client,allowed}){
    grid.append(card);
   }
   const history=node('section',undefined,'monitor-incidents');history.append(node('h3','Observed downtime history'));
-  const incidents=raw?.scope==='public_http_sampled'&&Array.isArray(raw.recent_incidents)?raw.recent_incidents.filter(i=>Object.hasOwn(WEBSITE_LABELS,i.source)).slice(0,30):[];
-  if(!incidents.length)history.append(node('p',rows.some(r=>r.fresh)?'No confirmed incidents reported yet. Brief outages between samples may be missed.':'Awaiting genuine website telemetry.','backup-detail'));
-  for(const i of incidents){const knownIssue=knownInitialAliasIncident(i),box=node('article',undefined,'monitor-incident');box.append(node('strong',WEBSITE_LABELS[i.source]),...(knownIssue?[node('p','Initial monitor routing issue: independent public website checks returned HTTP 200. Not verified downtime. Raw history retained.','monitor-probe-note')]:[]),node('p','First observed failure: '+fmtDate(i.started_at)),node('p','Confirmed: '+fmtDate(i.confirmed_at)+' · Last failed sample: '+fmtDate(i.last_failed_at)),node('p',i.recovered_at?'Recovery first observed: '+fmtDate(i.recovered_at):'Recovery not yet observed'));const start=Date.parse(i.started_at),end=Date.parse(i.recovered_at||i.last_failed_at);if(Number.isFinite(start)&&Number.isFinite(end)&&end>=start)box.append(node('p',(knownIssue?'Observed probe issue span: ':'Observed span: ')+Math.floor((end-start)/60000)+'m '+Math.floor((end-start)%60000/1000)+'s'+(i.sampling_gap?' · sampling gap, exact downtime unknown':' · sampled estimate, not exact outage duration')));history.append(box);}
+  const historyAvailable=raw?.scope==='public_http_sampled'&&Array.isArray(raw.recent_incidents);
+  const incidents=historyAvailable?raw.recent_incidents.filter(i=>i&&Object.hasOwn(WEBSITE_LABELS,i.source)).slice(0,30):[];
+  const knownIssues=incidents.filter(knownInitialAliasIncident).length,confirmedCount=incidents.length-knownIssues;
+  const freshCount=rows.filter(r=>r.fresh).length,latest=rows.filter(r=>r.checkedAt).map(r=>r.checkedAt).sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
+  const historyStatus=node('p',latest?'Latest observed website check (UTC): '+fmtDate(latest):'Latest observed website check: Unknown','backup-detail monitor-history-latest');
+  if(latest){const age=node('span',' · '+ageLabel(latest));age.dataset.monitorAge=latest;historyStatus.append(age);}
+  historyStatus.append(node('span',' · '+freshCount+' / '+rows.length+' current valid samples'));
+  history.append(historyStatus);
+  const historyMessage=!historyAvailable?'Awaiting genuine incident history telemetry.':confirmedCount===0&&counts.up===rows.length?'No new confirmed downtime in available incident history. All '+rows.length+' latest public portal samples are reachable.':confirmedCount===0?'No confirmed downtime rows in available incident history; '+freshCount+' / '+rows.length+' current valid samples. Current or unobserved outages cannot be ruled out.':confirmedCount+' recorded incident(s), excluding known initial monitor routing issues; '+counts.down+' currently sampled down.';
+  history.append(node('p',historyMessage,'backup-detail monitor-history-status'),node('p','History records observed failure and recovery transitions only. Healthy checks update the latest timestamp and daily counts, not incident rows. Brief outages between samples may be missed.','backup-detail'));
+  const details=node('details',undefined,'monitor-history-details'),view=node('summary');
+  details.open=historyOpen;const updateHistoryControl=()=>{view.textContent=(details.open?'Hide history':'View history')+' · '+incidents.length+' record(s)'+(knownIssues?' · '+knownIssues+' probe issue(s)':'');};
+  updateHistoryControl();view.addEventListener('click',()=>{historyOpen=!details.open;});details.addEventListener('toggle',()=>{if(details.isConnected)historyOpen=details.open;updateHistoryControl();});
+  const historyControls=node('div',undefined,'monitor-trend-controls monitor-history-controls'),historyLabel=node('label','History view'),historySelect=node('select');
+  historySelect.setAttribute('aria-label','Observed downtime history view');
+  for(const [key,text] of Object.entries(HISTORY_MODES)){const opt=node('option',text);opt.value=key;historySelect.append(opt);}
+  historySelect.value=historyMode;historyLabel.append(historySelect);historyControls.append(historyLabel);
+  const historyRecords=node('div',undefined,'monitor-history-records');
+  const probeNote='Initial monitor routing issue: independent public website checks returned HTTP 200. Not verified downtime. Raw history retained.';
+  const incidentSpan=i=>{const start=Date.parse(i.started_at),end=Date.parse(i.recovered_at||i.last_failed_at);return Number.isFinite(start)&&Number.isFinite(end)&&end>=start?(knownInitialAliasIncident(i)?'Observed probe issue span: ':'Observed span: ')+Math.floor((end-start)/60000)+'m '+Math.floor((end-start)%60000/1000)+'s'+(i.sampling_gap?' · sampling gap, exact downtime unknown':' · sampled estimate, not exact outage duration'):'Observed span: Unknown';};
+  const recoveryText=i=>i.recovered_at?'Recovery first observed: '+fmtDate(i.recovered_at):'Recovery not yet observed';
+  function drawHistory(){
+   historyRecords.replaceChildren();historyRecords.dataset.format=historyMode;
+   if(!incidents.length){historyRecords.append(node('p',historyAvailable?'No incident or probe-issue rows recorded in the available history.':'Awaiting genuine website telemetry.','backup-detail'));return;}
+   if(historyMode==='table'){
+    const wrapper=node('div',undefined,'monitor-history-table-scroll');wrapper.tabIndex=0;wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','Observed incident history table, scroll horizontally on small screens');
+    const table=node('table',undefined,'monitor-history-table'),caption=node('caption','Observed incident and probe-issue records (UTC)'),head=node('thead'),header=node('tr'),body=node('tbody');
+    for(const col of ['Reporting portal','Type','Observed failure times','Recovery','Observed span']){const th=node('th',col);th.scope='col';header.append(th);}head.append(header);table.append(caption,head,body);
+    for(const i of incidents){const tr=node('tr'),title=node('th',WEBSITE_LABELS[i.source]);title.scope='row';const dates=node('td'),list=node('dl',undefined,'monitor-history-table-dates');
+    for(const [label,stamp] of [['First failed',i.started_at],['Confirmed',i.confirmed_at],['Last failed',i.last_failed_at]])list.append(node('dt',label),node('dd',fmtDate(stamp)));dates.append(list);
+    tr.append(title,node('td',knownInitialAliasIncident(i)?probeNote:'Observed incident'),dates,node('td',i.recovered_at?fmtDate(i.recovered_at):'Not yet observed'),node('td',incidentSpan(i)));body.append(tr);}
+    wrapper.append(table);historyRecords.append(wrapper);
+   }else if(historyMode==='timeline'){
+    const list=node('ol',undefined,'monitor-history-timeline');
+    for(const i of incidents){const knownIssue=knownInitialAliasIncident(i),entry=node('li',undefined,'monitor-history-event'),head=node('div',undefined,'monitor-history-event-head');head.append(node('strong',WEBSITE_LABELS[i.source]),node('span',knownIssue?'Probe issue — not verified downtime':i.recovered_at?'Observed recovery':'Recovery unobserved','backup-badge '+(knownIssue?'backup-badge-unknown':i.recovered_at?'backup-badge-verified':'backup-badge-unknown')));entry.append(head,...(knownIssue?[node('p',probeNote,'monitor-probe-note')]:[]));const events=node('dl',undefined,'monitor-history-event-dates');for(const [label,value] of [['First failed',fmtDate(i.started_at)],['Confirmed',fmtDate(i.confirmed_at)],['Last failed',fmtDate(i.last_failed_at)],['Recovery',i.recovered_at?fmtDate(i.recovered_at):'Not yet observed']])events.append(node('dt',label),node('dd',value));entry.append(events,node('p',incidentSpan(i),'backup-detail'));list.append(entry);}historyRecords.append(list);
+   }else{
+    for(const i of incidents){const knownIssue=knownInitialAliasIncident(i),box=node('article',undefined,'monitor-incident');box.append(node('strong',WEBSITE_LABELS[i.source]),...(knownIssue?[node('p',probeNote,'monitor-probe-note')]:[]),node('p','First observed failure: '+fmtDate(i.started_at)),node('p','Confirmed: '+fmtDate(i.confirmed_at)+' · Last failed sample: '+fmtDate(i.last_failed_at)),node('p',recoveryText(i)));const span=incidentSpan(i);if(span!=='Observed span: Unknown')box.append(node('p',span));historyRecords.append(box);}
+   }
+  }
+  historySelect.addEventListener('change',()=>{if(Object.hasOwn(HISTORY_MODES,historySelect.value)){historyMode=historySelect.value;try{localStorage.setItem(HISTORY_PREF,historyMode);}catch{}drawHistory();}});
+  details.append(view,historyControls,historyRecords);history.append(details);drawHistory();
   panel.replaceChildren(node('h3','Website & downtime monitor'),node('p','Direct public portal HTTP checks every minute once activated. Two consecutive failed samples can indicate a possible public portal outage; routing or redirect failures are probe issues,  short or unobserved outages may be missed. Display age updates every second without sending requests. No login, orders, or database records are accessed.','backup-detail'),summary,visual,daily,grid,history);
  }
  function renderMetadata(panel,raw,storage){
@@ -360,14 +411,49 @@ export function createBackupMonitor({host,client,allowed}){
    meter.setAttribute('aria-label','Account-wide storage used');meter.setAttribute('aria-valuetext',fmtPercent(state.percent)+' used; warning threshold 90%');
    quota.append(meter,node('p','0% used • Warning at 90% • 100% used','backup-meter-legend'));
   }else quota.append(node('div','Waiting for verified telemetry','backup-unknown-meter'));
-  const coverage=node('article',undefined,'backup-quota-card');
-  const verified=state.sections.filter(s=>statusFor(s)==='Verified private Drive').length;
+  const coverage=node('article',undefined,'backup-quota-card backup-coverage-card');
+  const backup=backupCoverageView(state),verified=backup.counts.verified;
   coverage.append(node('h3','Verified Drive coverage'),node('p',String(verified)+' / '+state.sections.length,'backup-quota-value'),
    node('p','Distinct reporting groups with verified Drive metadata; not a count of accounts or a proof of restore.','backup-detail'));
   const coverageMeter=node('meter',undefined,'backup-meter');coverageMeter.min=0;coverageMeter.max=state.sections.length;coverageMeter.value=verified;
   coverageMeter.setAttribute('aria-label','Reporting groups with verified private Drive metadata');
   coverageMeter.setAttribute('aria-valuetext',verified+' of '+state.sections.length+' reporting groups');
-  coverage.append(coverageMeter,node('p','Vendor and partner share a reporting group; no duplicate storage totals.','backup-detail'));
+  const coverageControls=node('div',undefined,'monitor-trend-controls backup-coverage-controls'),coverageLabel=node('label','Graph format'),coverageSelect=node('select');
+  coverageSelect.setAttribute('aria-label','Central backup coverage graph format');
+  for(const [value,label] of Object.entries(BACKUP_MODES)){const opt=node('option',label);opt.value=value;coverageSelect.append(opt);}
+  coverageSelect.value=backupMode;coverageLabel.append(coverageSelect);coverageControls.append(coverageLabel);
+  const coverageGraph=node('div',undefined,'backup-coverage-format');
+  const distributionLabel='Backup coverage by reporting group: '+Object.entries(BACKUP_COVERAGE).map(([k,v])=>v.label+' '+backup.counts[k]).join(', ');
+  const countName=k=>backup.counts[k]+' / '+backup.total;
+  function drawBackupCoverage(){
+   coverageGraph.replaceChildren();coverageGraph.dataset.format=backupMode;
+   if(backupMode==='meter'){
+    coverageGraph.append(coverageMeter);
+   }else if(backupMode==='circle'){
+    const layout=node('div',undefined,'monitor-chart-layout backup-coverage-donut-layout'),ring=node('div',undefined,'monitor-donut backup-coverage-donut');
+    ring.setAttribute('role','img');ring.setAttribute('aria-label',distributionLabel);
+    let position=0;const slices=[];
+    for(const [key,info] of Object.entries(BACKUP_COVERAGE)){const count=backup.counts[key];if(!count)continue;const end=position+count/backup.total*100;slices.push(info.color+' '+position+'% '+end+'%');position=end;}
+    ring.style.background='conic-gradient('+slices.join(',')+')';
+    const center=node('div',undefined,'monitor-donut-center');center.append(node('strong',countName('verified')),node('span','Verified groups'));ring.append(center);
+    const legend=node('div',undefined,'backup-coverage-legend');
+    for(const [key,info] of Object.entries(BACKUP_COVERAGE)){const row=node('div',undefined,'backup-coverage-leg-row'),dot=node('span',undefined,'monitor-color-dot');dot.style.background=info.color;row.append(dot,node('span',info.label),node('strong',countName(key)));legend.append(row);}
+    layout.append(ring,legend);coverageGraph.append(layout);
+   }else if(backupMode==='horizontal'){
+    const chart=node('div',undefined,'backup-coverage-horizontal');chart.setAttribute('role','img');chart.setAttribute('aria-label',distributionLabel);
+    for(const [key,info] of Object.entries(BACKUP_COVERAGE)){const line=node('div',undefined,'backup-coverage-bar'),head=node('div',undefined,'backup-coverage-leg-row'),dot=node('span',undefined,'monitor-color-dot');dot.style.background=info.color;head.append(dot,node('span',info.label),node('strong',countName(key)));const track=node('div',undefined,'monitor-bar-track'),fill=node('span',undefined,'monitor-bar-fill');fill.style.width=(backup.counts[key]/backup.total*100)+'%';fill.style.background=info.color;track.append(fill);line.append(head,track);chart.append(line);}coverageGraph.append(chart);
+   }else if(backupMode==='vertical'){
+    const chart=node('div',undefined,'backup-coverage-columns');chart.setAttribute('role','img');chart.setAttribute('aria-label',distributionLabel);
+    for(const [key,info] of Object.entries(BACKUP_COVERAGE)){const col=node('div',undefined,'backup-coverage-column'),track=node('div',undefined,'backup-coverage-column-track'),fill=node('span');fill.style.height=(backup.counts[key]/backup.total*100)+'%';fill.style.background=info.color;track.append(fill);col.append(node('strong',countName(key)),track,node('span',info.short));chart.append(col);}coverageGraph.append(chart);
+   }else{
+    const tiles=node('div',undefined,'backup-coverage-tiles');
+    for(const item of backup.sections){const tile=node('article',undefined,'backup-coverage-tile'),dot=node('span',undefined,'monitor-color-dot'),head=node('div',undefined,'backup-coverage-tile-head');dot.style.background=BACKUP_COVERAGE[item.category].color;tile.style.setProperty('--backup-coverage-accent',BACKUP_COVERAGE[item.category].color);head.append(dot,node('strong',item.label));tile.append(head,node('p',item.status,'backup-coverage-tile-status'));tiles.append(tile);}coverageGraph.append(tiles);
+   }
+   if(backupMode!=='meter')coverageGraph.append(node('p','Reporting groups, not storage capacity or account count. Unknown includes historical artifacts without verified Drive provenance. This is not proof of restore or rollback availability.','backup-detail backup-coverage-note'));
+  }
+  coverageSelect.addEventListener('change',()=>{if(Object.hasOwn(BACKUP_MODES,coverageSelect.value)){backupMode=coverageSelect.value;try{localStorage.setItem(BACKUP_PREF,backupMode);}catch{}drawBackupCoverage();}});
+  coverage.append(coverageControls,coverageGraph,node('p','Vendor and partner share a reporting group; no duplicate storage totals.','backup-detail'));
+  drawBackupCoverage();
   summary.append(quota,coverage);
   const section=node('section',undefined,'backup-product-grid');section.setAttribute('aria-label','Product backup coverage');
   const renderCard=(s,label,shared=false,primary=true)=>{

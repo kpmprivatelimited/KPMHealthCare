@@ -33,7 +33,19 @@ try{for(const width of [1280,320]){
  assert.equal(await page.getByText('Awaiting live telemetry',{exact:true}).count(),5);
  assert.equal(await page.getByRole('heading',{name:'Monitor',exact:true}).count(),1);
  assert.match(await page.locator('.website-daily').innerText(),/No actual daily samples yet/);
+ for(const format of ['table','timeline','cards']){
+   await page.getByLabel('Observed downtime history view').selectOption(format);
+   assert.match(await page.locator('.monitor-history-records').innerText(),/Awaiting genuine website telemetry/);
+   assert.equal(await page.locator('.monitor-incident,.monitor-history-event,.monitor-history-table tbody tr').count(),0);
+ }
+
  assert.equal(await page.getByRole('navigation',{name:'Monitor sections'}).getByRole('button').count(),3);
+ assert.equal(await page.getByLabel('Central backup coverage graph format').locator('option').count(),5);
+ assert.equal(await page.getByLabel('Central backup coverage graph format').inputValue(),'meter');
+ assert.equal(await page.getByLabel('Reporting groups with verified private Drive metadata').count(),1);
+ await page.getByLabel('Central backup coverage graph format').selectOption('circle');
+ assert.match(await page.locator('.backup-coverage-donut').getAttribute('aria-label'),/Verified private Drive 0.*No backup 0.*Unknown \/ not verified 4/);
+ await page.getByLabel('Central backup coverage graph format').selectOption('meter');
  assert.equal(await page.getByLabel('Storage graph format').locator('option').count(),5);
  assert.equal(await page.getByLabel('Website reachability graph format').locator('option').count(),4);
  await page.getByLabel('Storage graph format').selectOption('circle');
@@ -104,6 +116,43 @@ try{for(const width of [1280,320]){
  assert.equal(await page.locator('.website-latency-chart .monitor-bar-fill').count(),2);
  assert.match(await page.locator('.website-daily').innerText(),/8 reachable checks · 2 failed checks · 80.0% of observed checks reachable/);
  assert.match(await page.locator('#monitor').innerText(),/Recovery first observed: 2026-12-29T13:42:00.000Z/);
+ assert.equal(await page.locator('.monitor-history-details').getAttribute('open'),'');
+ assert.match(await page.locator('.monitor-history-latest').innerText(),/2026-12-29T13:42:00.000Z.*2 \/ 4 current valid samples/);
+ await page.locator('.monitor-history-details summary').click();
+ await page.waitForFunction(()=>!document.querySelector('.monitor-history-details').open&&document.querySelector('.monitor-history-details summary').textContent.startsWith('View history'));
+ assert.match(await page.locator('.monitor-history-details summary').innerText(),/View history/);
+ const historyCalls=await page.evaluate(()=>calls.length);
+ await page.evaluate(()=>window.monitorTimer());await page.waitForFunction(n=>calls.length===n+3&&!document.querySelector('.monitor-history-details').open,historyCalls);
+ assert.equal(await page.locator('.monitor-history-details').getAttribute('open'),null);
+ await page.locator('.monitor-history-details summary').click();
+ await page.waitForFunction(()=>document.querySelector('.monitor-history-details').open&&document.querySelector('.monitor-history-details summary').textContent.startsWith('Hide history'));
+ await page.evaluate(()=>{window.savedSite=window.siteStatus;window.siteStatus={scope:'public_http_sampled',sources:Object.fromEntries(['healthcare','ecommerce','crm','vendor_partner'].map(k=>[k,{checked_at:'2026-12-29T15:44:56Z',fresh:true,state:'up',http_status:200,latency_ms:50}])),recent_incidents:[{source:'healthcare',started_at:'2026-12-29T15:22:01.227Z',confirmed_at:'2026-12-29T15:23:01Z',last_failed_at:'2026-12-29T15:27:01Z',recovered_at:'2026-12-29T15:28:01Z'}]};window.monitorTimer();});
+ await page.getByText('No new confirmed downtime in available incident history.',{exact:false}).waitFor();
+ assert.equal(await page.locator('.monitor-history-details').getAttribute('open'),'');
+ assert.match(await page.locator('.monitor-history-latest').innerText(),/2026-12-29T15:44:56.000Z.*4 \/ 4 current valid samples/);
+ assert.equal(await page.locator('.monitor-probe-note').count(),1);
+ assert.match(await page.locator('.monitor-probe-note').innerText(),/Not verified downtime/);
+ const viewBefore=await page.evaluate(()=>calls.length);
+ for(const format of ['table','timeline','cards']){
+  await page.getByLabel('Observed downtime history view').selectOption(format);
+  assert.equal(await page.locator('.monitor-history-records').getAttribute('data-format'),format);
+  assert.match(await page.locator('.monitor-history-records').innerText(),/Not verified downtime/);
+  assert.match(await page.locator('.monitor-history-records').innerText(),/2026-12-29T15:28:01.000Z/);
+  if(format==='table')assert.equal(await page.locator('.monitor-history-table tbody tr').count(),1);
+  if(format==='timeline')assert.equal(await page.locator('.monitor-history-event').count(),1);
+  if(format==='cards')assert.equal(await page.locator('.monitor-incident').count(),1);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+ }
+ assert.equal(await page.evaluate(()=>calls.length),viewBefore);
+ await page.getByLabel('Observed downtime history view').selectOption('timeline');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('kpm.monitor.downtimeHistoryFormat.v1')),'timeline');
+ await page.evaluate(async()=>{monitor.hide();window.monitor=makeMonitor();await monitor.show();});
+ assert.equal(await page.getByLabel('Observed downtime history view').inputValue(),'timeline');
+ await page.getByLabel('Observed downtime history view').selectOption('cards');
+
+ await page.evaluate(()=>{window.siteStatus=window.savedSite;window.monitorTimer();});
+ await page.getByText('Recovery first observed: 2026-12-29T13:42:00.000Z',{exact:true}).waitFor();
+
  assert.equal(await page.evaluate(()=>{const n=calls.length;window.ageTick();return calls.length-n;}),0);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
  assert.equal(await page.getByLabel('Account-wide storage used').count(),0);
@@ -113,6 +162,28 @@ try{for(const width of [1280,320]){
  assert.equal(await page.getByText('Shared snapshot size: 1.00 MiB',{exact:true}).count(),1);
  assert.match(await page.locator('#monitor').innerText(),/1 \/ 4/);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+ // Central Backup modes are independent, count reporting groups rather than duplicate product cards, and never write or call the API.
+ await page.evaluate(async()=>{window.payload={quota_known:true,used_bytes:4612179,limit_bytes:16106127360,sections:{healthcare:{configured:true,provenance:'verified_private_drive'},ecommerce:{configured:false},crm:{configured:true,provenance:'private_github_artifact'},vendor_partner:{configured:false}}};await monitor.show();});
+ const backupBefore=await page.evaluate(()=>calls.length);
+ for(const format of ['circle','horizontal','vertical','tiles','meter']){
+  await page.getByLabel('Central backup coverage graph format').selectOption(format);
+  assert.equal(await page.locator('.backup-coverage-format').getAttribute('data-format'),format);
+  assert.equal(await page.locator('#monitor-central-backup .backup-product-card').count(),5);
+  if(format==='circle'){assert.equal(await page.locator('.backup-coverage-donut').count(),1);assert.match(await page.locator('.backup-coverage-donut').getAttribute('aria-label'),/Verified private Drive 1.*No backup 2.*Unknown \/ not verified 1/);}
+  if(format==='horizontal')assert.equal(await page.locator('.backup-coverage-bar').count(),3);
+  if(format==='vertical')assert.equal(await page.locator('.backup-coverage-column').count(),3);
+  if(format==='tiles'){assert.equal(await page.locator('.backup-coverage-tile').count(),4);assert.equal(await page.locator('.backup-coverage-tile').getByText('Historical artifact only',{exact:true}).count(),1);}
+  if(format==='meter')assert.equal(await page.getByLabel('Reporting groups with verified private Drive metadata').count(),1);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+ }
+ assert.equal(await page.evaluate(()=>calls.length),backupBefore);
+ await page.getByLabel('Central backup coverage graph format').selectOption('circle');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('kpm.monitor.backupCoverageFormat.v1')),'circle');
+ await page.evaluate(async()=>{monitor.hide();window.monitor=makeMonitor();await monitor.show();});
+ assert.equal(await page.getByLabel('Central backup coverage graph format').inputValue(),'circle');
+ assert.equal(await page.getByLabel('Storage graph format').locator('option').count(),5);
+ assert.equal(await page.getByLabel('Website reachability graph format').locator('option').count(),4);
+ await page.getByLabel('Central backup coverage graph format').selectOption('meter');
  await page.evaluate(async()=>{window.payload={quota_known:true,used_bytes:90,limit_bytes:100,warning:true,cleanup_ready:true};await monitor.show();});
  assert.match(await page.locator('#monitor').innerText(),/reached 90%/);
  await page.getByRole('button',{name:'Preview eligible backups'}).click();

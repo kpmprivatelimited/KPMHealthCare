@@ -785,3 +785,55 @@ body{font-family:Inter,system-ui,sans-serif}
 #backup-monitor-panel .storage-circle-item{border-bottom:1px solid #e3eeea;padding:7px 0;min-width:0}
 #backup-monitor-panel .storage-circle-item .backup-detail{margin:5px 0;font-size:12px;overflow-wrap:anywhere}
 @media(max-width:480px){#backup-monitor-panel .website-reach-columns{gap:5px;padding:10px 5px}#backup-monitor-panel .website-reach-column{font-size:10px}#backup-monitor-panel .website-reach-column-track{height:100px;background-size:auto 25px}}
+
+/* Central Backup coverage format only. Original meter and other charts remain intact. */
+#backup-monitor-panel .backup-coverage-controls{margin:12px 0 9px}
+#backup-monitor-panel .backup-coverage-format{min-width:0}
+#backup-monitor-panel .backup-coverage-donut-layout{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:14px}
+#backup-monitor-panel .backup-coverage-donut{width:min(100%,172px)}
+#backup-monitor-panel .backup-coverage-legend,#backup-monitor-panel .backup-coverage-horizontal{display:grid;gap:9px}
+#backup-monitor-panel .backup-coverage-horizontal,#backup-monitor-panel .backup-coverage-columns{border:1px solid #c8dbd4;background:#fff;border-radius:11px;padding:10px}
+#backup-monitor-panel .backup-coverage-leg-row{display:grid;grid-template-columns:9px minmax(0,1fr) auto;align-items:center;gap:7px;color:#23433c;font-size:12px;overflow-wrap:anywhere}
+#backup-monitor-panel .backup-coverage-leg-row strong{white-space:nowrap}
+#backup-monitor-panel .backup-coverage-bar{display:grid;gap:6px}
+#backup-monitor-panel .backup-coverage-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:8px}
+#backup-monitor-panel .backup-coverage-column{display:grid;gap:7px;text-align:center;min-width:0;color:#23433c;font-size:11px;overflow-wrap:anywhere}
+#backup-monitor-panel .backup-coverage-column strong{font-size:14px}
+#backup-monitor-panel .backup-coverage-column-track{height:108px;background:repeating-linear-gradient(to top,#dce8e4 0,#dce8e4 1px,#f4f9f7 1px,#f4f9f7 27px);border-bottom:1px solid #a9bfb6;display:flex;align-items:end;justify-content:center}
+#backup-monitor-panel .backup-coverage-column-track span{display:block;width:min(60%,44px);border-radius:4px 4px 0 0}
+#backup-monitor-panel .backup-coverage-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px}
+#backup-monitor-panel .backup-coverage-tile{min-width:0;background:#fff;border:1px solid #c8dbd4;border-top:3px solid var(--backup-coverage-accent);border-radius:9px;padding:10px;font-size:12px}
+#backup-monitor-panel .backup-coverage-tile-head{display:grid;grid-template-columns:9px minmax(0,1fr);gap:6px;align-items:center;color:#23433c;overflow-wrap:anywhere}
+#backup-monitor-panel .backup-coverage-tile-status{margin:6px 0 0;font-weight:650;color:#23433c;overflow-wrap:anywhere}
+#backup-monitor-panel .backup-coverage-note{margin:8px 0 10px;font-size:11px;line-height:1.55}
+
+#backup-monitor-panel .monitor-history-latest{font-weight:650;color:#23433c}
+#backup-monitor-panel .monitor-history-status{padding:10px 12px;border:1px solid #c8dbd4;border-radius:9px;background:#f1f8f6;color:#23433c}
+#backup-monitor-panel .monitor-history-details{border:1px solid #c8dbd4;border-radius:10px;padding:11px;margin-top:10px;background:#fff}
+#backup-monitor-panel .monitor-history-details summary{cursor:pointer;font-weight:700;color:#23433c;padding:8px;overflow-wrap:anywhere}
+#backup-monitor-panel .monitor-history-details summary:focus-visible{outline:3px solid #176b62;outline-offset:2px}
+#backup-monitor-panel .monitor-history-details>p{padding:8px 0 0}
+
+#backup-monitor-panel .monitor-history-controls{margin:8px 0}
+#backup-monitor-panel .monitor-history-records{min-width:0}
+#backup-monitor-panel .monitor-history-table-scroll{max-width:100%;overflow:auto;border:1px solid #c8dbd4;border-radius:9px}
+#backup-monitor-panel .monitor-history-table-scroll:focus-visible{outline:3px solid #176b62;outline-offset:2px}
+#backup-monitor-panel .monitor-history-table{width:100%;min-width:830px;border-collapse:collapse;font-size:12px;color:#23433c;background:#fff}
+#backup-monitor-panel .monitor-history-table caption{text-align:left;font-weight:700;padding:10px}
+#backup-monitor-panel .monitor-history-table th,#backup-monitor-panel .monitor-history-table td{text-align:left;padding:9px;vertical-align:top;border-bottom:1px solid #dbe8e3;overflow-wrap:anywhere}
+#backup-monitor-panel .monitor-history-table thead th{background:#f0f7f4}
+#backup-monitor-panel .monitor-history-timeline{list-style:none;margin:10px 0;padding:0 0 0 12px;border-left:2px solid #bfd5cb}
+#backup-monitor-panel .monitor-history-event{position:relative;padding:10px;margin:0 0 10px;border:1px solid #d5e3de;border-radius:9px;background:#f9fcfa;min-width:0}
+#backup-monitor-panel .monitor-history-event:before{content:'';position:absolute;left:-18px;top:17px;width:9px;height:9px;background:#176b62;border:2px solid white;border-radius:50%}
+#backup-monitor-panel .monitor-history-event-head{display:flex;align-items:start;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#23433c}
+#backup-monitor-panel .monitor-history-event-dates{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:5px 10px;margin:10px 0;color:#23433c;font-size:12px}
+#backup-monitor-panel .monitor-history-event-dates dt{font-weight:700}
+#backup-monitor-panel .monitor-history-event-dates dd{margin:0;overflow-wrap:anywhere}
+
+#backup-monitor-panel .monitor-history-table th:first-child{min-width:110px}
+#backup-monitor-panel .monitor-history-table td:nth-child(2){min-width:185px}
+#backup-monitor-panel .monitor-history-table td:nth-child(3),#backup-monitor-panel .monitor-history-table td:nth-child(4){min-width:170px}
+#backup-monitor-panel .monitor-history-table td:nth-child(5){min-width:150px}
+#backup-monitor-panel .monitor-history-table-dates{margin:0;display:grid;gap:2px}
+#backup-monitor-panel .monitor-history-table-dates dt{font-weight:650}
+#backup-monitor-panel .monitor-history-table-dates dd{margin:0 0 5px;font-size:11px;overflow-wrap:normal}
