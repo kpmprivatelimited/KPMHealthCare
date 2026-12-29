@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {createHealthAuthority} from '../supabase/functions/kpm-central-owner-transport/health-authority.mjs';import {rand,pkce,mac,callback,client,verifyMac} from '../supabase/functions/kpm-central-owner-transport/protocol.mjs';
-const project='https://whkiqnytlecomiucyyeg.supabase.co',root='fixture-health-root',sid='fixture-native-session',nativeOrigin='https://healthcare.kpmprivatelimited.workers.dev',requestKey='b'.repeat(64),redeemKey='c'.repeat(64),aes='d'.repeat(64),anon='fake-native-anon',service='fake-native-service';
+const project='https://whkiqnytlecomiucyyeg.supabase.co',root='fixture-health-root',sid='fixture-native-session',nativeOrigin='https://kpm-health-care-portal.pages.dev',requestKey='b'.repeat(64),redeemKey='c'.repeat(64),aes='d'.repeat(64),anon='fake-native-anon',service='fake-native-service';
 const jwt='fixture.'+Buffer.from(JSON.stringify({iss:project+'/auth/v1',sub:root,aud:'authenticated',role:'authenticated',aal:'aal2',session_id:sid,exp:10500})).toString('base64url')+'.fixture';
 function fixture(){
  let t=10000,revoked=false,rootValid=true,aal='aal2',fresh=9900;const codes=new Map(),used=new Set(),requests=[],purges=[];
