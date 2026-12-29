@@ -4,8 +4,10 @@ const number=v=>Number.isSafeInteger(v)&&v>=0?v:null;
 export const D1_SOURCE_LABELS=Object.freeze({marketplace:'Marketplace database',crm:'CRM database',auth:'Shared account authentication',support:'KPM Care support database'});
 const STORAGE_COLORS=Object.freeze({healthcare_postgres:'#176b62',marketplace:'#4e79a7',crm:'#d28c44',auth:'#8269b0',support:'#b65973'});
 const D1_SOURCE_NOTES=Object.freeze({marketplace:'Shared by E-commerce, Vendor and Partner. Counted once.',crm:'CRM and partner CRM data. Marketplace account service is separate.',auth:'Shared sign-in dependency across products.',support:'Support metadata only; external Drive attachments are not included.'});
-const TREND_MODES=Object.freeze({line:'Line chart',area:'Area chart',bar:'Grouped bars',mini:'Workspace mini-trends'});
+const TREND_MODES=Object.freeze({line:'Line chart',area:'Area chart',bar:'Grouped bars',mini:'Workspace mini-trends',circle:'Circle chart (latest share)'});
 const TREND_PREF='kpm.monitor.storageTrendFormat.v1',MiB=1048576;
+const WEBSITE_MODES=Object.freeze({circle:'Circle chart',horizontal:'Horizontal bars',vertical:'Vertical bars',tiles:'Website status tiles'});
+const WEBSITE_PREF='kpm.monitor.websiteReachabilityFormat.v1';
 const SHORT_STORAGE_LABELS=Object.freeze({healthcare_postgres:'Health Care',marketplace:'Marketplace',crm:'CRM',auth:'Auth',support:'Support'});
 const TREND_COLORS=Object.freeze({healthcare_postgres:'#176b62',marketplace:'#345c99',crm:'#95600e',auth:'#7554a3',support:'#a43c61'});
 const fmtTrendBytes=n=>(n/MiB).toFixed(n>100*MiB?1:2)+' MiB';
@@ -91,8 +93,8 @@ const statusFor=s=>!s.reported?'Backup status unknown':!s.configured?'No backup'
 const fmtDate=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():'Unknown';
 export function createBackupMonitor({host,client,allowed}){
  let generation=0,active=false,metadataTimer=null,ageTimer=null,metadataBusy=false;
- let trendMode='line',trendDetails=false;
- try{const saved=localStorage.getItem(TREND_PREF);if(Object.hasOwn(TREND_MODES,saved))trendMode=saved;}catch{}
+ let trendMode='line',trendDetails=false,websiteMode='circle';
+ try{const saved=localStorage.getItem(TREND_PREF);if(Object.hasOwn(TREND_MODES,saved))trendMode=saved;const websiteSaved=localStorage.getItem(WEBSITE_PREF);if(Object.hasOwn(WEBSITE_MODES,websiteSaved))websiteMode=websiteSaved;}catch{}
  const node=(tag,text,css)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(css)e.className=css;return e;};
  const btn=(label,fn)=>{const b=node('button',label,'secondary');b.type='button';b.addEventListener('click',fn);return b;};
  const valid=seq=>active&&seq===generation&&allowed();
@@ -120,11 +122,37 @@ export function createBackupMonitor({host,client,allowed}){
    ['Today’s observed checks',samples?String(samples):'Awaiting samples',samples?successes+' reachable · '+failed+' failed · IST':'No observed checks yet']
   ]){const c=node('article',undefined,'monitor-kpi');c.append(node('p',name,'monitor-kpi-label'),node('strong',value,'monitor-kpi-value'),node('p',detail,'backup-detail'));summary.append(c);}
   const visual=node('section',undefined,'monitor-ranking website-visuals');visual.append(node('h3','Website reachability at a glance'));
+  const formatControls=node('div',undefined,'monitor-trend-controls website-format-controls'),formatLabel=node('label','Graph format'),formatSelect=node('select');
+  formatSelect.setAttribute('aria-label','Website reachability graph format');
+  for(const [value,text] of Object.entries(WEBSITE_MODES)){const opt=node('option',text);opt.value=value;formatSelect.append(opt);}
+  formatSelect.value=websiteMode;formatLabel.append(formatSelect);formatControls.append(formatLabel);
+  const reachability=node('div',undefined,'website-reachability-format');
+  const statusDescription='Website status distribution: '+Object.keys(counts).map(k=>label[k]+' '+counts[k]).join(', ');
+  const shortLabel={up:'Reachable',suspect:'First failure',down:'Down',probe_issue:'Probe issue',unknown:'Unknown'};
+  const chartColors={up:'#176b62',suspect:'#98630d',down:'#a93645',probe_issue:'#824c80',unknown:'#637873'};
+  function drawReachability(){
+   reachability.replaceChildren();reachability.dataset.format=websiteMode;
+   if(websiteMode==='circle'){
   const layout=node('div',undefined,'monitor-chart-layout'),ring=node('div',undefined,'monitor-donut');ring.setAttribute('role','img');ring.setAttribute('aria-label','Website status distribution: '+Object.keys(counts).map(k=>label[k]+' '+counts[k]).join(', '));
   let position=0;const slices=[];for(const [k,count] of Object.entries(counts)){if(!count)continue;const end=position+count/rows.length*100;slices.push(colors[k]+' '+position+'% '+end+'%');position=end;}
   ring.style.background='conic-gradient('+slices.join(',')+')';const center=node('div',undefined,'monitor-donut-center');center.append(node('strong',counts.up+' / '+rows.length),node('span','Reachable'));ring.append(center);
   const stateLegend=node('div',undefined,'website-state-legend');for(const [k,count] of Object.entries(counts)){const row=node('div',undefined,'website-state-pill'),dot=node('span',undefined,'monitor-color-dot');dot.style.background=colors[k];row.append(dot,node('span',label[k]),node('strong',String(count)));stateLegend.append(row);}
-  layout.append(ring,stateLegend);visual.append(layout);
+  layout.append(ring,stateLegend);reachability.append(layout);
+   }else if(websiteMode==='horizontal'){
+    const chart=node('div',undefined,'website-reach-horizontal');chart.setAttribute('role','img');chart.setAttribute('aria-label',statusDescription);
+    for(const [key,count] of Object.entries(counts)){const line=node('div',undefined,'website-reach-horizontal-row'),heading=node('div',undefined,'website-reach-horizontal-head'),dot=node('span',undefined,'monitor-color-dot');dot.style.background=chartColors[key];heading.append(dot,node('span',label[key]),node('strong',count+' / '+rows.length));const track=node('div',undefined,'website-reach-track'),bar=node('span');bar.style.width=(count/rows.length*100)+'%';bar.style.background=chartColors[key];track.append(bar);line.append(heading,track);chart.append(line);}reachability.append(chart);
+   }else if(websiteMode==='vertical'){
+    const chart=node('div',undefined,'website-reach-columns');chart.setAttribute('role','img');chart.setAttribute('aria-label',statusDescription);
+    for(const [key,count] of Object.entries(counts)){const column=node('div',undefined,'website-reach-column'),track=node('div',undefined,'website-reach-column-track'),bar=node('span');bar.style.height=(count/rows.length*100)+'%';bar.style.background=chartColors[key];track.append(bar);column.append(node('strong',String(count)),track,node('span',shortLabel[key]));chart.append(column);}reachability.append(chart);
+   }else{
+    const tiles=node('div',undefined,'website-reach-tiles');
+    for(const item of rows){const tile=node('article',undefined,'website-reach-tile'),head=node('div',undefined,'website-reach-tile-head'),dot=node('span',undefined,'monitor-color-dot');dot.style.background=chartColors[item.status];tile.style.setProperty('--website-tile-accent',chartColors[item.status]);head.append(dot,node('strong',item.label));tile.append(head,node('p',label[item.status],'website-reach-tile-status'),node('p',item.fresh?'HTTP '+(item.httpStatus??'Unknown')+' · '+(item.latency===null?'Unknown response':item.latency+' ms'):'No current valid sample','backup-detail'),checkedTime(item.checkedAt));tiles.append(tile);}reachability.append(tiles);
+   }
+   reachability.append(node('p','Latest sampled public portal status only · '+counts.up+' reachable · '+counts.unknown+' unknown. No historical availability or SLA is inferred.','backup-detail website-reach-note'));
+   updateAges();
+  }
+  formatSelect.addEventListener('change',()=>{if(Object.hasOwn(WEBSITE_MODES,formatSelect.value)){websiteMode=formatSelect.value;try{localStorage.setItem(WEBSITE_PREF,websiteMode);}catch{}drawReachability();}});
+  visual.append(formatControls,reachability);drawReachability();
   const latencyChart=node('div',undefined,'website-latency-chart');latencyChart.append(node('h3','Latest measured response time'));
   const maxLatency=Math.max(1,...rows.filter(r=>r.latency!==null).map(r=>r.latency));
   for(const row of rows){const item=node('div',undefined,'monitor-bar-row'),top=node('div',undefined,'monitor-bar-top'),dot=node('span',undefined,'monitor-color-dot');dot.style.background=colors[row.status];top.append(dot,node('span',row.label),node('strong',row.latency===null?'Unknown':row.latency+' ms'));item.append(top);const track=node('div',undefined,'monitor-bar-track');
@@ -270,8 +298,26 @@ export function createBackupMonitor({host,client,allowed}){
     }groups.append(group);
    }return card;
   }
+  function storageCircle(){
+   const card=node('article',undefined,'monitor-trend-card storage-circle-card');card.append(node('h4','Latest recorded storage share'));
+   const latest=entries.filter(s=>s.points.length),total=latest.reduce((sum,s)=>sum+s.points.at(-1).bytes,0);
+   if(!latest.length){card.append(node('p','No measured storage observations yet. Unknown values are not zero.','monitor-trend-empty'));return card;}
+   const layout=node('div',undefined,'monitor-chart-layout'),ring=node('div',undefined,'monitor-donut');ring.setAttribute('role','img');ring.setAttribute('aria-label','Latest recorded physical database storage share (not capacity): '+entries.map(s=>s.label+' '+(s.points.length?fmtTrendBytes(s.points.at(-1).bytes):'Unknown')).join(', '));
+   let position=0;const slices=[];
+   if(total>0)for(const row of latest){const bytes=row.points.at(-1).bytes;if(!bytes)continue;const end=position+bytes/total*100;slices.push(row.color+' '+position+'% '+end+'%');position=end;}
+   ring.style.background=slices.length?'conic-gradient('+slices.join(',')+')':'#e3ece9';
+   const center=node('div',undefined,'monitor-donut-center');center.append(node('strong',fmtSize(total)),node('span','Measured total'));ring.append(center);
+   const list=node('div',undefined,'storage-circle-legend');
+   for(const row of entries){const item=node('div',undefined,'storage-circle-item'),top=node('div',undefined,'monitor-bar-top'),dot=node('span',undefined,'monitor-color-dot'),point=row.points.at(-1);dot.style.background=row.color;
+    top.append(dot,node('span',row.label),node('strong',point?fmtTrendBytes(point.bytes):'Unknown'));item.append(top);
+    if(point){const pct=total>0?(point.bytes/total*100).toFixed(1)+'% of measured total':'Share unavailable for zero total';item.append(node('p',pct+' · '+stampLabel(point.time)+' IST','backup-detail'));}
+    else item.append(node('p','No recorded observation · excluded from total','backup-detail'));
+    list.append(item);
+   }layout.append(ring,list);card.append(layout,node('p','Latest stored observation per physical database ('+latest.length+' of '+entries.length+' measured). Timestamps can differ. This circle is a size distribution, not a time trend, capacity or Drive quota.','monitor-trend-description'));return card;
+  }
   function draw(){
    display.replaceChildren();display.dataset.format=trendMode;
+   if(trendMode==='circle'){display.append(storageCircle());return;}
    if(!all.length){display.append(node('p','Trend appears after at least two actual storage observations per source. No historical values are invented.','monitor-trend-empty'));return;}
    const descriptions={line:'Line chart · separate scales for Health Care and smaller databases. Dashed connectors link recorded points only.',area:'Area chart · separate zero-based axes per database. Shading is a visual guide between stored points, not a measurement of intervening values.',bar:'Grouped bars · compares the first and latest recorded size per database; no values are assigned to missing observations.',mini:'Workspace mini-trends · individual zero-based scales with a shared observation timeline.'};
    display.append(node('p',descriptions[trendMode],'monitor-trend-description'));
