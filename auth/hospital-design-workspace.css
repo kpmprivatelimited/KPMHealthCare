@@ -271,3 +271,77 @@
  #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records :is(th,td){display:table-cell;padding:10px;white-space:normal}
  #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records td::before{display:none}
 }
+
+/* Reference-aligned billing counter, scoped only to assigned presentation.
+   The actual authorized invoice and payment handlers remain in clinic-operations. */
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter{padding:0;background:transparent;border:0;box-shadow:none;min-width:0}
+#clinical-workspace[data-assigned-design] .assigned-module[data-design-route=billing] .design-billing-repeat-heading{display:none}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter>p.muted{font-size:12px;margin:0 0 10px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-workbench{grid-template-columns:minmax(0,1.22fr) minmax(310px,1fr);gap:16px;align-items:start}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-invoice-queue{display:grid;gap:13px;align-content:start;min-width:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-search{padding:0;margin:0;border:0;background:transparent;max-width:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-search-field{font-size:0;line-height:0;margin:0;font-weight:400;min-width:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-search-field input{margin:0;background:#fff;font-size:14px;line-height:1.4;padding:12px 14px;border-color:var(--inner-line);border-radius:9px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-search>button{margin:0;min-height:44px;white-space:nowrap;font-size:12px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs{display:flex;gap:2px;align-items:center;width:max-content;max-width:100%;padding:3px;border-radius:9px;background:var(--inner-wash);border:1px solid var(--inner-line)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs button.secondary{background:transparent;border:1px solid transparent;border-radius:7px;min-height:38px;padding:8px 21px;margin:0;font-size:14px;color:var(--inner-text);white-space:nowrap}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs button.active{background:var(--inner-accent);color:white;border-color:var(--inner-accent)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .table-wrap{margin:0;border-color:var(--inner-line);background:#fff;border-radius:12px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records{width:100%;min-width:0;border-collapse:collapse;table-layout:auto}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records :is(th,td){padding:13px 10px;font-size:13px;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--inner-line);text-align:left}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records th{font-weight:650;background:var(--theme-surface,#f4f8f7)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr:last-child td{border-bottom:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr{cursor:pointer}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr.selected td{background:var(--inner-wash)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr.selected td:first-child{box-shadow:inset 4px 0 0 var(--inner-accent)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr td:nth-child(4){font-variant-numeric:tabular-nums;font-weight:650}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records .design-invoice-select{padding:0;min-height:32px;border:0;border-radius:3px;background:transparent;color:var(--inner-text);font-weight:700;text-align:left;text-decoration:none;overflow-wrap:anywhere;white-space:normal;line-height:1.35;margin:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records .design-invoice-select:hover{background:transparent;color:var(--inner-accent);text-decoration:underline}
+#clinical-workspace[data-assigned-design] .assigned-module .design-bill-status{display:inline-flex;align-items:center;border-radius:6px;background:#fff0d7;color:#85420c;padding:4px 8px;font-size:12px;font-weight:650;line-height:1.3;white-space:nowrap}
+#clinical-workspace[data-assigned-design] .assigned-module .design-bill-status[data-state=paid]{color:#145b3b;background:#dff5e9}
+#clinical-workspace[data-assigned-design] .assigned-module .design-bill-status[data-state=hold]{color:#74441e;background:#f7e6d8}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .clinic-ops-status{font-size:12px;color:var(--inner-text);margin:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-empty{padding:22px;background:white;border:1px solid var(--inner-line);border-radius:10px;margin:0;color:var(--inner-text);font-size:14px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-payment-column{display:grid;gap:13px;padding:17px;border:1px solid var(--inner-line);border-radius:12px;background:white}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-column>h2{font-size:clamp(21px,2vw,27px);font-weight:720;margin:0;line-height:1.2;color:var(--inner-text)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-summary>h3{padding:8px 12px;background:var(--theme-surface,#f1f6f6);border-radius:8px;color:var(--inner-text);font-size:16px;margin:0 0 9px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-facts{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,1.3fr);gap:6px 10px;margin:0;padding:0 8px 13px;border-bottom:1px solid var(--inner-line);font-size:13px;line-height:1.4}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-facts :is(dt,dd){margin:0;overflow-wrap:anywhere}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-facts dd{font-weight:650}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .table-wrap{border:0;border-radius:8px;margin:0 0 10px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .care-records{min-width:0;border-collapse:collapse}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .care-records :is(th,td){padding:9px 8px;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .care-records th{background:var(--theme-surface,#f1f6f6)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .care-records td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-totals{display:grid;gap:7px;padding-bottom:13px;border-bottom:1px solid var(--inner-line)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-totals>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:1px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-totals .design-billing-total{padding:11px 12px;border-radius:8px;background:var(--inner-wash);font-size:17px;color:var(--inner-text)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-payment-column .design-payment-form{padding:0;border:0;margin:0;box-shadow:none;background:transparent}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-form>h3{margin:0;font-size:16px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-identity{display:flex;gap:8px;align-items:flex-start;padding:10px;background:var(--theme-surface,#f1f6f6);border:1px solid var(--inner-line);border-radius:8px;font-size:12px;font-weight:500}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-identity input{flex:0 0 auto;margin:3px 0 0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-methods{border:0;margin:12px 0;padding:0;min-width:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-methods legend{padding:0 0 7px;font-size:15px;font-weight:700;color:var(--inner-text)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options label{display:flex;align-items:center;justify-content:flex-start;gap:9px;padding:13px 14px;margin:0;border:1px solid var(--inner-line);border-radius:9px;background:#fff;cursor:pointer;min-height:53px;font-size:15px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options label:has(input:checked){background:var(--inner-wash);border-color:var(--inner-accent)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options label:focus-within{outline:2px solid var(--inner-accent);outline-offset:2px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options input[type=radio]{margin:0;accent-color:var(--inner-accent)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-form>button[type=submit]{margin-top:12px;min-height:44px;width:100%;display:block;background:var(--inner-accent);border-color:var(--inner-accent);color:#fff;font-size:14px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid var(--inner-line);padding-top:14px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-actions>button{margin:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-actions>small{grid-column:1/-1;font-size:12px;color:var(--inner-text);line-height:1.4}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter [hidden]{display:none!important}
+@container (max-width:840px){
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-workbench{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-workbench{grid-template-columns:minmax(0,1fr)}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-search{grid-template-columns:1fr}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-search>button{justify-self:end}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs{width:100%}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs button{flex:1;padding-inline:10px}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr{cursor:default}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records td{font-size:12px}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-payment-column{padding:14px}
+}
