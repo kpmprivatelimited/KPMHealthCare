@@ -8,7 +8,7 @@ assert(html.includes('<strong>KPM Health Care</strong>')); // public login brand
 assert(html.includes('id="nav-readiness" data-tab="readiness" hidden'));
 assert(js.includes("nav-readiness').hidden=workspaceMode!=='super'"));
 const route=js.slice(js.indexOf('function setWorkspaceTab('),js.indexOf("saveWorkspaceTab(tab);",js.indexOf('function setWorkspaceTab(')));
-assert(route.includes("workspaceMode==='super'?['overview','create','hospitals','plans','invite','readiness','security']"));
+assert(route.includes("workspaceMode==='super'?['overview','create','hospitals','plans','invite','readiness','security','backups']"));
 assert(route.includes("canManageStaff?['overview','staff','security']:['overview','security']"));
 assert(js.includes("const showRelease=workspaceMode==='super'&&['security','readiness'].includes(tab)"));
 for(const f of ['refreshReadiness','prepareReleaseDocuments','refreshReleaseDocuments'])assert(new RegExp('async function '+f+"\\(\\)\\{\\s*if\\(workspaceMode!=='super'\\)return;").test(js));
