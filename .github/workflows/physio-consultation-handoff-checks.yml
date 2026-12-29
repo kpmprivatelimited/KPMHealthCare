@@ -1,0 +1,29 @@
+name: Physiotherapy consultation and report handoff
+on:
+  pull_request:
+    paths: ['auth/clinical-workspace.js','auth/report-pdf.js','auth/hospital-design-workspace.css','deploy/physio-consultation-handoff.browser.test.mjs','.github/workflows/physio-consultation-handoff-checks.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-clinical-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build actual static portal and install pinned browser driver
+        run: |
+          sh deploy/build-static.sh
+          npm install --no-save --package-lock=false playwright@1.62.1
+          echo "CHROMIUM_PATH=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+      - name: Doctor entry point, live PDF, signed report and follow-up
+        run: node deploy/physio-consultation-handoff.browser.test.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: physio-consultation-handoff-evidence
+          path: artifacts/physio-consultation-handoff/
+          if-no-files-found: ignore
+          retention-days: 7
