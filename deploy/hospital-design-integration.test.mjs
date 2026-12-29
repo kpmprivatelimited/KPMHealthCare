@@ -12,7 +12,7 @@ assert(html.includes('id="hospital-design-host" hidden'));
 assert(js.includes("$('nav-designs').hidden=workspaceMode!=='super'"));
 assert(js.includes("if(tab==='designs'&&workspaceMode==='super')"));
 assert(js.includes("onOpenPlans:id=>{if(current())setWorkspaceTab('plans',{hospitalId:id});}"));
-assert(js.match(/'readiness','security','backups','designs'\]:canManageStaff\?\['overview','staff','security'\]/));
+assert(js.match(/'readiness','security','backups','designs','offboarding'\]:canManageStaff\?\['overview','staff','security'\]/));
 assert(js.match(/design_template:!expired&&d\?\.term_status==='active'/));
 const scopeSource=js.slice(js.indexOf('function assignedDesignScopes('),js.indexOf('async function showAssignedHospitalDesign('));
 const scoped=new Function('hospitalDesignKeys',scopeSource+'; return assignedDesignScopes;')(hospitalDesignKeys);

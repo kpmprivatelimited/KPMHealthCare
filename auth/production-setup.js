@@ -1,3 +1,4 @@
+import {createClientOffboarding} from './client-offboarding.js?v=offboarding1';
 import {createBackupMonitor} from './backup-monitor.js?v=staged1';
 import {hospitalDesignKeys,mountHospitalDesignWorkspace,resetHospitalDesignWorkspace} from './hospital-design-workspace.js?v=design-library1';
 import {renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
@@ -19,7 +20,7 @@ async function ensureClinical(){
   const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
-let verifiedClinicalItems=[];
+let verifiedClinicalItems=[],clientOffboarding;
 
 let workspaceBrandName='KPM Health Care',brandVersion=0,brandLoadSeq=0,activeKpmDialog=null,workspaceThemeSeq=0;
 function clearWorkspaceTheme(){workspaceThemeSeq++;clearHospitalThemeSession();}
@@ -755,7 +756,7 @@ $('staff-hide').addEventListener('click',()=>{clearStaffLink();$('staff-status')
 function renderSuperRows(){
   const query=$('super-hospital-search').value.trim().toLowerCase();const rows=superRows.filter(h=>(h.name+' '+h.code).toLowerCase().includes(query));const frag=document.createDocumentFragment();
   for(const h of rows){const tr=document.createElement('tr');for(const value of [h.name,h.code,h.active?'Active':'Inactive / onboarding pending']){const td=document.createElement('td');td.textContent=value;tr.append(td);}
-    const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Manage access';b.addEventListener('click',()=>{if(workspaceMode!=='super')return;$('manage-hospital').value=h.id;setWorkspaceTab('hospitals');});const assign=document.createElement('button');assign.type='button';assign.className='secondary';assign.textContent='Assign plan';assign.onclick=()=>setWorkspaceTab('plans',{hospitalId:h.id});td.append(b,assign);tr.append(td);frag.append(tr);}
+    const td=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Manage access';b.addEventListener('click',()=>{if(workspaceMode!=='super')return;$('manage-hospital').value=h.id;setWorkspaceTab('hospitals');});const assign=document.createElement('button');assign.type='button';assign.className='secondary';assign.textContent='Assign plan';assign.onclick=()=>setWorkspaceTab('plans',{hospitalId:h.id});const off=document.createElement('button');off.type='button';off.className='secondary';off.textContent='Offboarding';off.onclick=()=>{if(workspaceMode==='super')setWorkspaceTab('offboarding',{hospitalId:h.id});};td.append(b,assign,off);tr.append(td);frag.append(tr);}
   if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No matching hospitals found.';tr.append(td);frag.append(tr);}$('hospital-list').replaceChildren(frag);
 }
 $('super-hospital-search').addEventListener('input',renderSuperRows);
@@ -800,6 +801,7 @@ async function refreshReadiness(){
 // A design assignment is presentation-only. The existing plan, role and clinical
 // readiness checks remain the authority; absent/unknown assignments render legacy.
 function clearDesignRoute(){
+ clientOffboarding?.hide();
  designRouteSeq++;
  if(typeof designLibraryClose==='function')designLibraryClose();else designLibraryClose?.destroy?.();designLibraryClose=null;
  const library=$('hospital-design-library-panel');if(library){library.hidden=true;library.replaceChildren();}
@@ -897,7 +899,7 @@ async function showAssignedHospitalDesign(context){
 
 function configureNavigation(){
   clinical.configure(workspaceMode,verifiedClinicalItems);const locked=allSubscriptionsExpired();clearInterval(expiryTimer);if(['hospital','staff'].includes(workspaceMode))expiryTimer=setInterval(()=>void checkSubscriptionTransition(),60000);
-  const patientMode=workspaceMode==='patient';$('nav-patient-connect').hidden=!patientMode;$('nav-overview').hidden=patientMode||locked;$('nav-readiness').hidden=workspaceMode!=='super';$('nav-backups').hidden=workspaceMode!=='super';$('nav-designs').hidden=workspaceMode!=='super';if(locked)$('clinical-nav').hidden=true;if(patientMode)$('clinical-nav').hidden=true;
+  const patientMode=workspaceMode==='patient';$('nav-patient-connect').hidden=!patientMode;$('nav-overview').hidden=patientMode||locked;$('nav-readiness').hidden=workspaceMode!=='super';$('nav-backups').hidden=workspaceMode!=='super';$('nav-designs').hidden=workspaceMode!=='super';$('nav-offboarding').hidden=workspaceMode!=='super';if(locked)$('clinical-nav').hidden=true;if(patientMode)$('clinical-nav').hidden=true;
   $('nav-plans').hidden=workspaceMode!=='super';clearInterval(planNotificationTimer);if(workspaceMode==='super'){void refreshPlanNotifications();planNotificationTimer=setInterval(()=>{if(!document.hidden&&idleRemaining())void refreshPlanNotifications();},30000);}$('nav-create').hidden=workspaceMode!=='super';$('nav-hospitals').hidden=workspaceMode!=='super';$('nav-invite').hidden=workspaceMode!=='super';$('nav-staff').hidden=!canManageStaff;
   $('staff-shortcut').hidden=!canManageStaff;
   for(const id of ['open-create','quick-review','quick-invite'])$(id).disabled=false;
@@ -933,7 +935,7 @@ function accountLoginEmailSettings(){
 function setWorkspaceTab(tab,context={}){
   if(!workspaceMode)return;
   if(allSubscriptionsExpired()&&tab!=='security'){setWorkspaceTab('security');showSubscriptionExpired();return true;}
-  const allowed=workspaceMode==='patient'?['patient-connect','security']:workspaceMode==='super'?['overview','create','hospitals','plans','invite','readiness','security','backups','designs']:canManageStaff?['overview','staff','security']:['overview','security'];
+  const allowed=workspaceMode==='patient'?['patient-connect','security']:workspaceMode==='super'?['overview','create','hospitals','plans','invite','readiness','security','backups','designs','offboarding']:canManageStaff?['overview','staff','security']:['overview','security'];
   if(!allowed.includes(tab)&&(workspaceMode==='patient'||!clinical.allowed().includes(tab)))return;
   clearDesignRoute();
   saveWorkspaceTab(tab);
@@ -951,6 +953,7 @@ function setWorkspaceTab(tab,context={}){
   $('hospital-overview').hidden=tab!=='overview';$('platform-overview').hidden=tab!=='overview';
   if(tab==='overview'&&['hospital','staff'].includes(workspaceMode))void showAssignedHospitalDesign(context);
   if(tab==='designs'&&workspaceMode==='super')void showDesignLibrary(context.hospitalId||'');
+  if(tab==='offboarding'&&workspaceMode==='super'){clientOffboarding??=createClientOffboarding({host:$('client-offboarding-panel'),client,allowed:()=>workspaceMode==='super'&&!!idleRemaining()&&!$('admin').hidden,confirm:kpmConfirm,onChanged:(h,c)=>{if(typeof c.hospital_access_active==='boolean'){const item=superRows.find(x=>x.id===h);if(item)item.active=c.hospital_access_active;renderSuperRows();}}});void clientOffboarding.show(superRows,context.hospitalId||'');}else clientOffboarding?.hide();
   clearInterval(revenueTimer);revenueSeq++;const canRevenue=tab==='overview'&&workspaceMode==='hospital'&&verifiedClinicalItems.some(x=>x.role==='hospital_admin'&&!x.plan_unavailable&&x.plan_modules?.includes('billing'));$('hospital-revenue-panel').hidden=!canRevenue;if(canRevenue){void prepareRevenueDashboard();revenueTimer=setInterval(()=>{if(!document.hidden&&idleRemaining()&&!$('hospital-revenue-panel').hidden)void refreshRevenueDashboard();},30000);}
   $('staff-onboarding').hidden=!(tab==='staff'&&canManageStaff);
   $('platform-plans').hidden=!(tab==='plans'&&workspaceMode==='super');if(!$('platform-plans').hidden)void renderSubscriptionPlans(context.hospitalId||'',context.upgradePlan||'',context.billingPeriod||'');else{planLoadSeq++;$('plan-content').replaceChildren();}
@@ -969,7 +972,7 @@ function setWorkspaceTab(tab,context={}){
   }else backupMonitor?.hide();
   $('release-panel').hidden=tab!=='readiness'||workspaceMode!=='super';if(!$('release-panel').hidden)void refreshReadiness();else readinessSeq++;$('account-security-panel').hidden=tab!=='security';if(tab==='security')void accountLoginEmailSettings().show();else loginEmailSettings?.hide();if(tab==='security'&&allSubscriptionsExpired()&&workspaceMode==='staff')$('security-status').textContent='Subscription expired. Contact your Hospital Admin for renewal.';$('dashboard-security-shortcut').hidden=tab!=='overview';
  if(tab==='security'&&['hospital','staff'].includes(workspaceMode)&&!allSubscriptionsExpired()){const signatureAccessVersion=accessVersion;void renderDoctorSignatureSettings($('account-security-panel'),verifiedClinicalItems,client,()=>signatureAccessVersion===accessVersion&&['hospital','staff'].includes(workspaceMode)&&!$('account-security-panel').hidden,kpmConfirm);}else $('doctor-signature-panel')?.remove();
-  const titles={'patient-connect':'My hospitals & appointments',overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',plans:'Subscription plans',staff:'Staff management',invite:'Invite hospital administrator',backups:'Central backup monitor',designs:'Hospital design library',readiness:'Production release status',security:'Account security'};
+  const titles={'patient-connect':'My hospitals & appointments',overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',plans:'Subscription plans',staff:'Staff management',invite:'Invite hospital administrator',backups:'Central backup monitor',designs:'Hospital design library',offboarding:'Client offboarding',readiness:'Production release status',security:'Account security'};
   const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | '+workspaceBrandName;$('workspace-breadcrumb').textContent=title;
   if(clinical.allowed().includes(tab))clinical.show(tab,context.hospitalId||'',false,context);
   if($('production-nav').classList.contains('mobile-open')){
