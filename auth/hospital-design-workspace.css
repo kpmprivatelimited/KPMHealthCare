@@ -740,3 +740,7 @@
 #clinical-workspace[data-assigned-design="physiotherapy"] .design-inline-patient-registration{margin-top:12px;min-width:0}
 #clinical-workspace[data-assigned-design="physiotherapy"] .design-inline-patient-registration[hidden]{display:none!important}
 @media(max-width:370px){#clinical-workspace[data-assigned-design="physiotherapy"] .design-patient-selector{grid-template-columns:minmax(0,1fr)}#clinical-workspace[data-assigned-design="physiotherapy"] .design-patient-selector button{max-width:none}}
+
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-emergency-appointment-action{border:1px solid var(--line,#d7e1e5);border-radius:9px;padding:12px;min-width:0}
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-emergency-appointment-action button{width:100%;margin:0}
+#clinical-workspace[data-assigned-design="physiotherapy"] .design-emergency-appointment-action p{font-size:12px;margin:8px 0 0}
