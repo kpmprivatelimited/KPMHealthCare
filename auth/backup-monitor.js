@@ -4,6 +4,38 @@ const number=v=>Number.isSafeInteger(v)&&v>=0?v:null;
 export const D1_SOURCE_LABELS=Object.freeze({marketplace:'Marketplace database',crm:'CRM database',auth:'Shared account authentication',support:'KPM Care support database'});
 const STORAGE_COLORS=Object.freeze({healthcare_postgres:'#176b62',marketplace:'#4e79a7',crm:'#d28c44',auth:'#8269b0',support:'#b65973'});
 const D1_SOURCE_NOTES=Object.freeze({marketplace:'Shared by E-commerce, Vendor and Partner. Counted once.',crm:'CRM and partner CRM data. Marketplace account service is separate.',auth:'Shared sign-in dependency across products.',support:'Support metadata only; external Drive attachments are not included.'});
+const TREND_MODES=Object.freeze({line:'Line chart',area:'Area chart',bar:'Grouped bars',mini:'Workspace mini-trends'});
+const TREND_PREF='kpm.monitor.storageTrendFormat.v1',MiB=1048576;
+const SHORT_STORAGE_LABELS=Object.freeze({healthcare_postgres:'Health Care',marketplace:'Marketplace',crm:'CRM',auth:'Auth',support:'Support'});
+const TREND_COLORS=Object.freeze({healthcare_postgres:'#176b62',marketplace:'#345c99',crm:'#95600e',auth:'#7554a3',support:'#a43c61'});
+const fmtTrendBytes=n=>(n/MiB).toFixed(n>100*MiB?1:2)+' MiB';
+const tickValue=n=>Number(n.toPrecision(4)).toString();
+const stampLabel=(t,includeDate=true)=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',...(includeDate?{day:'2-digit',month:'short'}:{}),hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t));
+export function storageTrendSeries(storage){
+ const trends=storage?.scope==='healthcare_physical_postgres_storage'?storage.trends:null;
+ return Object.keys(STORAGE_COLORS).map(key=>{
+  const rows=Array.isArray(trends?.[key])?trends[key].filter(r=>r&&typeof r.utc_day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.utc_day)&&number(r.first_bytes)!==null&&number(r.last_bytes)!==null&&Number.isFinite(Date.parse(r.first_observed_at))&&Number.isFinite(Date.parse(r.last_observed_at))&&Date.parse(r.first_observed_at)<=Date.parse(r.last_observed_at)).sort((a,b)=>a.utc_day.localeCompare(b.utc_day)).slice(-14):[];
+  const points=new Map();
+  for(const r of rows){
+   points.set(Date.parse(r.first_observed_at),r.first_bytes);
+   points.set(Date.parse(r.last_observed_at),r.last_bytes);
+  }
+  const ordered=[...points].sort((a,b)=>a[0]-b[0]).map(([time,bytes])=>({time,bytes}));
+  return {key,label:key==='healthcare_postgres'?'Health Care Postgres':D1_SOURCE_LABELS[key],short:SHORT_STORAGE_LABELS[key],color:TREND_COLORS[key],points:ordered};
+ });
+}
+function trendScale(series){
+ const max=Math.max(0,...series.flatMap(s=>s.points.map(p=>p.bytes/MiB)));
+ if(!max)return 1;
+ const step=Math.pow(10,Math.floor(Math.log10(max/3)));
+ const interval=[1,2,2.5,5,10].map(n=>n*step).find(n=>n>=max/3)||10*step;
+ return interval*3;
+}
+function trendBounds(series){
+ const all=series.flatMap(s=>s.points.map(p=>p.time));
+ if(!all.length)return null;
+ return [Math.min(...all),Math.max(...all)];
+}
 export function metadataView(raw){
  return Object.entries(D1_SOURCE_LABELS).map(([key,label])=>{
   const row=raw?.scope==='d1_metadata_only'?raw?.sources?.[key]:null;
@@ -59,6 +91,8 @@ const statusFor=s=>!s.reported?'Backup status unknown':!s.configured?'No backup'
 const fmtDate=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():'Unknown';
 export function createBackupMonitor({host,client,allowed}){
  let generation=0,active=false,metadataTimer=null,ageTimer=null,metadataBusy=false;
+ let trendMode='line',trendDetails=false;
+ try{const saved=localStorage.getItem(TREND_PREF);if(Object.hasOwn(TREND_MODES,saved))trendMode=saved;}catch{}
  const node=(tag,text,css)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(css)e.className=css;return e;};
  const btn=(label,fn)=>{const b=node('button',label,'secondary');b.type='button';b.addEventListener('click',fn);return b;};
  const valid=seq=>active&&seq===generation&&allowed();
@@ -172,22 +206,86 @@ export function createBackupMonitor({host,client,allowed}){
   panel.replaceChildren(heading,intro,summary,ranking,grid,trend);
  }
  function renderStorageTrend(panel,storage){
-  const trend=storage?.scope==='healthcare_physical_postgres_storage'?storage.trends:null;
-  let shown=0;
-  for(const [key,color] of Object.entries(STORAGE_COLORS)){
-   const entries=Array.isArray(trend?.[key])?trend[key].filter(r=>typeof r.utc_day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.utc_day)&&number(r.first_bytes)!==null&&number(r.last_bytes)!==null&&Number.isFinite(Date.parse(r.first_observed_at))&&Number.isFinite(Date.parse(r.last_observed_at))).sort((a,b)=>a.utc_day.localeCompare(b.utc_day)).slice(-14):[];
-   if(!entries.length)continue;
-   const begin=entries[0],end=entries.at(-1);
-   if(Date.parse(end.last_observed_at)<=Date.parse(begin.first_observed_at))continue;
-   const points=[{stamp:begin.first_observed_at,bytes:begin.first_bytes},...entries.map(r=>({stamp:r.last_observed_at,bytes:r.last_bytes}))].filter((p,i,a)=>i===0||p.stamp!==a[i-1].stamp);
-   if(points.length<2)continue;
-   const row=node('div',undefined,'monitor-trend-row'),title=node('strong',key==='healthcare_postgres'?'Health Care Postgres':D1_SOURCE_LABELS[key]);const change=end.last_bytes-begin.first_bytes;
-   row.append(title,node('span',change===0?'No measured change':(change>0?'+':'−')+fmtSize(Math.abs(change))+' measured change'));
-   const max=Math.max(1,...points.map(p=>p.bytes)),bars=node('div',undefined,'monitor-trend-bars');bars.setAttribute('aria-label','Actual stored observations for '+title.textContent);
-   for(const point of points){const bar=node('span');bar.style.height=Math.max(3,point.bytes/max*100)+'%';bar.style.background=color;bar.title=fmtDate(point.stamp)+' · '+fmtSize(point.bytes);bars.append(bar);}
-   row.append(bars,node('p','From '+fmtDate(begin.first_observed_at)+' to '+fmtDate(end.last_observed_at)+' · sampled observations','backup-detail'));panel.append(row);shown++;
+  const entries=storageTrendSeries(storage),all=entries.filter(s=>s.points.length),bounds=trendBounds(all);
+  const controls=node('div',undefined,'monitor-trend-controls'),label=node('label','Graph format'),select=node('select');
+  select.setAttribute('aria-label','Storage graph format');
+  for(const [value,text] of Object.entries(TREND_MODES)){const opt=node('option',text);opt.value=value;select.append(opt);}
+  select.value=trendMode;label.append(select);controls.append(label);
+  const note=node('p','Last 14 days available · measured database size in MiB · timestamps in IST','monitor-trend-meta');
+  const display=node('div',undefined,'monitor-trend-display');const legend=node('div',undefined,'monitor-trend-legend');
+  for(const item of entries){const tag=node('span'),dot=node('i',undefined,'monitor-color-dot');dot.style.background=item.color;tag.append(dot,node('span',item.short));legend.append(tag);}
+  const table=node('details',undefined,'monitor-trend-details'),summary=node('summary','View measured values and timestamps');
+  table.open=trendDetails;table.addEventListener('toggle',()=>{trendDetails=table.open;});
+  table.append(summary);
+  for(const row of entries){const section=node('section');section.append(node('h4',row.label));if(!row.points.length)section.append(node('p','No valid observations yet.','backup-detail'));
+   else {const list=node('ul');for(const p of row.points){const li=node('li');li.append(node('span',new Date(p.time).toISOString()+' · '+stampLabel(p.time)+' IST'),node('strong',fmtTrendBytes(p.bytes)+' ('+p.bytes.toLocaleString('en-IN')+' bytes)'));list.append(li);}section.append(list);}table.append(section);
   }
-  if(!shown)panel.append(node('p','Trend appears after at least two actual storage observations per source. No historical values are invented.','backup-detail'));
+  const svg=(tag,attrs={},value)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [key,val] of Object.entries(attrs))el.setAttribute(key,String(val));if(value!==undefined)el.textContent=value;return el;};
+  const titleFor=(s,p)=>s.label+' · '+new Date(p.time).toISOString()+' · '+fmtTrendBytes(p.bytes);
+  function graph(series,type,caption){
+   const card=node('article',undefined,'monitor-trend-card');
+   const head=node('div',undefined,'monitor-trend-card-head');head.append(node('h4',caption));
+   if(series.length===1&&series[0].points.length){const row=series[0],p=row.points.at(-1),delta=p.bytes-row.points[0].bytes;head.append(node('strong',fmtTrendBytes(p.bytes)),node('span',row.points.length<2?'One measured observation':delta===0?'No measured change':(delta>0?'+':'−')+fmtTrendBytes(Math.abs(delta))+' measured change','monitor-trend-delta'));}
+   else if(series.length>1)head.append(node('strong',series.filter(s=>s.points.length).length+' / '+series.length+' sources'),node('span','Separate database series','monitor-trend-delta'));
+   card.append(head);
+   if(!series.some(s=>s.points.length)){card.append(node('p','Awaiting storage observations','monitor-trend-empty'));return card;}
+   const scale=trendScale(series),isMini=type==='mini',W=410,H=isMini?150:210,left=56,right=14,top=22,bottom=44;
+   const w=W-left-right,h=H-top-bottom,range=bounds?bounds[1]-bounds[0]:0;
+   const x=t=>left+(range?(t-bounds[0])/range:.5)*w,y=b=>top+h-(b/MiB)/scale*h;
+   const chart=svg('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':caption+' '+type+' chart. Measured database size in MiB, India Standard Time.',class:'monitor-trend-svg'});
+   chart.append(svg('title',{},caption+' — actual measured sizes only'));
+   for(let i=0;i<=3;i++){const v=scale*i/3,py=y(v*MiB);chart.append(svg('line',{x1:left,y1:py,x2:W-right,y2:py,class:'monitor-trend-gridline'}),svg('text',{x:left-7,y:py+4,'text-anchor':'end',class:'monitor-trend-axis'},tickValue(v)));}
+   chart.append(svg('text',{x:left,y:top-7,class:'monitor-trend-unit'},'MiB'));
+   const axisTimes=bounds&&bounds[0]!==bounds[1]?bounds:[bounds?.[0]];
+   for(const [i,t] of axisTimes.entries())if(Number.isFinite(t)){const px=x(t),d=stampLabel(t,true);chart.append(svg('line',{x1:px,y1:top+h,x2:px,y2:top+h+5,class:'monitor-trend-baseline'}),svg('text',{x:px,y:top+h+20,'text-anchor':axisTimes.length===1?'middle':i===0?'start':'end',class:'monitor-trend-axis'},d));}
+   chart.append(svg('text',{x:left+w/2,y:H-4,'text-anchor':'middle',class:'monitor-trend-unit'},'Observed time (IST)'));
+   for(const s of series){
+    const coords=s.points.map(p=>[x(p.time),y(p.bytes)]);
+    if(coords.length>1){
+     const line=coords.map(([px,py])=>px+','+py).join(' ');
+     if(type==='area')chart.append(svg('polygon',{points:coords[0][0]+','+(top+h)+' '+line+' '+coords.at(-1)[0]+','+(top+h),fill:s.color,'fill-opacity':'0.12'}));
+     chart.append(svg('polyline',{points:line,fill:'none',stroke:s.color,'stroke-width':2,'stroke-dasharray':'4 3','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'}));
+    }
+    for(const [idx,p] of s.points.entries()){
+     const [px,py]=coords[idx],circle=svg('circle',{cx:px,cy:py,r:3.4,fill:s.color,stroke:'#fff','stroke-width':1,class:'monitor-trend-point','data-source':s.key,'data-bytes':p.bytes,'data-time':p.time});
+     circle.append(svg('title',{},titleFor(s,p)));chart.append(circle);
+    }
+   }
+   card.append(chart);return card;
+  }
+  function grouped(series,caption){
+   const card=node('article',undefined,'monitor-trend-card');card.append(node('h4',caption));
+   const scale=trendScale(series);
+   card.append(node('p','Scale (MiB) · outline: first · solid: latest','monitor-trend-meta'));
+   const groups=node('div',undefined,'monitor-trend-bar-groups');card.append(groups);
+   for(const s of series){
+    const group=node('div',undefined,'monitor-trend-bar-group');group.append(node('h5',s.label));
+    const ticks=node('div',undefined,'monitor-trend-bar-ticks');for(let i=0;i<=3;i++)ticks.append(node('span',tickValue(scale*i/3)));group.append(ticks);
+    if(!s.points.length){group.append(node('p','No valid observations yet','backup-detail'));groups.append(group);continue;}
+    const selected=s.points.length>1?[['First',s.points[0]],['Latest',s.points.at(-1)]]:[['Only observation',s.points[0]]];
+    for(const [type,p] of selected){
+     const line=node('div',undefined,'monitor-trend-bar-line'),text=node('span',type+' · '+stampLabel(p.time)),value=node('strong',fmtTrendBytes(p.bytes)),track=node('div',undefined,'monitor-trend-bar-track'),bar=node('span');
+     bar.style.width=p.bytes/MiB/scale*100+'%';bar.style.backgroundColor=type==='First'?'transparent':s.color;bar.style.borderColor=s.color;if(p.bytes===0)bar.style.borderWidth='0';bar.className=type==='First'?'is-first':'is-latest';
+     track.setAttribute('role','img');track.setAttribute('aria-label',titleFor(s,p));track.append(bar);line.append(text,value,track);group.append(line);
+    }groups.append(group);
+   }return card;
+  }
+  function draw(){
+   display.replaceChildren();display.dataset.format=trendMode;
+   if(!all.length){display.append(node('p','Trend appears after at least two actual storage observations per source. No historical values are invented.','monitor-trend-empty'));return;}
+   const descriptions={line:'Line chart · separate scales for Health Care and smaller databases. Dashed connectors link recorded points only.',area:'Area chart · separate zero-based axes per database. Shading is a visual guide between stored points, not a measurement of intervening values.',bar:'Grouped bars · compares the first and latest recorded size per database; no values are assigned to missing observations.',mini:'Workspace mini-trends · individual zero-based scales with a shared observation timeline.'};
+   display.append(node('p',descriptions[trendMode],'monitor-trend-description'));
+   const grid=node('div',undefined,'monitor-trend-grid');
+   if(trendMode==='line'||trendMode==='bar'){
+    const parts=[[entries[0]],[...entries.slice(1)]];
+    for(const [i,series] of parts.entries())grid.append(trendMode==='bar'?grouped(series,i===0?'Health Care Postgres':'Other physical databases'):graph(series,'line',i===0?'Health Care Postgres':'Other physical databases'));
+   }else for(const s of entries)grid.append(graph([s],trendMode,s.label));
+   display.append(grid);
+   if(entries.some(s=>s.points.length<2))display.append(node('p','Fewer than two actual observations: some sources have no trend line yet.','monitor-trend-description'));
+  }
+  select.addEventListener('change',()=>{if(!Object.hasOwn(TREND_MODES,select.value))return;trendMode=select.value;try{localStorage.setItem(TREND_PREF,trendMode);}catch{}draw();});
+  const foot=node('p','Actual first and last stored measurements per UTC day only; intermediate samples and missing days are not reconstructed. Physical database storage only; not Drive quota, account capacity or verified backup.','backup-detail monitor-trend-foot');
+  panel.append(controls,note,legend,display,table,foot);draw();
  }
  async function refreshMetadata(panel,website,seq){
   if(!valid(seq)||metadataBusy||!panel.isConnected)return;metadataBusy=true;
