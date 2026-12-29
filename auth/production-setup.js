@@ -6,7 +6,7 @@ import {createLoginEmailSettings} from './login-email-settings.js?v=secure-email
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
 import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=design-library1-r3-inner';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=design-library1-r4-inner';
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=full-theme2';
 import {mountInvoiceAddresses} from './hospital-invoice-addresses.js?v=1';
@@ -17,7 +17,7 @@ let clinical,patientHub,loginEmailSettings,backupMonitor;
 let designRouteSeq=0,designLibraryClose=null,designLegacyDetails=null;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1-r3-inner');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1-r4-inner');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[],clientOffboarding;
@@ -868,7 +868,7 @@ async function showAssignedHospitalDesign(context){
  const available=()=>current()&&verifiedClinicalItems.some(x=>x.id===h&&x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired&&x.design_template===scope.design_template);
  try{
   statusMessage('Opening your assigned '+scope.design_template.replaceAll('_',' ')+' design…');
-  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1-r3-inner')]);
+  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1-r4-inner')]);
   if(!available())return;
   if(gate.error||gate.data!==true){statusMessage('The design is assigned, but clinical access could not be verified. Your existing management tools remain available.',true);return;}
   // Module list is derived from the exact same role and plan predicate as navigation.

@@ -226,3 +226,48 @@
 #clinical-workspace[data-assigned-design] .assigned-module .design-task-workbench:not(:has(>.design-form)),
 #clinical-workspace[data-assigned-design] .assigned-module .design-appointment-workbench:not(:has(>.design-action-column)){grid-template-columns:minmax(0,1fr)}
 @media(max-width:680px){#clinical-workspace[data-assigned-design] .clinical-context{grid-template-columns:minmax(0,1fr);gap:4px}}
+
+/* Visual QA corrections against actual 1280px desktop and 390px mobile renders. */
+#clinical-workspace[data-assigned-design] .assigned-module .design-refresh{justify-self:end;max-width:100%;width:auto;min-height:34px;padding:6px 13px;margin:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-record-workbench{grid-template-columns:minmax(0,1fr)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-record-focused>:is(h2,p.muted){display:none}
+#clinical-workspace[data-assigned-design] .assigned-module .design-patient-record>.panel{padding:clamp(14px,2vw,24px)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-patient-identity{justify-content:space-between;flex-wrap:wrap}
+#clinical-workspace[data-assigned-design] .assigned-module .design-patient-identity h3{font-size:clamp(19px,2.5vw,27px)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-demographics{grid-template-columns:repeat(2,minmax(0,1fr) minmax(0,1.5fr));gap:6px 12px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-visit-history{min-width:0;margin-top:18px;padding-top:12px;border-top:1px solid var(--inner-line)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-next-visit{padding:13px 15px;background:var(--inner-wash);border:1px solid var(--inner-line);border-radius:8px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-next-visit p{margin:5px 0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-appointment-requests{background:#fff;padding:12px 16px;margin:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-appointment-requests>.patient-hub-section{margin:12px 0 0}
+#clinical-workspace[data-assigned-design] .assigned-module[data-design-route=consultation] .design-module-panel>h2:first-child,
+#clinical-workspace[data-assigned-design] .assigned-module[data-design-route=followups] .design-module-panel>h2:first-child{display:none}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-column:not(:has(> :not([hidden]))){display:none}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-workbench:not(:has(.design-payment-column> :not([hidden]))){grid-template-columns:minmax(0,1fr)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-consult-workbench:not(:has(.design-editor-column>div:not(:empty))){grid-template-columns:minmax(0,1fr)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-consult-workbench:not(:has(.design-editor-column>div:not(:empty))) .design-editor-column{display:none}
+#clinical-workspace[data-assigned-design] .assigned-module :is(.care-records td,.care-records th){overflow-wrap:normal;word-break:normal}
+#clinical-workspace[data-assigned-design] .assigned-module .care-records :is(button,select){overflow-wrap:normal;word-break:normal}
+#clinical-workspace[data-assigned-design] .assigned-module .care-records button{white-space:nowrap}
+#clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records{min-width:720px;table-layout:auto}
+#clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records th{white-space:nowrap}
+#clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records th:nth-child(2){min-width:130px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records th:nth-child(3){min-width:104px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records th:last-child{min-width:100px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records td:nth-child(4){overflow-wrap:anywhere}
+@media(min-width:641px){
+ #clinical-workspace[data-assigned-design] .assigned-module .care-records{table-layout:auto;min-width:480px}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-history-column .care-records{min-width:680px}
+ #production-shell[data-assigned-design] #staff-onboarding .staff-directory{table-layout:auto;min-width:530px}
+ #production-shell[data-assigned-design] #staff-onboarding .staff-directory :is(td,th){word-break:normal;overflow-wrap:normal}
+ #production-shell[data-assigned-design] #staff-onboarding .staff-directory th:last-child{white-space:nowrap}
+}
+@media(max-width:640px){
+ #clinical-workspace[data-assigned-design] .assigned-module .design-demographics{grid-template-columns:minmax(80px,.8fr) minmax(0,1.2fr)}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records{display:table;width:100%;min-width:720px;table-layout:auto}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records thead{display:table-header-group;position:static;width:auto;height:auto;clip-path:none;overflow:visible}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records tbody{display:table-row-group}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records tr{display:table-row;border:0;padding:0}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records :is(th,td){display:table-cell;padding:10px;white-space:normal}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records td::before{display:none}
+}
