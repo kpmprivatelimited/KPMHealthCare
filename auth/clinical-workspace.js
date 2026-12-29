@@ -6,7 +6,7 @@ import {mountPhysioCourseWorkspace,courseReportLayout} from './physio-course.js?
 import {createReportPdf} from './report-pdf.js?v=physio-ref4';
 import {prescriptionReferencePdf} from './prescription-pdf.js?v=physio-pro2';
 import {setupAppointmentSlots,istDate} from './appointment-slots.js?v=physio-pro2';
-import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf,localInvoicePdf} from './clinic-operations.js?v=design-library1-r4-inner';
+import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf,localInvoicePdf} from './clinic-operations.js?v=design-library1-r4-inner-payment-gateway1';
 import {renderPatientQueue,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
 import {clinicianDisplayName,clinicianRoleLabel,fetchDoctorCredentials} from './doctor-credentials.js?v=1';
 import {invoiceBranchChoices} from './hospital-invoice-addresses.js?v=1';

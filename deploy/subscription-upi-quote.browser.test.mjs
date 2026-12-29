@@ -26,6 +26,7 @@ export function createClient(){
   if(name==='kpm_plan_upgrade'){if(args.op==='list')return result({pending_count:pending()?1:0,requests:pending()?[pending()]:[]});if(args.op==='request'||args.op==='renew'){window.__request=true;return result(pending());}if(args.op==='status')return result(pending());if(args.op==='approve_qr'){if(args.payload.verified_amount_minor!==1200000||args.payload.utr!=='000000000001'||args.payload.payment_confirmed!==true)return {error:{message:'Invalid bank receipt'}};window.__request=false;return result({status:'fulfilled'});}}
   if(name==='kpm_seat_request')return result(args.op==='list'?{pending_count:0,requests:[]}:null);
   if(name==='kpm_subscription_upi_settings'){if(args.op==='save'){window.__configured={configured:true,upi_id:args.payload.upi_id,payee_name:args.payload.payee_name};return result(window.__configured);}return result(window.__configured||{configured:false});}
+  if(name==='kpm_gateway_settings'){if(args.op==='approve'){window.__gatewayApproved=true;return result({ok:true});}return result({admin:false,super:true,manual_configured:true,requested:true,approved:!!window.__gatewayApproved});}
   if(name==='kpm_subscription_billing')return result({current:null});
   if(name==='kpm_hospital_design_template')return result({template_key:null,design_version:null});
   if(name==='kpm_hospital_workspace_profile')return result({workspace_key:'standard'});
@@ -58,6 +59,7 @@ try{
    await receipt.fill('12000.00');await root.getByRole('button',{name:'Confirm payment & approve plan'}).click();await page.getByRole('dialog').getByText('Approve this exact frozen Premium subscription quote for ₹12,000.00?',{exact:false}).waitFor();
    await page.screenshot({path:resolve(artifact,'super-approval.png'),fullPage:true});await page.getByRole('dialog').getByRole('button',{name:'Approve plan'}).click();
    await root.getByText('No pending upgrade or renewal requests.').waitFor();
+   await root.getByRole('heading',{name:'Hospital automatic payment verification'}).waitFor();await root.getByLabel('Hospital-owned Razorpay merchant account ID (not a key)').fill('acc_FIXTURE1234');await root.getByLabel('I verified this account belongs to this hospital and the hospital accepts all applicable provider fees.').check();await root.getByRole('button',{name:'Approve this hospital’s merchant'}).click();await page.getByRole('dialog').getByRole('button',{name:'Confirm',exact:true}).click();await root.getByText('Approved; merchant credentials must also be securely provisioned by the operator.').waitFor();assert.equal(await page.evaluate(()=>window.__calls.some(([n,a])=>n==='kpm_gateway_settings'&&a.op==='approve'&&a.h==='fixture-hospital'&&a.payload.account_id==='acc_FIXTURE1234')),true);
    const calls=await page.evaluate(()=>window.__calls);const approve=calls.find(([name,a])=>name==='kpm_plan_upgrade'&&a.op==='approve_qr');assert.equal(approve[1].payload.verified_amount_minor,1200000);assert.equal(approve[1].payload.utr,'000000000001');assert.equal(approve[1].h,'fixture-hospital');
   }else{
    await page.locator('#nav-security').click();const root=page.locator('#hospital-subscription-content');

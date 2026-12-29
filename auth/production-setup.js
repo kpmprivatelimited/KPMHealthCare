@@ -6,10 +6,11 @@ import {createLoginEmailSettings} from './login-email-settings.js?v=secure-email
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
 import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=design-library1-r4-inner';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=design-library1-r4-inner-payment-gateway1';
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=full-theme2';
 import {renderSubscriptionUpiSettings,renderSubscriptionQuote,renderSubscriptionQuoteApproval} from './subscription-upi.js?v=subscription-qr1';
+import {mountGatewaySuperAdmin} from './optional-payment-gateway.js?v=gateway1';
 import {mountInvoiceAddresses} from './hospital-invoice-addresses.js?v=1';
 import {selectHospitalTheme,neutralHospitalTheme,clearHospitalThemeSession,rememberHospitalTheme,mountHospitalTheme} from './hospital-theme.js?v=physio-theme2';
 const $=id=>document.getElementById(id);
@@ -18,7 +19,7 @@ let clinical,patientHub,loginEmailSettings,backupMonitor;
 let designRouteSeq=0,designLibraryClose=null,designLegacyDetails=null;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1-r4-inner');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[],clientOffboarding;
@@ -869,7 +870,7 @@ async function showAssignedHospitalDesign(context){
  const available=()=>current()&&verifiedClinicalItems.some(x=>x.id===h&&x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired&&x.design_template===scope.design_template);
  try{
   statusMessage('Opening your assigned '+scope.design_template.replaceAll('_',' ')+' design…');
-  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1-r4-inner')]);
+  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1')]);
   if(!available())return;
   if(gate.error||gate.data!==true){statusMessage('The design is assigned, but clinical access could not be verified. Your existing management tools remain available.',true);return;}
   // Module list is derived from the exact same role and plan predicate as navigation.
@@ -1560,6 +1561,8 @@ async function renderSubscriptionPlans(preselected='',requestedPlan='',requested
   updateTerm();
  }
  const directAddon=planNode('section',undefined,'plan-request-row');active.after(directAddon);
+ const autoPaymentHost=planNode('div');directAddon.after(autoPaymentHost);let gatewaySelection=0;
+ function renderGatewaySettings(){autoPaymentHost.replaceChildren();const h=hospital.value,token=++gatewaySelection;if(!h)return;const selected=()=>current()&&autoPaymentHost.isConnected&&hospital.value===h&&token===gatewaySelection;void mountGatewaySuperAdmin(autoPaymentHost,client,h,{isCurrent:selected,confirm:kpmConfirm,reload:()=>{if(selected())renderGatewaySettings();}});}
  function renderDirectAddon(){directAddon.replaceChildren();const h=hospital.value,old=assigned.get(h),target=superRows.find(x=>x.id===h);directAddon.hidden=!licensesAvailable||!old||!target||old.included_users==null;if(directAddon.hidden)return;
   directAddon.append(planNode('h3','Add one user license'),planNode('p',licenseDescription(old)));
   if(!old.expires_on||old.expires_on<subscriptionToday()){directAddon.append(planNode('p','Renew the subscription before adding a user.','notice'));return;}
@@ -1568,7 +1571,7 @@ async function renderSubscriptionPlans(preselected='',requestedPlan='',requested
   const label=planNode('label',undefined,'plan-check'),verified=planNode('input');verified.type='checkbox';label.append(verified,planNode('span','I have independently verified payment for one additional user.'));directAddon.append(planNode('p',planMoney(old.extra_user_minor)+' / additional user / month. Current subscription term dates remain unchanged.'),label);
   const add=planAction('Add one user (+1)',async()=>{if(!current()||!verified.checked||hospital.value!==h)return;add.disabled=true;verified.disabled=true;try{if(!await kpmConfirm('Confirm payment and add exactly one user license for '+target.name+' at '+planMoney(old.extra_user_minor)+' per month? The current term dates remain unchanged. No automatic charge.',{title:'Add one user license',button:'Add one'})||!current()||hospital.value!==h)return;await seatRequestRPC(h,'add_one',{expected_revision:old.revision,payment_confirmed:true});if(current()){notifyClinic('One user license added for '+target.name+'.');await renderSubscriptionPlans(h);}}catch(e){if(current())notifyClinic(e.message,true);}finally{verified.disabled=false;verified.checked=false;add.disabled=true;}},true);add.disabled=true;verified.onchange=()=>{add.disabled=!verified.checked};directAddon.append(add);
  }
- function updateHospital(){const previous=assigned.get(hospital.value);active.textContent=previous?'Current assignment: '+planTitle(previous.plan_key)+' · '+periodName(previous.billing_period||'monthly')+' · '+planMoney(licenseRecurring(previous)*periodMonths(previous.billing_period))+' per term · Expires '+subscriptionDate(previous.expires_on)+' · '+previous.modules.length+' enabled modules.'+(licensesAvailable?' '+licenseDescription(previous):''):'No subscription assignment — existing access remains unchanged.';select.value=previous?.plan_key||'';period.value=previous?.billing_period||'monthly';updatePreview();renderDirectAddon();}
+ function updateHospital(){const previous=assigned.get(hospital.value);active.textContent=previous?'Current assignment: '+planTitle(previous.plan_key)+' · '+periodName(previous.billing_period||'monthly')+' · '+planMoney(licenseRecurring(previous)*periodMonths(previous.billing_period))+' per term · Expires '+subscriptionDate(previous.expires_on)+' · '+previous.modules.length+' enabled modules.'+(licensesAvailable?' '+licenseDescription(previous):''):'No subscription assignment — existing access remains unchanged.';select.value=previous?.plan_key||'';period.value=previous?.billing_period||'monthly';updatePreview();renderDirectAddon();renderGatewaySettings();}
  hospital.onchange=updateHospital;select.onchange=updatePreview;period.onchange=updateTerm;preview.addEventListener('input',updateTerm);preview.addEventListener('change',updateTerm);
  if(superRows.some(x=>x.id===preselected))hospital.value=preselected;else if(superRows.length===1)hospital.value=superRows[0].id;
  updateHospital();if(plans.has(requestedPlan)){select.value=requestedPlan;period.value=subscriptionPeriods.some(x=>x[0]===requestedPeriod)?requestedPeriod:'monthly';updatePreview();}
