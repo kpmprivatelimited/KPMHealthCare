@@ -53,8 +53,8 @@ try{
    await dashboard.waitFor({state:'visible',timeout:20000});
    assert.equal(await dashboard.getAttribute('data-template-key'),mode==='limited'?'physiotherapy':mode);
    assert.equal(await page.locator('#production-shell').getAttribute('data-assigned-design'),mode==='limited'?'physiotherapy':mode);
-   if(mode==='physiotherapy')assert.match(await page.locator('.clinical-nav-caption').innerText(),/Physiotherapy workspace/);
-   if(mode!=='physiotherapy'&&mode!=='limited')assert.doesNotMatch(await page.locator('.clinical-nav-caption').innerText(),/Physiotherapy workspace/);
+   if(mode==='physiotherapy')assert.match(await page.locator('.clinical-nav-caption').innerText(),/Physiotherapy workspace/i);
+   if(mode!=='physiotherapy'&&mode!=='limited')assert.doesNotMatch(await page.locator('.clinical-nav-caption').innerText(),/Physiotherapy workspace/i);
    assert.equal(await dashboard.locator('.dw-head').evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
    if(mode==='limited'){
     assert.equal(await dashboard.locator('[data-design-module="appointments"]').count(),0);
