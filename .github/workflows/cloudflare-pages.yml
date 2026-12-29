@@ -7,15 +7,21 @@ on:
       - 'auth/**'
       - 'deploy/**'
       - '.github/workflows/cloudflare-pages.yml'
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'auth/**'
+      - 'deploy/**'
+      - '.github/workflows/cloudflare-pages.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: kpm-cloudflare-pages-main
+  group: kpm-cloudflare-pages-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -61,6 +67,7 @@ jobs:
           test -f dist/auth/identity-continuity.js
           test -f dist/auth/identity-continuity.css
       - name: Upload development portal to Cloudflare Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
