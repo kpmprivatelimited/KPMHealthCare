@@ -271,3 +271,439 @@
  #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records :is(th,td){display:table-cell;padding:10px;white-space:normal}
  #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records td::before{display:none}
 }
+
+/* Assigned patient record and appointment calendar: real scoped records, not illustration data. */
+#clinical-workspace[data-assigned-design] .design-record-focused{border:0!important;background:transparent!important;padding:0!important}
+#clinical-workspace[data-assigned-design] .design-patient-record>.panel{border:0!important;background:#fff!important;padding:clamp(12px,2vw,22px)!important}
+#clinical-workspace[data-assigned-design] .design-patient-identity{background:transparent!important;border:0!important;padding:0 0 12px!important;gap:12px;align-items:center}
+#clinical-workspace[data-assigned-design] .design-patient-identity>div:first-child{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;min-width:0}
+#clinical-workspace[data-assigned-design] .design-patient-identity>div:first-child>p{flex-basis:100%;margin-bottom:4px}
+#clinical-workspace[data-assigned-design] .design-patient-identity h3{font-size:clamp(25px,3vw,37px);margin:0;line-height:1.2;overflow-wrap:anywhere}
+#clinical-workspace[data-assigned-design] .design-record-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+#clinical-workspace[data-assigned-design] .design-record-actions button{white-space:normal;min-height:42px}
+#clinical-workspace[data-assigned-design] .design-demographics{gap:5px 12px;margin:6px 0 12px!important}
+#clinical-workspace[data-assigned-design] .design-record-management{margin:8px 0 15px!important;border:1px solid var(--line,#d7dfe3);border-radius:10px;padding:10px 14px;background:var(--theme-surface,#f5f8fa)}
+#clinical-workspace[data-assigned-design] .design-record-management>summary{font-weight:600;cursor:pointer;color:var(--theme-accent,var(--accent,#0b817e))}
+#clinical-workspace[data-assigned-design] .design-record-tabs{display:flex;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--line,#d7dfe3);margin:0 0 22px}
+#clinical-workspace[data-assigned-design] .design-record-tabs button{margin:0;border:0;border-radius:0;padding:13px 19px;background:transparent!important;color:var(--ink,#162e3b)!important;border-bottom:3px solid transparent;min-height:48px;box-shadow:none;font-size:15px;font-weight:600}
+#clinical-workspace[data-assigned-design] .design-record-tabs button.active{color:var(--theme-accent,var(--accent,#087e7a))!important;border-bottom-color:var(--theme-accent,var(--accent,#087e7a))}
+#clinical-workspace[data-assigned-design] .design-record-overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:24px;align-items:start}
+#clinical-workspace[data-assigned-design] .design-record-side .design-next-visit{margin:0;padding:18px;border-radius:10px;background:var(--theme-surface,#f4f7f9);border:1px solid var(--line,#dce4e7)}
+#clinical-workspace[data-assigned-design] .design-next-visit strong{font-size:18px;display:block;margin:0 0 10px;color:var(--ink,#163849)}
+#clinical-workspace[data-assigned-design] .design-next-visit p{margin:.35em 0;overflow-wrap:anywhere}
+#clinical-workspace[data-assigned-design] .design-visit-history{border:0!important;padding:0!important;margin:0!important;min-width:0}
+#clinical-workspace[data-assigned-design] .design-visit-history h3,#clinical-workspace[data-assigned-design] .design-record-tab-list h3{font-size:22px;margin:0 0 6px}
+#clinical-workspace[data-assigned-design] .design-visit-history .table-wrap{border:0!important;border-radius:7px}
+#clinical-workspace[data-assigned-design] .design-visit-history .care-records th{background:var(--theme-surface,#eff3f5);font-weight:650}
+#clinical-workspace[data-assigned-design] .design-record-status{display:inline-block;padding:4px 8px;border-radius:7px;font-size:12px;font-weight:650;background:#e4edf8;color:#29517c;text-transform:capitalize}
+#clinical-workspace[data-assigned-design] .design-record-status[data-status="completed"]{background:#e2f3e6;color:#205b35}
+#clinical-workspace[data-assigned-design] .design-record-status[data-status="cancelled"]{background:#f9eee9;color:#813d30}
+#clinical-workspace[data-assigned-design] .design-record-tab-list{min-width:0}
+#clinical-workspace[data-assigned-design] .design-schedule-toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 14px}
+#clinical-workspace[data-assigned-design] .design-schedule-date,#clinical-workspace[data-assigned-design] .design-schedule-mode{display:flex;gap:0;align-items:center}
+#clinical-workspace[data-assigned-design] .design-schedule-date input{width:165px;margin:0;border-radius:0;min-height:43px}
+#clinical-workspace[data-assigned-design] .design-schedule-date button,#clinical-workspace[data-assigned-design] .design-schedule-mode button{margin:0;min-height:43px;padding:9px 13px;border-radius:0;font-weight:600}
+#clinical-workspace[data-assigned-design] :is(.design-schedule-date,.design-schedule-mode)>button:first-child{border-radius:8px 0 0 8px}
+#clinical-workspace[data-assigned-design] :is(.design-schedule-date,.design-schedule-mode)>button:last-child{border-radius:0 8px 8px 0}
+#clinical-workspace[data-assigned-design] .design-schedule-mode button.active{background:var(--theme-accent,var(--accent,#0a817e))!important;color:#fff!important}
+#clinical-workspace[data-assigned-design] .design-schedule-calendar{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+#clinical-workspace[data-assigned-design] .design-schedule-calendar.weekly{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+#clinical-workspace[data-assigned-design] .design-schedule-day{min-width:0;background:white;border-bottom:1px solid var(--line,#d7e1e5);padding:8px 0 12px}
+#clinical-workspace[data-assigned-design] .design-schedule-day h4{font-size:14px;font-weight:600;color:var(--ink,#163849);margin:0 0 10px}
+#clinical-workspace[data-assigned-design] .design-schedule-row{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:start;gap:8px;border-top:1px solid var(--line,#d7e1e5);padding:9px 0}
+#clinical-workspace[data-assigned-design] .design-schedule-time{font-size:13px;padding-top:9px;font-weight:500;white-space:nowrap}
+#clinical-workspace[data-assigned-design] .design-schedule-visit{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;white-space:normal;width:100%;min-width:0;border:1px solid var(--line,#d7dfe5);border-left:4px solid var(--theme-accent,var(--accent,#0a817e));background:var(--theme-pale,#e0f4f2)!important;color:var(--ink,#163849)!important;padding:10px 12px;margin:0;border-radius:7px;box-shadow:none}
+#clinical-workspace[data-assigned-design] .design-schedule-visit>span:first-child{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#clinical-workspace[data-assigned-design] .design-schedule-visit small{font-weight:400;line-height:1.35}
+#clinical-workspace[data-assigned-design] .design-schedule-visit[data-status="cancelled"]{background:#f9eee9!important;border-left-color:#ae705b}
+#clinical-workspace[data-assigned-design] .design-schedule-calendar.weekly .design-schedule-row{grid-template-columns:1fr}
+#clinical-workspace[data-assigned-design] .design-schedule-calendar.weekly .design-schedule-visit{align-items:flex-start;flex-wrap:wrap}
+#clinical-workspace[data-assigned-design] .design-all-appointments{margin-top:15px;border:0!important;background:transparent!important;padding:0!important}
+#clinical-workspace[data-assigned-design] .design-all-appointments>summary{font-weight:650;color:var(--theme-accent,var(--accent,#087e7a));cursor:pointer;padding:10px 0}
+@media(max-width:900px){#clinical-workspace[data-assigned-design] .design-record-overview{grid-template-columns:1fr;gap:14px}#clinical-workspace[data-assigned-design] .design-record-side{grid-row:1}#clinical-workspace[data-assigned-design] .design-record-actions{justify-content:flex-start}}
+@media(max-width:540px){#clinical-workspace[data-assigned-design] .design-record-tabs button{font-size:14px;padding:11px 12px}#clinical-workspace[data-assigned-design] .design-record-actions{width:100%}#clinical-workspace[data-assigned-design] .design-record-actions button{flex:1}#clinical-workspace[data-assigned-design] .design-schedule-row{grid-template-columns:1fr;gap:3px}#clinical-workspace[data-assigned-design] .design-schedule-time{padding:0}#clinical-workspace[data-assigned-design] .design-schedule-visit{padding:9px}}
+#clinical-workspace[data-assigned-design] .design-register-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,1fr);gap:24px;align-items:start;margin-top:12px}
+#clinical-workspace[data-assigned-design] .design-register-layout>form{margin:0;padding:14px 0;background:transparent;border:0;box-shadow:none;max-width:none}
+#clinical-workspace[data-assigned-design] .design-register-mrn input{background:var(--theme-surface,#edf2f4);color:var(--muted,#536b78)}
+#clinical-workspace[data-assigned-design] .design-existing-records{border:1px solid var(--line,#dce5e7);border-radius:10px;padding:16px;background:var(--theme-surface,#f2f8f8);min-width:0}
+#clinical-workspace[data-assigned-design] .design-existing-records h3{margin:0 0 10px;font-size:18px}
+#clinical-workspace[data-assigned-design] .design-existing-records button{display:block;width:100%;white-space:normal;text-align:left;margin:7px 0}
+#clinical-workspace[data-assigned-design] .design-followup-compose{margin:0 0 16px;border:1px solid var(--line,#dce5e7);border-radius:8px;padding:10px 15px;background:var(--theme-surface,#f5f8f9)}
+#clinical-workspace[data-assigned-design] .design-followup-compose summary{cursor:pointer;font-weight:650;color:var(--theme-accent,var(--accent,#087e7a))}
+#clinical-workspace[data-assigned-design] .design-followup-workbench{display:grid;grid-template-columns:minmax(0,2fr) minmax(235px,1fr);gap:18px;align-items:start}
+#clinical-workspace[data-assigned-design] .design-followup-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;margin:0 0 15px}
+#clinical-workspace[data-assigned-design] .design-filter-tabs{display:flex;flex-wrap:wrap;gap:6px}
+#clinical-workspace[data-assigned-design] .design-filter-tabs button{margin:0;padding:8px 12px;min-height:40px;font-weight:600;font-size:13px}
+#clinical-workspace[data-assigned-design] .design-filter-tabs button.active{background:var(--theme-accent,var(--accent,#087e7a))!important;color:#fff!important;border-color:var(--theme-accent,var(--accent,#087e7a))!important}
+#clinical-workspace[data-assigned-design] .design-followup-toolbar input{max-width:300px;flex:1;margin:0;min-width:145px}
+#clinical-workspace[data-assigned-design] .design-followup-detail{padding:18px;border:1px solid var(--line,#dce5e7);border-radius:10px;background:var(--theme-surface,#f6f8f9);min-width:0}
+#clinical-workspace[data-assigned-design] .design-followup-detail h3{font-size:22px;margin:0 0 15px}
+#clinical-workspace[data-assigned-design] .design-followup-detail p{white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0 17px}
+#clinical-workspace[data-assigned-design] .design-followup-detail button{max-width:100%;white-space:normal}
+#clinical-workspace[data-assigned-design] .design-selected-followup{background:var(--theme-pale,#dff2ef)!important;font-weight:700}
+@media(max-width:900px){#clinical-workspace[data-assigned-design] :is(.design-register-layout,.design-followup-workbench){grid-template-columns:1fr}}
+#clinical-workspace[data-assigned-design] .design-consult-pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:end;margin-bottom:10px}
+#clinical-workspace[data-assigned-design] .design-consult-pickers select{width:100%;margin:0}
+#clinical-workspace[data-assigned-design] .design-consult-note-preview{background:#fff;border:1px solid var(--line,#dce5e7);padding:16px;border-radius:10px;margin:0 0 14px}
+#clinical-workspace[data-assigned-design] .design-consult-note-preview h3{margin:0 0 12px;font-size:18px}
+#clinical-workspace[data-assigned-design] .design-consult-draft-note{background:var(--theme-surface,#f1f5f7);padding:12px;border-radius:8px;min-height:80px;white-space:pre-wrap;overflow-wrap:anywhere}
+#clinical-workspace[data-assigned-design] .design-consult-draft-note strong{display:block;margin-bottom:4px}
+#clinical-workspace[data-assigned-design] .design-consult-draft-note p{margin:0 0 10px}
+#clinical-workspace[data-assigned-design] .design-consult-queue{margin:10px 0 0;border:1px solid var(--line,#dce5e7);border-radius:8px;padding:10px;background:#fff}
+#clinical-workspace[data-assigned-design] .design-consult-queue summary{cursor:pointer;font-weight:600}
+#clinical-workspace[data-assigned-design] .design-report-preview-workbench{display:grid;grid-template-columns:minmax(180px,.8fr) minmax(0,2fr);align-items:start;gap:16px;margin-top:16px}
+#clinical-workspace[data-assigned-design] .design-report-preview-workbench .design-report-list{border:0!important;padding:0!important;display:grid;gap:5px}
+#clinical-workspace[data-assigned-design] .design-report-row{margin:0;text-align:left;display:grid;justify-items:start;gap:6px;padding:14px 12px;border:0;border-bottom:1px solid var(--line,#dce5e7);border-radius:5px;background:#fff!important;white-space:normal;min-width:0;overflow-wrap:anywhere;color:var(--ink,#163849)!important}
+#clinical-workspace[data-assigned-design] .design-report-row.active{border-left:3px solid var(--theme-accent,var(--accent,#097f7b));background:var(--theme-pale,#dff2ef)!important}
+#clinical-workspace[data-assigned-design] .design-report-row small{line-height:1.4;color:var(--muted,#556b78);font-weight:400}
+#clinical-workspace[data-assigned-design] .design-report-detail{background:var(--theme-surface,#edf1f4);padding:16px;border:1px solid var(--line,#dce5e7);border-radius:12px;min-width:0}
+#clinical-workspace[data-assigned-design] .design-report-detail-title h3{font-size:21px;margin:0 0 8px;overflow-wrap:anywhere}
+#clinical-workspace[data-assigned-design] .design-report-detail-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin:6px 0 14px}
+#clinical-workspace[data-assigned-design] .design-report-detail-actions button{white-space:normal;max-width:100%;margin:4px 2px}
+#clinical-workspace[data-assigned-design] .design-report-preview{min-height:380px;border-radius:8px;background:#fff;padding:14px;border:1px solid var(--line,#dce5e7);min-width:0}
+#clinical-workspace[data-assigned-design] .design-report-preview iframe{width:100%;height:clamp(400px,70vh,850px);border:1px solid var(--line,#dce5e7);border-radius:5px;background:#fff;display:block;margin-top:12px}
+@media(max-width:760px){#clinical-workspace[data-assigned-design] :is(.design-consult-pickers,.design-report-preview-workbench){grid-template-columns:1fr}#clinical-workspace[data-assigned-design] .design-report-preview{min-height:220px}}
+
+
+/* Template preview fidelity: authored dashboard only, no changes to ordinary
+   account or unassigned views. The actual tenant accent and accessible controls
+   remain authoritative; unsupported draft concepts are not fabricated. */
+.kpm-design-workspace{
+ gap:20px;--dw-text:var(--ink,#18313c);--dw-muted:var(--muted,#506674);--dw-line:var(--line,#dce5e9)
+}
+.kpm-design-workspace:is([data-design-mode],.kpm-design-workspace) .dw-head{
+ padding:0 0 2px;background:transparent;border:0;border-radius:0;box-shadow:none;align-items:flex-end
+}
+.kpm-design-workspace .dw-head h1{font-size:clamp(25px,3vw,36px);font-weight:750;letter-spacing:-.035em}
+.kpm-design-workspace .dw-head .dw-intro{gap:5px;flex:1 1 230px}
+.kpm-design-workspace .dw-head .dw-primary{min-height:44px;padding:11px 16px;border-radius:8px}
+.kpm-design-workspace .dw-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.kpm-design-workspace[data-design-mode] .dw-summary .dw-metric{
+ display:flex;align-items:center;gap:13px;padding:15px 16px;border:1px solid var(--dw-line);border-radius:12px
+}
+.kpm-design-workspace .dw-metric-icon{
+ width:46px;height:46px;flex:0 0 46px;border-radius:11px;display:grid;place-items:center;background:var(--dw-wash);color:var(--dw-dark)
+}
+.kpm-design-workspace .dw-metric-icon svg{width:24px;height:24px}
+.kpm-design-workspace .dw-metric-info{display:grid;gap:3px;min-width:0}
+.kpm-design-workspace .dw-metric-info strong{font-size:clamp(24px,2.8vw,31px);line-height:1.05;letter-spacing:-.025em;color:var(--dw-dark);font-variant-numeric:tabular-nums}
+.kpm-design-workspace .dw-metric-info small{color:var(--dw-muted);font-size:11px}
+.kpm-design-workspace .dw-content{grid-template-columns:minmax(0,2.25fr) minmax(245px,1fr);align-items:start;gap:16px}
+.kpm-design-workspace .dw-card{padding:19px;border-radius:12px}
+.kpm-design-workspace .dw-card-head{margin-bottom:14px}
+.kpm-design-workspace .dw-card-head h2,.kpm-design-workspace .dw-side h2{font-size:20px;font-weight:720}
+.kpm-design-workspace .dw-card-head p,.kpm-design-workspace .dw-side p{font-size:13px}
+.kpm-design-workspace .dw-card .dw-table-wrap{border-radius:9px}
+.kpm-design-workspace .dw-table :is(th,td){padding:13px 12px;font-size:13px}
+.kpm-design-workspace .dw-table th{background:var(--dw-wash);font-weight:680}
+.kpm-design-workspace .dw-table tbody tr:hover{background:var(--dw-wash)}
+.kpm-design-workspace .dw-day{background:var(--theme-surface,#f4f8f7);border-radius:10px;padding:10px}
+.kpm-design-workspace .dw-slot{border-left-width:2px;padding:10px;background:#fff}
+.kpm-design-workspace .dw-next{padding:13px;background:var(--dw-wash);display:grid;gap:8px}
+.kpm-design-workspace .dw-next h3{font-size:15px}
+.kpm-design-workspace .dw-side>.dw-actions{gap:0}
+.kpm-design-workspace .dw-side>.dw-actions>.dw-outline{border:0;border-bottom:1px solid var(--dw-line);border-radius:0;min-height:45px;padding:9px 6px}
+.kpm-design-workspace .dw-side>.dw-actions>.dw-outline:last-child{border-bottom:0}
+.kpm-design-workspace .dw-side>.dw-actions>.dw-outline:hover{border-color:var(--dw-line)}
+.kpm-design-workspace .dw-resource-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.kpm-design-workspace .dw-resource{border-left-width:2px}
+.kpm-design-workspace .dw-resource>.dw-outline{border:0;padding:5px;background:transparent}
+.kpm-design-workspace .dw-resource>.dw-outline:hover{background:var(--dw-wash)}
+.kpm-design-workspace .dw-limits{padding:8px 12px}
+@container (max-width:850px){
+ .kpm-design-workspace .dw-content{grid-template-columns:minmax(0,1fr)}
+ .kpm-design-workspace .dw-summary{grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+}
+@container (max-width:430px){
+ .kpm-design-workspace .dw-summary{grid-template-columns:minmax(0,1fr);gap:10px}
+ .kpm-design-workspace .dw-card{padding:13px}
+ .kpm-design-workspace .dw-head>.dw-primary{width:100%}
+}
+@media(max-width:760px){
+ .kpm-design-workspace .dw-content{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Distinguish the assigned workspace's actual heading from the legacy account
+   heading; keep the current session/security notices and controls available. */
+#production-card:has(#hospital-design-host .kpm-design-workspace)>#page-heading,
+#production-card:has(#hospital-design-host .kpm-design-workspace)>#setup-description{
+ position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;white-space:nowrap
+}
+#production-card:has(#hospital-design-host .kpm-design-workspace)>#status{margin:0 0 14px;font-size:12px}
+#production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut:not([hidden]){
+ padding:10px 14px;margin-bottom:16px;border-radius:9px;background:#fff
+}
+#production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut h2{font-size:14px;margin:0 0 3px}
+#production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut p{font-size:12px}
+#production-shell[data-assigned-design].production-workspace,
+#production-shell.production-workspace:has(#clinical-workspace[data-assigned-design]){
+ background:var(--theme-surface,#f4f8f7)
+}
+#production-shell[data-assigned-design] .production-sidebar .nav.active,
+#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav.active{
+ background:var(--theme-navy,#16495f)!important;color:#fff!important;box-shadow:none;
+}
+#production-shell[data-assigned-design] .production-sidebar .nav.active span,
+#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav.active span{color:#fff!important}
+#production-shell[data-assigned-design] .production-sidebar .nav,
+#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav{
+ min-height:44px;font-size:14px;padding:10px 12px;margin-bottom:0
+}
+#production-shell[data-assigned-design] .production-sidebar .production-tenant,
+#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .production-tenant{
+ background:var(--theme-surface,#f4f8f7)!important;padding:11px
+}
+
+/* Screenshot review: avoid breaking names/status words on phone-sized tables.
+   Keep semantic TABLE markup and expose the same column labels in each row. */
+@container (max-width:510px){
+ .kpm-design-workspace .dw-table-wrap{overflow:visible;border:0}
+ .kpm-design-workspace .dw-table{display:block;width:100%;min-width:0}
+ .kpm-design-workspace .dw-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .kpm-design-workspace .dw-table tbody{display:grid;gap:9px}
+ .kpm-design-workspace .dw-table tr{display:block;border:1px solid var(--dw-line);border-radius:9px;padding:6px 10px}
+ .kpm-design-workspace .dw-table td{display:grid;grid-template-columns:minmax(82px,.8fr) minmax(0,1.2fr);gap:8px;padding:8px 0;font-size:13px;align-items:start;overflow-wrap:break-word}
+ .kpm-design-workspace .dw-table td::before{content:attr(data-label);color:var(--dw-muted);font-weight:600;font-size:12px}
+ .kpm-design-workspace .dw-table td:last-child{border-bottom:0}
+ .kpm-design-workspace .dw-table tr:last-child td:not(:last-child){border-bottom:1px solid var(--dw-line)}
+ .kpm-design-workspace .dw-table .dw-status{justify-self:start;white-space:normal;overflow-wrap:normal}
+}
+/* Single-tenant context is a compact row instead of a tall duplicated label
+   and selector. Never remove the selected hospital or a nonempty status/error.
+   Multi-tenant selectors remain normal reachable keyboard controls. */
+#clinical-workspace[data-assigned-design]>.clinical-context:has(>select:has(option:only-child)){
+ grid-template-columns:auto minmax(0,1fr);padding:5px 10px;gap:6px 10px;margin:0 0 8px
+}
+#clinical-workspace[data-assigned-design]>.clinical-context>label{grid-column:auto}
+#clinical-workspace[data-assigned-design]>.clinical-context>p:empty{display:none}
+#clinical-workspace[data-assigned-design]>.clinical-context>p:not(:empty){grid-column:1/-1}
+#production-card:has(#clinical-workspace[data-assigned-design])>#status{font-size:12px;margin:0 0 10px}
+#production-card:has(#clinical-workspace[data-assigned-design])>.production-topbar,
+#production-card:has(#hospital-design-host .kpm-design-workspace)>.production-topbar{margin-bottom:12px}
+@media(max-width:600px){
+ #production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-bottom:12px
+ }
+ #production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut button{width:auto;font-size:12px;padding:6px 9px;white-space:normal}
+ #production-shell[data-assigned-design] .production-sidebar .production-tenant,
+ #production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .production-tenant{padding:7px 10px}
+}
+
+
+/* Reference-aligned billing counter, scoped only to assigned presentation.
+   The actual authorized invoice and payment handlers remain in clinic-operations. */
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter{padding:0;background:transparent;border:0;box-shadow:none;min-width:0}
+#clinical-workspace[data-assigned-design] .assigned-module[data-design-route=billing] .design-billing-repeat-heading{display:none}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter>p.muted{font-size:12px;margin:0 0 10px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-workbench{grid-template-columns:minmax(0,1.22fr) minmax(310px,1fr);gap:16px;align-items:start}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-invoice-queue{display:grid;gap:13px;align-content:start;min-width:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-search{padding:0;margin:0;border:0;background:transparent;max-width:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-search-field{font-size:0;line-height:0;margin:0;font-weight:400;min-width:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-search-field input{margin:0;background:#fff;font-size:14px;line-height:1.4;padding:12px 14px;border-color:var(--inner-line);border-radius:9px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-search>button{margin:0;min-height:44px;white-space:nowrap;font-size:12px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs{display:flex;gap:2px;align-items:center;width:max-content;max-width:100%;padding:3px;border-radius:9px;background:var(--inner-wash);border:1px solid var(--inner-line)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs button.secondary{background:transparent;border:1px solid transparent;border-radius:7px;min-height:38px;padding:8px 21px;margin:0;font-size:14px;color:var(--inner-text);white-space:nowrap}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs button.active{background:var(--inner-accent);color:white;border-color:var(--inner-accent)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .table-wrap{margin:0;border-color:var(--inner-line);background:#fff;border-radius:12px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records{width:100%;min-width:0;border-collapse:collapse;table-layout:auto}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records :is(th,td){padding:13px 10px;font-size:13px;vertical-align:middle;white-space:normal;word-break:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--inner-line);text-align:left}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records th{font-weight:650;background:var(--theme-surface,#f4f8f7)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr:last-child td{border-bottom:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr{cursor:pointer}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr.selected td{background:var(--inner-wash)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr.selected td:first-child{box-shadow:inset 4px 0 0 var(--inner-accent)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr td:nth-child(4){font-variant-numeric:tabular-nums;font-weight:650}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records .design-invoice-select{padding:0;min-height:32px;border:0;border-radius:3px;background:transparent;color:var(--inner-text);font-weight:700;text-align:left;text-decoration:none;overflow-wrap:anywhere;white-space:normal;line-height:1.35;margin:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records .design-invoice-select:hover{background:transparent;color:var(--inner-accent);text-decoration:underline}
+#clinical-workspace[data-assigned-design] .assigned-module .design-bill-status{display:inline-flex;align-items:center;border-radius:6px;background:#fff0d7;color:#85420c;padding:4px 8px;font-size:12px;font-weight:650;line-height:1.3;white-space:nowrap}
+#clinical-workspace[data-assigned-design] .assigned-module .design-bill-status[data-state=paid]{color:#145b3b;background:#dff5e9}
+#clinical-workspace[data-assigned-design] .assigned-module .design-bill-status[data-state=hold]{color:#74441e;background:#f7e6d8}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .clinic-ops-status{font-size:12px;color:var(--inner-text);margin:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-empty{padding:22px;background:white;border:1px solid var(--inner-line);border-radius:10px;margin:0;color:var(--inner-text);font-size:14px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-payment-column{display:grid;gap:13px;padding:17px;border:1px solid var(--inner-line);border-radius:12px;background:white}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-column>h2{font-size:clamp(21px,2vw,27px);font-weight:720;margin:0;line-height:1.2;color:var(--inner-text)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-summary>h3{padding:8px 12px;background:var(--theme-surface,#f1f6f6);border-radius:8px;color:var(--inner-text);font-size:16px;margin:0 0 9px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-facts{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,1.3fr);gap:6px 10px;margin:0;padding:0 8px 13px;border-bottom:1px solid var(--inner-line);font-size:13px;line-height:1.4}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-facts :is(dt,dd){margin:0;overflow-wrap:anywhere}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-facts dd{font-weight:650}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .table-wrap{border:0;border-radius:8px;margin:0 0 10px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .care-records{min-width:0;border-collapse:collapse}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .care-records :is(th,td){padding:9px 8px;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .care-records th{background:var(--theme-surface,#f1f6f6)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-items .care-records td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-totals{display:grid;gap:7px;padding-bottom:13px;border-bottom:1px solid var(--inner-line)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-totals>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:1px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-totals .design-billing-total{padding:11px 12px;border-radius:8px;background:var(--inner-wash);font-size:17px;color:var(--inner-text)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-payment-column .design-payment-form{padding:0;border:0;margin:0;box-shadow:none;background:transparent}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-form>h3{margin:0;font-size:16px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-identity{display:flex;gap:8px;align-items:flex-start;padding:10px;background:var(--theme-surface,#f1f6f6);border:1px solid var(--inner-line);border-radius:8px;font-size:12px;font-weight:500}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-identity input{flex:0 0 auto;margin:3px 0 0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-methods{border:0;margin:12px 0;padding:0;min-width:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-methods legend{padding:0 0 7px;font-size:15px;font-weight:700;color:var(--inner-text)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options label{display:flex;align-items:center;justify-content:flex-start;gap:9px;padding:13px 14px;margin:0;border:1px solid var(--inner-line);border-radius:9px;background:#fff;cursor:pointer;min-height:53px;font-size:15px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options label:has(input:checked){background:var(--inner-wash);border-color:var(--inner-accent)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options label:focus-within{outline:2px solid var(--inner-accent);outline-offset:2px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-options input[type=radio]{margin:0;accent-color:var(--inner-accent)}
+#clinical-workspace[data-assigned-design] .assigned-module .design-payment-form>button[type=submit]{margin-top:12px;min-height:44px;width:100%;display:block;background:var(--inner-accent);border-color:var(--inner-accent);color:#fff;font-size:14px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid var(--inner-line);padding-top:14px}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-actions>button{margin:0}
+#clinical-workspace[data-assigned-design] .assigned-module .design-invoice-actions>small{grid-column:1/-1;font-size:12px;color:var(--inner-text);line-height:1.4}
+#clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter [hidden]{display:none!important}
+@container (max-width:840px){
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-workbench{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-workbench{grid-template-columns:minmax(0,1fr)}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-search{grid-template-columns:1fr}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-counter .design-billing-search>button{justify-self:end}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs{width:100%}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-billing-tabs button{flex:1;padding-inline:10px}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records tr{cursor:default}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-invoice-queue .care-records td{font-size:12px}
+ #clinical-workspace[data-assigned-design] .assigned-module .design-payment-column{padding:14px}
+}
+
+
+/* Assigned patient portal: match the approved patient overview without changing
+   any clinical record or account controls. Theme and genuine hospital brand persist. */
+#production-shell[data-patient-portal]{grid-template-columns:225px minmax(0,1fr);grid-template-rows:auto 1fr;align-items:start;background:#fff}
+#production-shell[data-patient-portal] #production-topbar{grid-column:1/-1;grid-row:1;display:flex;min-width:0;min-height:78px;height:auto;margin:0;padding:12px 25px;border-bottom:1px solid var(--line,#d7e2e6);background:white;gap:16px}
+#production-shell[data-patient-portal] #production-topbar .client-brand{display:flex;align-items:center;gap:12px;margin:0;min-width:0;color:var(--ink,#102e43)}
+#production-shell[data-patient-portal] #production-topbar .client-brand strong{font-size:clamp(19px,2vw,28px);letter-spacing:-.4px}
+#production-shell[data-patient-portal] .patient-portal-subtitle{display:block;font-size:15px;color:var(--muted,#415a69);font-weight:400}
+#production-shell[data-patient-portal] #production-topbar .workspace-header-label,#production-shell[data-patient-portal] #workspace-brand-caption,#production-shell[data-patient-portal] #production-sidebar .production-tenant,#production-shell[data-patient-portal] #nav-patient-connect,#production-shell[data-patient-portal] #nav-overview,#production-shell[data-patient-portal] #nav-security{display:none}
+#production-shell[data-patient-portal] #production-topbar .topbar-account>.pill,#production-shell[data-patient-portal] #top-security{display:none}
+#production-shell[data-patient-portal] .patient-portal-account{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;border:0;background:none;color:var(--ink,#102e43);padding:7px 0;text-align:left;max-width:260px}
+#production-shell[data-patient-portal] .patient-portal-account svg{width:32px;height:32px;flex:none;padding:5px;color:#fff;background:var(--theme-sidebar,#11475d);border-radius:50%}
+#production-shell[data-patient-portal] #production-sidebar{grid-column:1;grid-row:2;position:sticky;top:0;height:calc(100dvh - 78px);min-height:0;background:linear-gradient(120deg,#f5f8fa,#edf3f7)!important;padding:24px 9px;border-right:1px solid var(--line,#dbe4e8);gap:12px}
+#production-shell[data-patient-portal] #clinical-nav{gap:7px}
+#production-shell[data-patient-portal] #clinical-nav .patient-portal-nav{display:flex;align-items:center;gap:13px;font-size:17px;line-height:1.25;min-height:50px;border:0;padding:11px 16px;border-radius:9px;box-shadow:none}
+#production-shell[data-patient-portal] #clinical-nav .patient-portal-nav svg{width:24px;height:24px;flex:none}
+#production-shell[data-patient-portal] #clinical-nav .patient-portal-nav.active{color:white!important;background:var(--theme-sidebar,#124a5f)!important;box-shadow:none}
+#production-shell[data-patient-portal] .patient-portal-nav-caption{font-size:11px;color:var(--muted);letter-spacing:.05em;padding:15px 16px 3px}
+#production-shell[data-patient-portal] .patient-portal-nav-caption~.patient-portal-nav{font-size:14px;min-height:42px}
+#production-shell[data-patient-portal] #production-card.production-admin{grid-row:2;grid-column:2;max-width:none;min-width:0;width:100%;padding:clamp(20px,2.3vw,36px);background:linear-gradient(135deg,#fff,#f5f9fb);min-height:calc(100dvh - 78px)}
+#production-shell[data-patient-portal] :is(#page-heading,#setup-description,.clinical-context,.design-module-header){display:none}
+#production-shell[data-patient-portal]:not([data-patient-portal="appointments"]):not([data-patient-portal="hospitals"]) #patient-hub-panel{display:none}
+#production-shell[data-patient-portal] #clinical-workspace:not([hidden]),#production-shell[data-patient-portal] #clinical-workspace .assigned-module{margin:0;padding:0;gap:14px}
+#clinical-workspace[data-assigned-design] .design-patient-home:not([hidden]){display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:24px;align-items:stretch;margin:0}
+#clinical-workspace .design-patient-home>.patient-overview-welcome{grid-column:1/-1;font-size:clamp(29px,3.4vw,44px);line-height:1.12;font-weight:750;letter-spacing:-1.2px;margin:0 0 8px;color:var(--ink,#0e2839)}
+#clinical-workspace[data-assigned-design] .design-patient-home>.patient-overview-card{min-width:0;grid-column:auto;border:1px solid var(--line,#c7d7dc);border-radius:12px;background:rgba(255,255,255,.93);overflow:hidden;box-shadow:0 3px 8px rgb(16 55 70 / 3%);padding:0;margin:0}
+#clinical-workspace[data-assigned-design] .design-patient-home>.patient-overview-reports{grid-column:1/-1}
+#clinical-workspace .patient-overview-card-heading{display:flex;align-items:center;gap:12px;margin:0;padding:15px 20px;background:var(--theme-pale,#d9f1f0);color:var(--ink,#102e43);font-size:clamp(19px,2.1vw,27px);letter-spacing:-.5px;line-height:1.25}
+#clinical-workspace .patient-overview-card svg{width:25px;height:25px;flex:none;color:var(--theme-accent,#086e76)}
+#clinical-workspace .patient-overview-card-heading svg{width:31px;height:31px}
+#clinical-workspace .patient-overview-card-content{padding:20px;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+#clinical-workspace .patient-overview-card-content p{margin:0}
+#clinical-workspace .patient-appointment-fact{display:flex;align-items:center;gap:16px;font-size:clamp(18px,1.9vw,23px);font-weight:700;line-height:1.35;color:var(--ink,#112432)}
+#clinical-workspace .secondary-fact{font-weight:500;font-size:clamp(15px,1.6vw,20px)}
+#clinical-workspace .patient-overview-actions{display:flex;gap:12px;flex-wrap:wrap;width:100%;margin-top:10px}
+#clinical-workspace .patient-overview-card button{border-radius:8px;font-size:16px;font-weight:650;min-height:49px;padding:11px 19px}
+#clinical-workspace .patient-overview-card .secondary{border-color:var(--theme-accent,#08766d);color:var(--theme-accent,#08766d)}
+#clinical-workspace .patient-balance-value{display:block;color:var(--theme-accent,#08766d);font-size:clamp(30px,4.4vw,61px);font-weight:750;letter-spacing:-1.1px;line-height:1.1;overflow-wrap:anywhere;margin-bottom:7px}
+#clinical-workspace .patient-overview-privacy{margin-top:auto!important;border-top:1px solid var(--line,#d9e2e5);padding-top:17px;display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink,#102e43);width:100%}
+#clinical-workspace .patient-overview-reports .patient-overview-card-content{padding:2px 20px 16px;align-items:stretch;gap:0}
+#clinical-workspace .patient-recent-report{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line,#d9e2e5);padding:17px 0;min-width:0}
+#clinical-workspace .patient-recent-report:last-child{border-bottom:0}
+#clinical-workspace .patient-recent-report-title{display:flex;align-items:center;gap:16px;font-size:clamp(15px,1.7vw,21px);font-weight:650;min-width:0}
+#clinical-workspace .patient-recent-report-title>span{overflow-wrap:anywhere}
+#clinical-workspace .patient-recent-report-title svg{width:32px;height:32px}
+#clinical-workspace .patient-overview-card .patient-recent-report button{white-space:nowrap;font-size:14px;min-height:40px;padding:7px 14px}
+#clinical-workspace .patient-overview-empty{padding:5px 0;color:var(--muted,#425a68)}
+#clinical-workspace .patient-overview-more{grid-column:1/-1;border:1px solid var(--line,#d9e2e5);padding:13px 15px;background:white;border-radius:8px;font-size:14px}
+#clinical-workspace .patient-overview-more summary{cursor:pointer;font-weight:650}
+#clinical-workspace .patient-overview-refresh{justify-self:start;font-size:13px}
+@media(max-width:1000px){#clinical-workspace[data-assigned-design] .design-patient-home:not([hidden]){grid-template-columns:minmax(0,1fr);gap:14px}#clinical-workspace .patient-overview-card-content{padding:16px}}
+@media(max-width:760px){
+ #production-shell[data-patient-portal]{display:flex;flex-direction:column;gap:0}
+ #production-shell[data-patient-portal] #production-topbar{width:100%;padding:11px 14px;min-height:65px;flex-wrap:nowrap}
+ #production-shell[data-patient-portal] #production-topbar .client-brand{gap:7px;flex:1}
+ #production-shell[data-patient-portal] #production-topbar .client-brand strong{font-size:18px}
+ #production-shell[data-patient-portal] .patient-portal-subtitle{font-size:12px}
+ #production-shell[data-patient-portal] .patient-portal-account{font-size:12px;max-width:126px;overflow-wrap:anywhere;gap:4px}
+ #production-shell[data-patient-portal] .patient-portal-account svg{width:27px;height:27px}
+ #production-shell[data-patient-portal] #production-sidebar{position:static;height:auto;width:100%;padding:7px 12px;overflow:visible}
+ #production-shell[data-patient-portal] #mobile-nav{font-size:12px;min-height:38px;padding:5px 7px;flex:none}
+ #production-shell[data-patient-portal] #production-card.production-admin{width:100%;padding:17px 13px;min-height:auto}
+ #clinical-workspace .patient-overview-card-heading{padding:13px 15px}
+ #clinical-workspace .patient-recent-report{gap:7px;align-items:flex-start}
+ #clinical-workspace .patient-recent-report-title{gap:8px}
+ #clinical-workspace .patient-recent-report-title svg{width:23px;height:23px}
+ #clinical-workspace .patient-overview-card .patient-recent-report button{padding:7px 8px;font-size:12px}
+ #clinical-workspace .patient-overview-actions button{flex:1;min-width:115px}
+}
+
+
+/* Staff & access: exact assigned-workspace visual layout. Original staff form,
+   account controls and actor/tenant checks are preserved, not cloned. */
+#production-shell[data-assigned-design] #staff-onboarding:has(.design-staff-workbench){background:var(--theme-surface,#fff);border:0;box-shadow:none;padding:0;overflow:visible;min-width:0}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-workbench{display:block;margin:0;min-width:0;color:var(--ink,#102846)}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-tabs{display:flex;gap:24px;border-bottom:1px solid var(--line);margin:0 0 22px;overflow-x:auto;scrollbar-width:thin}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-tab{border:0;background:transparent;color:var(--ink,#102846);border-bottom:3px solid transparent;border-radius:0;white-space:nowrap;padding:13px 7px 11px;font-size:15px;font-weight:500;min-height:42px;box-shadow:none}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-tab.is-active{color:var(--teal,#077c80);border-bottom-color:var(--teal,#077c80);font-weight:700}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-top{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-top h2{font-size:26px;line-height:1.2;margin:0 0 5px;letter-spacing:-.02em;color:var(--navy,var(--ink))}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-top p{font-size:14px;margin:0;line-height:1.5}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-license-count{background:var(--theme-wash,var(--bg));color:var(--teal,#087b80);padding:9px 15px;border-radius:10px;font-size:14px;white-space:nowrap}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-workspace{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px;padding:0}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-workspace>label{margin:0;font-size:12px;color:var(--muted)}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-workspace>select{margin:0;width:min(280px,100%);min-height:34px;padding:5px 10px;font-size:13px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-hidden-heading{margin:0 0 0 auto;display:flex;align-items:center}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-hidden-heading>h2{display:none}
+#production-shell[data-assigned-design] #staff-onboarding #staff-refresh{min-height:34px;padding:5px 10px;font-size:13px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:17px;align-items:start}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-toolbar{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:0 0 20px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-search{width:min(100%,500px);min-width:0;min-height:42px;margin:0;border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:14px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-add{border-radius:8px;min-height:42px;white-space:nowrap;box-shadow:none;padding:10px 16px;margin:0;color:#fff}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-search-status:empty{display:none}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-grid table.staff-directory{min-width:0;table-layout:fixed;width:100%;margin:0}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory th{background:var(--theme-wash,#f0f4f6);color:var(--ink,#102846);font-weight:700}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory th:nth-child(1){width:24%}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory th:nth-child(2){width:25%}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory th:nth-child(3){width:22%}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory th:nth-child(4){width:17%}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory th:nth-child(5){width:12%}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory td,#production-shell[data-assigned-design] #staff-onboarding .staff-directory th{padding:12px 9px;font-size:13px;overflow-wrap:anywhere;line-height:1.4}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory td small{font-size:10px}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory tr.design-staff-selected{background:var(--theme-wash,var(--bg,#dbf1ef))}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-role,#production-shell[data-assigned-design] #staff-onboarding .design-staff-active,#production-shell[data-assigned-design] #staff-onboarding .design-staff-pending{display:inline-block;border-radius:5px;padding:4px 7px;font-size:12px;line-height:1.15;font-weight:550;max-width:100%;overflow-wrap:anywhere;color:var(--teal,#076e75);background:var(--theme-wash,var(--bg,#dff3f2))}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-role-hospital_admin{color:#17364b;background:#dbe7f0}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-role-receptionist{background:#e7e5fa;color:#36326e}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-active{color:#155c2b;background:#def4e6}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-pending{color:#915212;background:#fff0d9}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-badges{display:flex;gap:4px;flex-wrap:wrap}
+#production-shell[data-assigned-design] #staff-onboarding .staff-view-action{min-height:34px;padding:6px 9px;min-width:0;font-size:12px;border:1px solid var(--teal);color:var(--teal);background:#fff;border-radius:6px;white-space:nowrap}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-details{min-width:0;border-left:1px solid var(--line);padding:4px 0 8px 17px;overflow-wrap:anywhere}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-details h3{font-size:17px;margin:0 0 12px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-detail-close{padding:3px 10px;min-height:32px;min-width:32px;font-size:20px;line-height:1;box-shadow:none;margin:0}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-profile{display:flex;align-items:center;gap:12px;margin:12px 0 22px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-profile>div{min-width:0}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-avatar{width:56px;height:56px;flex:0 0 56px;display:grid;place-items:center;border-radius:50%;background:var(--teal,#077b80);color:white;font-size:18px;font-weight:700}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-profile strong{font-size:17px;display:block;line-height:1.3;margin-bottom:6px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-profile small{display:block;font-size:12px;margin-top:5px}
+#production-shell[data-assigned-design] #staff-onboarding .staff-detail-sections{gap:0;min-width:0}
+#production-shell[data-assigned-design] #staff-onboarding .staff-detail-section{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:0 0 16px;margin:0 0 16px}
+#production-shell[data-assigned-design] #staff-onboarding .staff-detail-section:last-child{border-bottom:0}
+#production-shell[data-assigned-design] #staff-onboarding .staff-detail-section p{font-size:13px;line-height:1.5}
+#production-shell[data-assigned-design] #staff-onboarding .staff-detail-facts{grid-template-columns:1fr;gap:10px}
+#production-shell[data-assigned-design] #staff-onboarding .staff-detail-section button{width:auto;max-width:100%;overflow-wrap:anywhere;white-space:normal;box-shadow:none}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-permission-list{padding:0;margin:0;list-style:none;display:grid;gap:10px;font-size:13px;line-height:1.4}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-permission-list li{display:flex;align-items:flex-start;gap:8px}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-permission-list li.is-active>span{color:#20883b;font-weight:bold}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-signature-upload{width:100%;height:76px;border:1px dashed var(--teal);border-radius:10px;color:var(--teal);background:var(--theme-wash,var(--bg,#eff8f8))}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-invite{margin:16px 0 0;border:1px solid var(--line);padding:12px;border-radius:8px;min-width:0}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-invite summary{cursor:pointer;color:var(--teal);font-weight:650}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-invite form{border:0;background:none;box-shadow:none;padding:0;min-width:0}
+#production-shell[data-assigned-design] #staff-onboarding .design-staff-invite h2{font-size:17px;margin:16px 0 8px}
+#production-shell[data-assigned-design] #staff-onboarding .staff-directory tr[hidden]{display:none!important}
+@media(max-width:1180px){#production-shell[data-assigned-design] #staff-onboarding .design-staff-grid{grid-template-columns:minmax(0,1.75fr) minmax(240px,1fr)}#production-shell[data-assigned-design] #staff-onboarding .staff-directory td,#production-shell[data-assigned-design] #staff-onboarding .staff-directory th{padding:9px 6px;font-size:12px}}
+@media(max-width:1000px){#production-shell[data-assigned-design] #staff-onboarding .design-staff-grid{grid-template-columns:minmax(0,1fr)}#production-shell[data-assigned-design] #staff-onboarding .design-staff-details{border-left:0;border-top:1px solid var(--line);padding:18px 0 0}#production-shell[data-assigned-design] #staff-onboarding .staff-detail-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){#production-shell[data-assigned-design] #staff-onboarding .design-staff-tabs{gap:10px;margin-bottom:16px}#production-shell[data-assigned-design] #staff-onboarding .design-staff-tab{font-size:13px}#production-shell[data-assigned-design] #staff-onboarding .design-staff-toolbar{flex-wrap:wrap}#production-shell[data-assigned-design] #staff-onboarding .design-staff-search{flex:1 1 100%}#production-shell[data-assigned-design] #staff-onboarding .design-staff-add{margin-left:auto}#production-shell[data-assigned-design] #staff-onboarding .staff-directory td{padding:0}}
+
+
+#clinical-workspace[data-assigned-design] .design-billing-extra{margin-top:18px;padding:14px;border:1px solid var(--line,#dce5e7);border-radius:10px;background:#fff}
+#clinical-workspace[data-assigned-design] .design-billing-extra>summary{font-size:15px;font-weight:650;color:var(--theme-accent,var(--teal,#087e7a));cursor:pointer}
+#clinical-workspace[data-assigned-design] .design-billing-extra[open]>summary{margin-bottom:14px}
+#production-shell[data-assigned-design] .production-sidebar .nav>svg,#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav>svg{width:21px;height:21px;flex:0 0 21px;vertical-align:middle;margin-inline-end:8px}

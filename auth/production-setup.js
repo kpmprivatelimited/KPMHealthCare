@@ -1,12 +1,12 @@
 import {createClientOffboarding} from './client-offboarding.js?v=offboarding1';
 import {createBackupMonitor} from './backup-monitor.js?v=graphics1-monitor4';
-import {hospitalDesignKeys,mountHospitalDesignWorkspace,resetHospitalDesignWorkspace} from './hospital-design-workspace.js?v=design-library1';
+import {hospitalDesignKeys,mountHospitalDesignWorkspace,resetHospitalDesignWorkspace,hospitalDesignIcon} from './hospital-design-workspace.js?v=design-library1-visual-reference1';
 import {renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
 import {createLoginEmailSettings} from './login-email-settings.js?v=secure-email1';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
+import {createPatientHub,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1-visual-reference1';
 import {clinicianDisplayName,fetchDoctorCredentials,credentialControl,closeProfessionalCredentialDialog} from './doctor-credentials.js?v=1';
-import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=design-library1-r4-inner-payment-gateway1';
+import {revenueDashboard,hospitalVerificationWhatsApp,notifyClinic} from './clinic-operations.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1';
 
 import {renderSubscriptionBilling} from './subscription-billing.js?v=full-theme2';
 import {renderSubscriptionUpiSettings,renderSubscriptionQuote,renderSubscriptionQuoteApproval} from './subscription-upi.js?v=subscription-qr1';
@@ -19,7 +19,7 @@ let clinical,patientHub,loginEmailSettings,backupMonitor;
 let designRouteSeq=0,designLibraryClose=null,designLegacyDetails=null;
 async function ensureClinical(){
   if(clinical)return;
-  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1');
+  const {createClinicalWorkspace}=await import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1');
   clinical??=createClinicalWorkspace($('clinical-workspace'),$('clinical-nav'),(tab,context)=>setWorkspaceTab(tab,context),()=>setWorkspaceTab('readiness'),()=>client,kpmConfirm);
 }
 let verifiedClinicalItems=[],clientOffboarding;
@@ -606,7 +606,22 @@ function staffDetailNode(tag,text,cls){const el=document.createElement(tag);if(t
 function staffDetailSection(parent,title){const section=staffDetailNode('section',undefined,'staff-detail-section');section.append(staffDetailNode('h3',title));parent.append(section);return section;}
 function staffDetailFacts(parent,facts){const list=staffDetailNode('dl',undefined,'staff-detail-facts');for(const [key,value] of facts){const pair=staffDetailNode('div');pair.append(staffDetailNode('dt',key),staffDetailNode('dd',value));list.append(pair);}parent.append(list);}
 function openStaffDetail(trigger,name,login,content,current){
- if(!current())return;closeStaffDetail();const d=staffDetailNode('dialog',undefined,'kpm-action-dialog staff-detail-dialog'),head=staffDetailNode('div',undefined,'kpm-dialog-header'),headText=staffDetailNode('div',undefined,'staff-detail-header-text'),title=staffDetailNode('h2',name),close=staffDetailNode('button','×','kpm-dialog-close'),body=staffDetailNode('div',undefined,'kpm-dialog-body'),feedback=staffDetailNode('p',undefined,'staff-detail-feedback muted');
+ if(!current())return;closeStaffDetail();
+ const inline=$('staff-onboarding').querySelector('.design-staff-details');
+ if(inline&&$('production-shell').dataset.assignedDesign&&!$('staff-onboarding').hidden){
+  const selected=trigger.closest('tr'),hTitle=staffDetailNode('h3','Staff details'),close=staffDetailNode('button','×','secondary design-staff-detail-close'),header=staffDetailNode('div',undefined,'design-staff-detail-heading');
+  close.type='button';close.setAttribute('aria-label','Close staff details');header.append(hTitle,close);
+  const profile=staffDetailNode('div',undefined,'design-staff-profile'),avatar=staffDetailNode('span',name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()||'—','design-staff-avatar'),copy=staffDetailNode('div');
+  const roleBadges=staffDetailNode('div',undefined,'design-staff-badges');
+  for(const badge of selected?.querySelectorAll('.design-staff-role')||[])roleBadges.append(staffDetailNode('span',badge.textContent,badge.className));
+  copy.append(staffDetailNode('strong',name),roleBadges,staffDetailNode('small',login,'muted'));profile.append(avatar,copy);
+  const feedback=staffDetailNode('p',undefined,'staff-detail-feedback muted');feedback.setAttribute('aria-live','polite');feedback.setAttribute('role','status');
+  inline.replaceChildren(header,profile,content,feedback);selected?.classList.add('design-staff-selected');trigger.setAttribute('aria-pressed','true');
+  const source=$('staff-status'),observer=new MutationObserver(()=>{if(current()&&activeStaffDetail?.content===content)feedback.textContent=source.textContent;});observer.observe(source,{childList:true,characterData:true,subtree:true});let closed=false;
+  const finish=()=>{if(closed)return;closed=true;observer.disconnect();closeProfessionalCredentialDialog();if(activeStaffDetail?.content===content)activeStaffDetail=null;selected?.classList.remove('design-staff-selected');trigger.setAttribute('aria-pressed','false');inline.replaceChildren(staffDetailNode('h3','Staff details'),staffDetailNode('p','Select View beside an authorized staff account.','muted'));};
+  activeStaffDetail={dialog:inline,content,finish};close.onclick=()=>{finish();if(trigger.isConnected)trigger.focus();};return;
+ }
+ const d=staffDetailNode('dialog',undefined,'kpm-action-dialog staff-detail-dialog'),head=staffDetailNode('div',undefined,'kpm-dialog-header'),headText=staffDetailNode('div',undefined,'staff-detail-header-text'),title=staffDetailNode('h2',name),close=staffDetailNode('button','×','kpm-dialog-close'),body=staffDetailNode('div',undefined,'kpm-dialog-body'),feedback=staffDetailNode('p',undefined,'staff-detail-feedback muted');
  title.id='staff-detail-title';headText.append(staffDetailNode('small','Staff profile'),title,staffDetailNode('p',login));head.append(headText,close);close.type='button';close.setAttribute('aria-label','Close staff profile');d.setAttribute('aria-labelledby',title.id);feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');body.append(feedback,content);d.append(head,body);document.body.append(d);
  const source=$('staff-status'),observer=new MutationObserver(()=>{if(current())feedback.textContent=source.textContent;});observer.observe(source,{childList:true,characterData:true,subtree:true});let closed=false;
  const finish=()=>{if(closed)return;closed=true;observer.disconnect();if(activeStaffDetail?.dialog===d)activeStaffDetail=null;if(d.open)d.close();d.remove();if(trigger.isConnected)trigger.focus();};activeStaffDetail={dialog:d,content,finish};close.onclick=finish;d.addEventListener('cancel',e=>{e.preventDefault();finish();});d.addEventListener('close',finish);try{d.showModal();close.focus();}catch{finish();}
@@ -666,6 +681,7 @@ function staffLicenseResult(h,data,error){
 }
 function renderStaffLicense(h,data,error){
  staffLicense=staffLicenseResult(h,data,error);let panel=$('staff-license-notice');if(!panel){panel=planNode('div',undefined,'notice');panel.id='staff-license-notice';panel.setAttribute('role','status');panel.setAttribute('aria-live','polite');$('staff-invite-form').before(panel);}
+ const badge=$('staff-onboarding').querySelector('.design-staff-license-count');if(badge){const count=Number(data?.licensed_users);badge.textContent=!error&&data?.licensed_users!=null&&Number.isSafeInteger(count)&&count>=0?'Licensed accounts: '+count:'Licensed accounts: unavailable';}
  panel.replaceChildren();if(staffLicense.summary)panel.append(planNode('strong',staffLicense.summary));if(staffLicense.reason)panel.append(planNode('p',staffLicense.reason));if(staffLicense.security)panel.append(planAction('Open Account Security',()=>setWorkspaceTab('security',{hospitalId:h})));
 }
 async function loadStaffLicense(h,v,seq){
@@ -693,9 +709,31 @@ async function refreshStaff(action='list',target={}){
       tr.dataset.staffUserId=m.user_id;const displayName=employeeProfile?.display_name?clinicianDisplayName(employeeProfile.display_name,credential):m.identity_name?m.identity_name+' · Name pending verification':'Name pending verification';
       const details=staffDetailNode('div',undefined,'staff-detail-sections'),identityCell=staffDetailNode('td',undefined,'staff-identity-cell');identityCell.append(staffDetailNode('strong',displayName),staffDetailNode('small',login,'muted'));
       const current=()=>v===accessVersion&&seq===staffVersion&&$('staff-hospital').value===hospital_id&&workspaceMode==='hospital'&&!$('staff-onboarding').hidden&&!!idleRemaining();
-      const roleCell=staffDetailNode('td',[...new Set(group.map(x=>roleLabel(x.role)))].join(' · ')),stateCell=staffDetailNode('td'),rowTiming=staffDetailNode('td',group.some(x=>x.role==='doctor'||x.role==='doctor_admin')?(timingProfiles.error?'Unavailable':doctorProfile?.consultation_hours||'Not set'):'—'),actionCell=staffDetailNode('td');
+      const assigned=!!$('staff-onboarding').querySelector('.design-staff-workbench'),roleCell=staffDetailNode('td',[...new Set(group.map(x=>roleLabel(x.role)))].join(' · ')),stateCell=staffDetailNode('td'),rowTiming=staffDetailNode('td',group.some(x=>x.role==='doctor'||x.role==='doctor_admin')?(timingProfiles.error?'Unavailable':doctorProfile?.consultation_hours||'Not set'):'—'),actionCell=staffDetailNode('td');
       stateCell.append(staffDetailNode('span',staffSummary(group,'membership_active','Active','Inactive'),'staff-list-status'),staffDetailNode('small',staffSummary(group,'approved','Portal approved','Approval pending'),'muted'));
-      const view=staffDetailNode('button','View','secondary staff-view-action');view.type='button';view.setAttribute('aria-label','View '+displayName);view.onclick=()=>openStaffDetail(view,displayName,login,details,current);actionCell.append(view);for(const [cell,label] of [[identityCell,'Employee'],[roleCell,'Role'],[stateCell,'Access'],[rowTiming,'Timing (IST)'],[actionCell,'Manage']])cell.dataset.label=label;tr.append(identityCell,roleCell,stateCell,rowTiming,actionCell);
+      const view=staffDetailNode('button','View','secondary staff-view-action');view.type='button';view.setAttribute('aria-label','View '+displayName);view.onclick=()=>openStaffDetail(view,assigned?(employeeProfile?.display_name||m.identity_name||'Name pending verification'):displayName,login,details,current);actionCell.append(view);for(const [cell,label] of [[identityCell,'Employee'],[roleCell,'Role'],[stateCell,'Access'],[rowTiming,'Timing (IST)'],[actionCell,'Manage']])cell.dataset.label=label;if(assigned){
+       const shortName=employeeProfile?.display_name||m.identity_name||'Name pending verification';
+       identityCell.replaceChildren(staffDetailNode('strong',shortName));
+       const roleBadges=staffDetailNode('div',undefined,'design-staff-badges');for(const role of [...new Set(group.map(x=>x.role))])roleBadges.append(staffDetailNode('span',role==='doctor'?'Doctor':roleLabel(role),'design-staff-role design-staff-role-'+role));roleCell.replaceChildren(roleBadges);
+       const loginCell=staffDetailNode('td',login,'design-staff-login');loginCell.dataset.label='Login';
+       stateCell.firstElementChild.classList.add(group.every(x=>x.membership_active)?'design-staff-active':'design-staff-pending');
+       view.setAttribute('aria-pressed','false');tr.append(identityCell,roleCell,loginCell,stateCell,actionCell);
+      }else tr.append(identityCell,roleCell,stateCell,rowTiming,actionCell);
+      if(assigned){
+       const summary=staffDetailSection(details,'Professional designation');
+       const designation=credential?.verified_at&&credential.professional_designation?[credential.professional_designation,credential.professional_qualification].filter(Boolean).join(' · '):(doctorProfile?'Not yet verified':'Not applicable');
+       summary.append(staffDetailNode('strong',designation));
+       const permission=staffDetailSection(details,'Permission summary'),facts=staffDetailNode('ul',undefined,'design-staff-permission-list');permission.append(facts);
+       for(const item of group){const row=staffDetailNode('li',undefined,item.membership_active?'is-active':'is-pending');row.append(staffDetailNode('span',item.membership_active?'✓':'—'),staffDetailNode('div',staffRoleText(item)+' · '+(item.membership_active?'Active clinical membership':'Clinical membership inactive')));facts.append(row);}
+       permission.append(staffDetailNode('p','Actual module, plan and patient-scope checks remain in effect.','muted'));
+       // A signature control only for the verified clinician's own account.
+       const ownsVerifiedDoctor=actorId===m.user_id&&sessionClinicalVerified&&!!credential?.verified_at&&group.some(x=>x.role==='doctor'&&x.verified&&x.membership_active)&&verifiedClinicalItems.some(x=>x.id===hospital_id&&x.role==='doctor'&&x.approved&&x.membership_active&&x.hospital_active&&!x.plan_expired&&!x.plan_unavailable);
+       if(ownsVerifiedDoctor){
+        const signature=staffDetailSection(details,'Signature (for own profile)'),upload=staffDetailNode('button','Upload signature','secondary design-staff-signature-upload'),mount=staffDetailNode('div');
+        upload.type='button';signature.append(staffDetailNode('p','PNG or JPG (max 2 MB)','muted'),upload,mount);
+        upload.onclick=()=>{const valid=()=>current()&&activeStaffDetail?.content===details&&mount.isConnected;if(!valid())return;upload.hidden=true;void renderDoctorSignatureSettings(mount,verifiedClinicalItems.filter(x=>x.id===hospital_id&&x.role==='doctor'),client,valid,kpmConfirm);};
+       }
+      }
       const identity=staffDetailSection(details,'Identity & professional designation');
       staffDetailFacts(identity,[['Employee name',displayName],['Login',login],['Roles',group.map(staffRoleText).join(' · ')],['Account setup',staffSummary(group,'verified','Complete','Pending')],['Authenticator',staffSummary(group,'mfa','Enabled','Off (optional)')]]);
       if(doctorProfile){if(!credentials){identity.append(staffDetailNode('p','Professional credentials unavailable','muted'));}else{if(!credential)identity.append(staffDetailNode('p','Professional designation not verified','muted'));identity.append(credentialControl(client,hospital_id,{...doctorProfile,...credential,user_id:m.user_id},{isCurrent:current,onSaved:()=>refreshStaff(),confirm:message=>kpmConfirm(message),disabled:!sessionClinicalVerified||!m.membership_active}));}}
@@ -735,6 +773,7 @@ async function refreshStaff(action='list',target={}){
       $('staff-table').append(tr);
     }
     if(!data.staff.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='No staff invited yet.';tr.append(td);$('staff-table').append(tr);}
+    if($('staff-onboarding').querySelector('.design-staff-workbench'))filterAssignedStaff(true);
     $('staff-status').textContent=action==='approve'?'Staff approval recorded. Check portal and clinical membership separately.':action==='revoke'?'Staff approval revoked.':'Staff directory updated.';
   }catch{if(v===accessVersion&&seq===staffVersion){renderStaffLicense(hospital_id,null,true);$('staff-status').textContent='Could not load staff. Try again.';}}
   finally{if(v===accessVersion&&seq===staffVersion)staffBusy(false);}
@@ -824,16 +863,46 @@ function assignedDesignScopes(items){
  const valid=items.filter(x=>x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired&&['basic','premium','enterprise','custom'].includes(x.plan_key)&&hospitalDesignKeys.includes(x.design_template)&&x.role!=='patient');
  return [...new Map(valid.map(x=>[x.id,x])).values()];
 }
+let assignedStaffArrangement=null;
 function restoreAssignedStaffLayout(){
- const panel=$('staff-onboarding'),work=panel?.querySelector(':scope > .design-staff-workbench');if(!work)return;
- for(const part of [...work.children])for(const node of [...part.children])panel.insertBefore(node,work);work.remove();
+ if(!assignedStaffArrangement)return;closeStaffDetail();const {work,anchors,headers}=assignedStaffArrangement;
+ for(const [node,anchor] of anchors)if(anchor.isConnected)anchor.replaceWith(node);
+ for(const [node,value] of headers)node.textContent=value;
+ $('staff-onboarding').querySelector('.design-staff-hidden-heading')?.classList.remove('design-staff-hidden-heading');
+ const notice=work.querySelector('#staff-license-notice');if(notice)$('staff-invite-form').before(notice);for(const row of $('staff-table').querySelectorAll('tr[data-staff-user-id]'))row.hidden=false;work.remove();assignedStaffArrangement=null;
+}
+function filterAssignedStaff(selectFirst=false){
+ const panel=$('staff-onboarding'),search=panel.querySelector('.design-staff-search'),result=panel.querySelector('.design-staff-search-status');if(!search)return;
+ const q=search.value.trim().toLocaleLowerCase();let first=null,visible=0;
+ for(const row of $('staff-table').querySelectorAll('tr[data-staff-user-id]')){const match=!q||row.textContent.toLocaleLowerCase().includes(q);row.hidden=!match;if(match){visible++;first??=row.querySelector('.staff-view-action');}else if(row.classList.contains('design-staff-selected'))closeStaffDetail();}
+ if(result)result.textContent=visible?'':q?'No matching staff accounts.':'No authorized staff accounts loaded.';
+ if(selectFirst&&!activeStaffDetail&&first)first.click();
 }
 function arrangeAssignedStaffLayout(){
- const panel=$('staff-onboarding');if(!panel||panel.hidden||panel.querySelector(':scope > .design-staff-workbench'))return;
- const table=panel.querySelector(':scope > .table-wrap'),form=$('staff-invite-form');if(!table||!form)return;
- const heading=panel.querySelector(':scope > h2'),work=planNode('div',undefined,'design-staff-workbench'),list=planNode('section',undefined,'design-staff-list'),actions=planNode('aside',undefined,'design-staff-actions');
- panel.insertBefore(work,table);list.append(table);for(const node of [heading,$('staff-license-notice'),form,$('staff-status'),$('staff-invite-result')])if(node&&node.parentNode===panel)actions.append(node);
- work.append(list,actions);
+ const panel=$('staff-onboarding');if(!panel||panel.hidden||assignedStaffArrangement)return;
+ const table=panel.querySelector(':scope > .table-wrap'),form=$('staff-invite-form'),head=panel.querySelector(':scope > .panel-heading');if(!table||!form||!head)return;
+ const work=planNode('div',undefined,'design-staff-workbench'),tabbar=planNode('nav',undefined,'design-staff-tabs'),section=planNode('div',undefined,'design-staff-top'),grid=planNode('div',undefined,'design-staff-grid'),list=planNode('section',undefined,'design-staff-list'),detail=planNode('aside',undefined,'design-staff-details');
+ tabbar.setAttribute('aria-label','Settings sections');detail.setAttribute('aria-label','Staff details');
+ const choose=(route,{scroll,report=false}={})=>{const h=$('staff-hospital').value;if(!h)return;if(report&&!clinical.allowed().includes('reports'))return;setWorkspaceTab(route,{hospitalId:h});if(scroll)requestAnimationFrame(()=>$(scroll)?.scrollIntoView({block:'start',behavior:'smooth'}));};
+ for(const [label,run,active] of [['Clinic profile',()=>choose('security',{scroll:'hospital-branding-panel'}),false],['Staff & access',()=>{},true],['Report layouts',()=>choose('reports',{report:true}),false],['Account security',()=>choose('security',{scroll:'account-security-panel'}),false]]){
+  const b=planAction(label,run);b.className='design-staff-tab'+(active?' is-active':'');if(active)b.setAttribute('aria-current','page');if(label==='Report layouts'&&!clinical.allowed().includes('reports')){b.disabled=true;b.title='Report access is not enabled for your current role and plan';}tabbar.append(b);
+ }
+ const info=planNode('div'),title=planNode('h2','Staff & access'),badge=planNode('strong','Licensed accounts: checking…','design-staff-license-count');info.append(title,planNode('p','Manage clinic staff, their roles, and system access.','muted'));section.append(info,badge);
+ const controls=planNode('div',undefined,'design-staff-toolbar'),search=planNode('input',undefined,'design-staff-search');search.type='search';search.placeholder='Search staff by name, role, or login…';search.setAttribute('aria-label','Search staff by name, role, or login');
+ const add=planAction('+ Add employee',()=>{invite.open=!invite.open;if(invite.open)$('staff-display-name').focus();});add.className='primary design-staff-add';add.setAttribute('aria-expanded','false');controls.append(search,add);
+ const searchStatus=planNode('p',undefined,'design-staff-search-status');searchStatus.setAttribute('role','status');
+ const invite=planNode('details',undefined,'design-staff-invite'),summary=planNode('summary','Create employee or invite staff');invite.append(summary);invite.addEventListener('toggle',()=>add.setAttribute('aria-expanded',String(invite.open)));
+ const workspace=planNode('div',undefined,'design-staff-workspace'),label=panel.querySelector(':scope > label[for="staff-hospital"]'),intro=panel.querySelector(':scope > p:not(#staff-status)'),formHeading=panel.querySelector(':scope > h2');
+ const refresh=$('staff-refresh');const original=[head,intro,label,$('staff-hospital'),table,formHeading,$('staff-license-notice'),form,$('staff-status'),$('staff-invite-result')].filter(Boolean).filter(n=>n.parentNode===panel);
+ const anchors=[];for(const node of original){const anchor=document.createComment('assigned staff placement');node.before(anchor);anchors.push([node,anchor]);}
+ panel.prepend(work);
+ // Keep the original refresh and hospital switch controls; the technical intro remains in the invitation area.
+ head.classList.add('design-staff-hidden-heading');workspace.append(label,$('staff-hospital'),head);
+ invite.append(formHeading,intro);if($('staff-license-notice'))invite.append($('staff-license-notice'));invite.append(form,$('staff-invite-result'));
+ list.append(controls,searchStatus,table,invite,$('staff-status'));detail.append(planNode('h3','Staff details'),planNode('p','Select View beside an authorized staff account.','muted'));
+ grid.append(list,detail);work.append(tabbar,section,workspace,grid);search.addEventListener('input',()=>filterAssignedStaff());
+ const headers=[...table.querySelectorAll('thead th')].map(x=>[x,x.textContent]);['Staff name','Role','Login','Status','Action'].forEach((v,i)=>headers[i][0].textContent=v);
+ assignedStaffArrangement={work,anchors,headers};filterAssignedStaff();
 }
 function applyAssignedInnerDesign(hospitalId){const shell=$('production-shell');const scope=assignedDesignScopes(verifiedClinicalItems).find(x=>x.id===hospitalId);if(scope&&['hospital','staff'].includes(workspaceMode)){shell.dataset.assignedDesign=scope.design_template;arrangeAssignedStaffLayout();}else{delete shell.dataset.assignedDesign;restoreAssignedStaffLayout();}}
 async function showAssignedHospitalDesign(context){
@@ -859,7 +928,7 @@ async function showAssignedHospitalDesign(context){
  const failed=results.some(([,r])=>r.error);
  const changed=next.some((x,i)=>x.design_template!==verifiedClinicalItems[i].design_template);
  verifiedClinicalItems=next;
- if(changed){clinical.configure(workspaceMode,verifiedClinicalItems);}
+ if(changed){clinical.configure(workspaceMode,verifiedClinicalItems);if(typeof updateAssignedNavigationLabels==='function')updateAssignedNavigationLabels();}
  const eligible=assignedDesignScopes(verifiedClinicalItems);
  if(!eligible.length){if(failed)statusMessage('The assigned design could not be checked. Your existing functions remain available.',true);else{host.hidden=true;host.replaceChildren();}return;}
  const scope=eligible.find(x=>x.id===context.hospitalId)||(eligible.length===1?eligible[0]:null);
@@ -870,7 +939,7 @@ async function showAssignedHospitalDesign(context){
  const available=()=>current()&&verifiedClinicalItems.some(x=>x.id===h&&x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired&&x.design_template===scope.design_template);
  try{
   statusMessage('Opening your assigned '+scope.design_template.replaceAll('_',' ')+' design…');
-  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1')]);
+  const [gate,mod]=await Promise.all([client.rpc('kpm_clinical_ready',{h}),import('./clinical-workspace.js?v=design-library1-r4-inner-payment-gateway1-visual-reference1')]);
   if(!available())return;
   if(gate.error||gate.data!==true){statusMessage('The design is assigned, but clinical access could not be verified. Your existing management tools remain available.',true);return;}
   // Module list is derived from the exact same role and plan predicate as navigation.
@@ -911,8 +980,9 @@ async function showAssignedHospitalDesign(context){
  }catch{if(current()&&!$('production-shell').dataset.assignedDesign)statusMessage('Unable to display the assigned design. Retry; all existing management tools are unchanged.',true);}
 }
 
+function updateAssignedNavigationLabels(){const active=verifiedClinicalItems.filter(x=>x.approved&&x.membership_active&&x.hospital_active&&!x.plan_unavailable&&!x.plan_expired);const styled=['hospital','staff'].includes(workspaceMode)&&active.length>0&&new Set(active.map(x=>x.id)).size===1&&active.every(x=>hospitalDesignKeys.includes(x.design_template));for(const [id,label,legacy,key,glyph] of [['nav-overview','Today','Dashboard','calendar','▦'],['nav-security','Settings','Account security','grid','⚿'],['nav-staff','Staff & access','Staff management','person','♙']]){const n=$(id);if(!n)continue;const mark=styled?hospitalDesignIcon(document,key):planNode('span',glyph);mark.setAttribute('aria-hidden','true');n.replaceChildren(mark,document.createTextNode(' '+(styled?label:legacy)));}}
 function configureNavigation(){
-  clinical.configure(workspaceMode,verifiedClinicalItems);const locked=allSubscriptionsExpired();clearInterval(expiryTimer);if(['hospital','staff'].includes(workspaceMode))expiryTimer=setInterval(()=>void checkSubscriptionTransition(),60000);
+  clinical.configure(workspaceMode,verifiedClinicalItems);updateAssignedNavigationLabels();const locked=allSubscriptionsExpired();clearInterval(expiryTimer);if(['hospital','staff'].includes(workspaceMode))expiryTimer=setInterval(()=>void checkSubscriptionTransition(),60000);
   const patientMode=workspaceMode==='patient';$('nav-patient-connect').hidden=!patientMode;$('nav-overview').hidden=patientMode||locked;$('nav-readiness').hidden=workspaceMode!=='super';$('nav-backups').hidden=workspaceMode!=='super';$('nav-designs').hidden=workspaceMode!=='super';$('nav-offboarding').hidden=workspaceMode!=='super';if(locked)$('clinical-nav').hidden=true;if(patientMode)$('clinical-nav').hidden=true;
   $('nav-plans').hidden=workspaceMode!=='super';clearInterval(planNotificationTimer);if(workspaceMode==='super'){void refreshPlanNotifications();planNotificationTimer=setInterval(()=>{if(!document.hidden&&idleRemaining())void refreshPlanNotifications();},30000);}$('nav-create').hidden=workspaceMode!=='super';$('nav-hospitals').hidden=workspaceMode!=='super';$('nav-invite').hidden=workspaceMode!=='super';$('nav-staff').hidden=!canManageStaff;
   $('staff-shortcut').hidden=!canManageStaff;
@@ -987,7 +1057,7 @@ function setWorkspaceTab(tab,context={}){
   $('release-panel').hidden=tab!=='readiness'||workspaceMode!=='super';if(!$('release-panel').hidden)void refreshReadiness();else readinessSeq++;$('account-security-panel').hidden=tab!=='security';if(tab==='security')void accountLoginEmailSettings().show();else loginEmailSettings?.hide();if(tab==='security'&&allSubscriptionsExpired()&&workspaceMode==='staff')$('security-status').textContent='Subscription expired. Contact your Hospital Admin for renewal.';$('dashboard-security-shortcut').hidden=tab!=='overview';
  if(tab==='security'&&['hospital','staff'].includes(workspaceMode)&&!allSubscriptionsExpired()){const signatureAccessVersion=accessVersion;void renderDoctorSignatureSettings($('account-security-panel'),verifiedClinicalItems,client,()=>signatureAccessVersion===accessVersion&&['hospital','staff'].includes(workspaceMode)&&!$('account-security-panel').hidden,kpmConfirm);}else $('doctor-signature-panel')?.remove();
   const titles={'patient-connect':'My hospitals & appointments',overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',plans:'Subscription plans',staff:'Staff management',invite:'Invite hospital administrator',backups:'Monitor',designs:'Hospital design library',offboarding:'Client offboarding',readiness:'Production release status',security:'Account security'};
-  const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | '+workspaceBrandName;$('workspace-breadcrumb').textContent=title;
+  const title=tab==='staff'&&$('production-shell').dataset.assignedDesign?'Settings':titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | '+workspaceBrandName;$('workspace-breadcrumb').textContent=title;
   if(clinical.allowed().includes(tab))clinical.show(tab,context.hospitalId||'',false,context);
   if($('production-nav').classList.contains('mobile-open')){
     $('page-heading').tabIndex=-1;

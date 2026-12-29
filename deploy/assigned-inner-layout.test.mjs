@@ -6,20 +6,30 @@ const source=readFileSync(new URL('../auth/production-setup.js',import.meta.url)
 const scope=source.slice(source.indexOf('function assignedDesignScopes('),source.indexOf('async function showAssignedHospitalDesign('));
 const keyFn=source.slice(source.indexOf('function resolvedDesignKey('),source.indexOf('async function optionalDesignAssignment('));
 class Element{
- constructor(tag,id='',cls=''){this.tagName=tag.toUpperCase();this.id=id;this.className=cls;this.children=[];this.dataset={};this.hidden=false;}
- append(...nodes){for(const n of nodes){n.remove();n.parentNode=this;this.children.push(n);}}
+ constructor(tag,id='',cls=''){this.tagName=tag.toUpperCase();this.id=id;this.className=cls;this.children=[];this.dataset={};this.hidden=false;this.attributes={};this.textContent='';this.value='';this.classList={add:x=>{if(!this.className.split(' ').includes(x))this.className=(this.className+' '+x).trim();},remove:x=>this.className=this.className.split(' ').filter(y=>y!==x).join(' '),contains:x=>this.className.split(' ').includes(x)};}
+ append(...nodes){for(const n of nodes){if(!n)continue;n.remove();n.parentNode=this;this.children.push(n);}}
+ prepend(...nodes){for(const n of [...nodes].reverse()){n.remove();n.parentNode=this;this.children.unshift(n);}}
  insertBefore(n,before){n.remove();const i=this.children.indexOf(before);assert(i>=0);n.parentNode=this;this.children.splice(i,0,n);}
+ before(n){this.parentNode.insertBefore(n,this);}
+ replaceWith(n){this.before(n);this.remove();}
  remove(){if(this.parentNode){const p=this.parentNode;p.children.splice(p.children.indexOf(this),1);this.parentNode=null;}}
- querySelector(selector){const criterion=selector.replace(':scope > ','');return this.children.find(n=>criterion.startsWith('.')?n.className.split(' ').includes(criterion.slice(1)):n.tagName===criterion.toUpperCase())||null;}
+ get isConnected(){return !!this.parentNode;}
+ setAttribute(k,v){this.attributes[k]=v;}
+ addEventListener(){}
+ querySelectorAll(selector){const direct=selector.startsWith(':scope > '),criterion=selector.replace(':scope > ','');let nodes=[...this.children];if(!direct){for(let i=0;i<nodes.length;i++)nodes.push(...nodes[i].children);}
+ const matches=n=>{if(criterion==='thead th')return n.tagName==='TH'&&n.parentNode?.tagName==='THEAD';if(criterion==='tr[data-staff-user-id]')return n.tagName==='TR'&&n.dataset.staffUserId;if(criterion==='label[for="staff-hospital"]')return n.tagName==='LABEL'&&n.attributes.for==='staff-hospital';if(criterion==='p:not(#staff-status)')return n.tagName==='P'&&n.id!=='staff-status';return criterion.startsWith('.')?n.className.split(' ').includes(criterion.slice(1)):criterion.startsWith('#')?n.id===criterion.slice(1):n.tagName===criterion.toUpperCase();};
+ return nodes.filter(matches);}
+ querySelector(selector){return this.querySelectorAll(selector)[0]||null;}
 }
 const known=(id='hospital-a',key='physiotherapy')=>({id,approved:true,membership_active:true,hospital_active:true,plan_unavailable:false,plan_expired:false,plan_key:'premium',role:'hospital_admin',design_template:key});
 function staffFixture(items){
- const shell=new Element('main','production-shell'),panel=new Element('section','staff-onboarding'),heading=new Element('h2'),table=new Element('div','','table-wrap'),form=new Element('form','staff-invite-form'),status=new Element('p','staff-status'),result=new Element('div','staff-invite-result'),intro=new Element('p');
- const nodes={'staff-onboarding':panel,'production-shell':shell,'staff-invite-form':form,'staff-status':status,'staff-invite-result':result};
- panel.append(intro,table,heading,form,status,result);
+ const shell=new Element('main','production-shell'),panel=new Element('section','staff-onboarding'),head=new Element('div','','panel-heading'),heading=new Element('h2'),table=new Element('div','','table-wrap'),theader=new Element('thead'),staffTable=new Element('tbody','staff-table'),form=new Element('form','staff-invite-form'),status=new Element('p','staff-status'),result=new Element('div','staff-invite-result'),intro=new Element('p'),label=new Element('label'),hospital=new Element('select','staff-hospital'),refresh=new Element('button','staff-refresh');
+ label.setAttribute('for','staff-hospital');head.append(refresh);hospital.value='hospital-a';for(let i=0;i<5;i++){const th=new Element('th');th.textContent='Original '+i;theader.append(th);}table.append(theader,staffTable);
+ const nodes={'staff-onboarding':panel,'production-shell':shell,'staff-invite-form':form,'staff-status':status,'staff-invite-result':result,'staff-hospital':hospital,'staff-refresh':refresh,'staff-table':staffTable};
+ panel.append(head,intro,label,hospital,table,heading,form,status,result);
  const factory=(tag,text,cls)=>new Element(tag,'',cls);
- const api=new Function('env','hospitalDesignKeys',`const $=id=>env.nodes[id],planNode=env.factory;let verifiedClinicalItems=env.items,workspaceMode='hospital';${scope};return {applyAssignedInnerDesign,restoreAssignedStaffLayout};`)({nodes,factory,items},hospitalDesignKeys);
- return {shell,panel,heading,table,form,status,result,intro,nodes,api};
+ const api=new Function('env','hospitalDesignKeys',`const $=id=>env.nodes[id],planNode=env.factory,planAction=(text,fn)=>env.factory('button',text),document={createComment:()=>env.factory('#comment')},clinical={allowed:()=>['reports']},closeStaffDetail=()=>{};let activeStaffDetail=null,verifiedClinicalItems=env.items,workspaceMode='hospital';${scope};return {applyAssignedInnerDesign,restoreAssignedStaffLayout};`)({nodes,factory,items},hospitalDesignKeys);
+ return {shell,panel,head,heading,table,theader,form,status,result,intro,nodes,api};
 }
 test('all 20 exact assigned keys reflow the original staff controls and restore the legacy order',()=>{
  for(const key of hospitalDesignKeys){
@@ -27,13 +37,13 @@ test('all 20 exact assigned keys reflow the original staff controls and restore 
   f.api.applyAssignedInnerDesign('hospital-a');
   assert.equal(f.shell.dataset.assignedDesign,key);
   const work=f.panel.querySelector(':scope > .design-staff-workbench');assert(work);
-  assert.equal(work.children[0].children[0],f.table);assert(work.children[1].children.includes(f.form));
+  assert.equal(work.querySelector('.design-staff-list').querySelector('.table-wrap'),f.table);assert.equal(work.querySelector('.design-staff-invite').querySelector('#staff-invite-form'),f.form);assert.equal(work.querySelector('.design-staff-tabs').children.length,4);assert.equal(work.querySelector('.design-staff-details').tagName,'ASIDE');assert.deepEqual(f.theader.children.map(x=>x.textContent),['Staff name','Role','Login','Status','Action']);
   // Staff refresh inserts the live license notice before the existing form.
-  const notice=new Element('div','staff-license-notice');work.children[1].insertBefore(notice,f.form);
+  const notice=new Element('div','staff-license-notice');work.querySelector('.design-staff-invite').insertBefore(notice,f.form);
   f.api.applyAssignedInnerDesign('hospital-a');assert.equal(f.panel.children.filter(x=>x.className==='design-staff-workbench').length,1);
   f.api.applyAssignedInnerDesign('hospital-b');
   assert.equal(f.shell.dataset.assignedDesign,undefined);assert.equal(f.panel.querySelector(':scope > .design-staff-workbench'),null);
-  assert.deepEqual(f.panel.children.filter(x=>x!==notice),original);assert.equal(notice.parentNode,f.panel);
+  assert.deepEqual(f.panel.children.filter(x=>x!==notice),original);assert.equal(notice.parentNode,f.panel);assert.deepEqual(f.theader.children.map(x=>x.textContent),['Original 0','Original 1','Original 2','Original 3','Original 4']);
  }
 });
 test('legacy, unknown design, expired plan, inactive membership and wrong tenant do not alter staff DOM',()=>{

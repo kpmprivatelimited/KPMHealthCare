@@ -2,11 +2,11 @@ import {fetchPatientPhysioIds,patientCareSummary,renderPatientCareSummary} from 
 import {decodeSignatureMark,renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
 import {mountPhysioReportFields,decodeHospitalReportLogo} from './physio-report.js?v=1';
 import {mountPhysioCourseWorkspace,courseReportLayout} from './physio-course.js?v=physio-pro3';
-import {createReportPdf} from './report-pdf.js?v=physio-ref4';
+import {createReportPdf} from './report-pdf.js?v=physio-sessions1';
 import {prescriptionReferencePdf} from './prescription-pdf.js?v=physio-pro2';
 import {setupAppointmentSlots,istDate} from './appointment-slots.js?v=physio-pro2';
 import {labCatalog,labPicker,upiSettings,billingCounter,pharmacyWorkspace,billingServiceCharges,serviceLabels,serviceChoices,notifyClinic,assembleInvoicePdf,localInvoicePdf} from './clinic-operations.js?v=physio-pro2';
-import {renderPatientQueue,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1';
+import {renderPatientQueue,markWorkspaceLoading} from './patient-hub.js?v=ecg-module1-visual-reference1';
 import {clinicianDisplayName,clinicianRoleLabel,fetchDoctorCredentials} from './doctor-credentials.js?v=1';
 import {invoiceBranchChoices} from './hospital-invoice-addresses.js?v=1';
 import {fetchHospitalTheme,selectHospitalTheme,neutralHospitalTheme,currentThemeHospital} from './hospital-theme.js?v=physio-theme2';

@@ -91,7 +91,7 @@ export function bindPaymentQR(root,h,c,controls,isCurrent){
 
 // A local raster PDF preserves Unicode hospital/patient text without external fonts,
 // services, libraries or persisted documents. Each A4 page embeds only its JPEG.
-export function assembleInvoicePdf(images){
+export function assembleInvoicePdf(images,{title,subject}={}){
  if(!images.length)throw Error('Invoice PDF has no pages');
  const enc=new TextEncoder(),chunks=[],offsets=[0];let size=0;
  function append(value){const bytes=typeof value==='string'?enc.encode(value):value;chunks.push(bytes);size+=bytes.length;}
@@ -105,9 +105,16 @@ export function assembleInvoicePdf(images){
   stream(page+1,'',draw);
   stream(page+2,'/Type /XObject /Subtype /Image /Width '+image.width+' /Height '+image.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',image.bytes);
  });
- const xref=size,n=images.length*3+3;append('xref\n0 '+n+'\n0000000000 65535 f \n');
+ // The optional PDF Info dictionary preserves full registry identifiers
+ // without cluttering the printed report. Hex-encoded UTF-16BE prevents
+ // any clinician-entered string from altering PDF object syntax.
+ const infoId=images.length*3+3;
+ const pdfHex=value=>{const v=String(value??'');let hex='FEFF';for(let i=0;i<v.length;i++)hex+=v.charCodeAt(i).toString(16).padStart(4,'0');return '<'+hex+'>';};
+ const metadata=[['Title',title],['Subject',subject]].filter(([,v])=>typeof v==='string'&&v.length>0);
+ if(metadata.length)object(infoId,'<< '+metadata.map(([k,v])=>'/'+k+' '+pdfHex(v)).join(' ')+' >>');
+ const xref=size,n=images.length*3+3+(metadata.length?1:0);append('xref\n0 '+n+'\n0000000000 65535 f \n');
  for(let i=1;i<n;i++)append(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
- append('trailer\n<< /Size '+n+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+ append('trailer\n<< /Size '+n+' /Root 1 0 R'+(metadata.length?' /Info '+infoId+' 0 R':'')+' >>\nstartxref\n'+xref+'\n%%EOF\n');
  return new Blob(chunks,{type:'application/pdf'});
 }
 export function localInvoicePdf(data,{withPages=false,allowUnpaid=false,theme}={}){

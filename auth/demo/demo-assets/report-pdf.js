@@ -1,6 +1,6 @@
 import {clinicianDisplayName,clinicianRoleLabel} from './doctor-credentials.js?v=1';
 import {resolveHospitalTheme} from './hospital-theme.js?v=physio-theme2';
-import {assembleInvoicePdf} from './clinic-operations.js?v=physio-pro2';
+import {assembleInvoicePdf} from './clinic-operations.js?v=physio-sessions1';
 
 // Physio-only approved A4 layout. Positions and type sizes are in PDF points
 // matching the approved sample; the existing PDF assembler receives high-res
@@ -26,7 +26,10 @@ function createPhysioTreatmentPdf({patientName,mrn,reportDate,hospitalName,hospi
  function collect(...labels){const set=new Set(labels.map(k=>k.toLowerCase())),values=[];for(let i=0;i<pairs.length;i++)if(set.has(pairs[i][0].toLowerCase())){used.add(i);if(!values.includes(pairs[i][1]))values.push(pairs[i][1]);}return values.join('\n');}
  const courseRef=collect('Course reference','Course ID'),courseStart=collect('Course started','Course start'),assessment=collect('Initial assessment'),plan=collect('Treatment process / care plan','Treatment process / plan','Treatment process','Care plan','Treatment plan'),progress=collect('Latest recorded progress','Progress / clinical response','Progress so far','Progress'),follow=collect('Next session / follow-up','Next review','Follow-up'),courseState=collect('Course status'),goalFromSection=collect('Functional goal'),goal=[safe(physio?.goal),goalFromSection].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join('\n'),reference=safe(physio?.reference)||'Nil',age=safe(physio?.age).replace(/^(\d+) years$/i,'$1')||'Not recorded',sex=safe(physio?.sex)||'Not recorded',ageSex=age==='Not recorded'&&sex==='Not recorded'?'Not recorded':age+' / '+sex;
  const completed=safe(physio?.completed),planned=safe(physio?.planned),count=/^\d+$/.test(completed)&&/^\d+$/.test(planned)?completed+' of '+planned:/^\d+$/.test(completed)?completed+' documented':'Not recorded';
- const name=safe(doctorName)||'Not recorded',qualification=[safe(doctorDesignation),safe(doctorQualification)].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join(', '),specialty=safe(doctorSpecialty),doctorLine=[name,qualification,specialty&&specialty!==doctorDesignation&&specialty!==doctorQualification?specialty:''].filter(Boolean).join('  |  ');
+ const name=safe(doctorName)||'Not recorded',qualification=[safe(doctorDesignation),safe(doctorQualification)].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join(', '),specialty=safe(doctorSpecialty),registration=safe(doctorRegistration),doctorLine=[name,qualification,specialty&&specialty!==doctorDesignation&&specialty!==doctorQualification?specialty:'',registration?'Reg. '+registration:''].filter(Boolean).join(' · ');
+ // Keep the entire registry reference in the PDF Info dictionary; the printed
+ // summary uses a compact display reference, never an invented serial.
+ const reportReference=safe(reportId),uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,displayReference=uuid.test(reportReference)?'PT-'+reportReference.slice(0,8).toUpperCase()+'-'+reportReference.slice(-4).toUpperCase():reportReference||'Draft — not assigned';
  const signName=name+(safe(doctorQualification)?' ('+safe(doctorQualification)+')':safe(doctorDesignation)?' ('+safe(doctorDesignation)+')':'');
  let y=0,ops,pages=[];
  function rect(x,t,w,h,color,radius=0){ops.push(['rect',x,t,w,h,color,radius]);}
@@ -42,65 +45,77 @@ function createPhysioTreatmentPdf({patientName,mrn,reportDate,hospitalName,hospi
   const brandLines=wrap(brand,flag?320:R-89,20,true);let by=48;
   for(const v of brandLines){txt(v,89,by,20,true,accent);by+=22;}
   txt('Physiotherapy',89,by-6,9,false,muted);
-  if(flag){txt(flag,R,48,8.5,true,accent,'right');txt(preview?'Unsigned draft preview':'Fictional demonstration',R,61,8,false,muted,'right');}
+  if(flag){txt(flag,R,48,8.5,true,accent,'right');txt(preview?'Unsigned draft':'Fictional demonstration',R,61,8,false,muted,'right');}
   const top=Math.max(87,by+5);rule(top,accent);
-  const headline='Physiotherapy treatment report';
-  let headingSize=20;while(width(headline,headingSize,true)>WIDTH-180&&headingSize>16)headingSize-=.5;
-  txt(headline,M,top+31,headingSize,true,navy);
-  let ry=top+16;txt('VISIT REPORT',R,ry,7.6,true,muted,'right');
-  const ref=safe(reportId)||'Not assigned — preview';let refSize=9.2;
-  while(width(ref,refSize,true)>174&&refSize>7.5)refSize=Math.max(7.5,refSize-.25);
-  // Preserve the full report reference. UUIDs that do not fit at the minimum
-  // size break at their group boundary, never leave an isolated last character.
-  const refLines=width(ref,refSize,true)<=174?[ref]:/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref)?[ref.slice(0,19),ref.slice(19)]:wrap(ref,174,refSize,true);
-  for(const v of refLines){ry+=12;txt(v,R,ry,refSize,true,accent,'right');}
-  if(courseRef){for(const v of wrap('Course: '+courseRef,174,7.2,false)){ry+=10;txt(v,R,ry,7.2,false,muted,'right');}}
-  y=Math.max(top+46,ry+10);
+  const headline='Physiotherapy sessions';
+  let headingSize=22;while(width(headline,headingSize,true)>WIDTH-145&&headingSize>16)headingSize-=.5;
+  txt(headline,M,top+41,headingSize,true,navy);
+  let ry=top+26;txt('REFERENCE',R,ry,7.8,true,muted,'right');
+  let refSize=10;while(width(displayReference,refSize,true)>140&&refSize>8)refSize=Math.max(8,refSize-.25);
+  const refLines=width(displayReference,refSize,true)<=140?[displayReference]:wrap(displayReference,140,refSize,true);
+  for(const v of refLines){ry+=18;txt(v,R,ry,refSize,true,accent,'right');}
+  y=Math.max(top+64,ry+20);
   if(!first){txt('Continued • '+safe(patientName)+' | '+safe(mrn),M,y+12,9,false,muted);y+=27;}
  }
  function ensure(amount){if(y+amount>BODY_END)startPage(false);}
  function meta(){
-  const columns=[['PATIENT',patientName,158],['PATIENT ID',mrn,131],['AGE / SEX',ageSex,110],['VISIT DATE',dateLabel(reportDate),WIDTH-399]];
-  const lines=columns.map(([,v,w])=>wrap(v,w-22,10.4,true)),height=Math.max(54,41+Math.max(...lines.map(x=>x.length))*12.8);
+  const columns=[['PATIENT',patientName,161],['PATIENT ID',mrn,121],['AGE / SEX',ageSex,101],['VISIT DATE',dateLabel(reportDate),WIDTH-383]];
+  const lines=columns.map(([,v,w])=>wrap(v,w-22,10.4,true)),height=Math.max(55,41+Math.max(...lines.map(x=>x.length))*12.8);
   if(y+height>BODY_END)throw Error('Patient identifiers exceed the printable area.');
   rect(M,y,WIDTH,height,pale,7);let x=M;
   columns.forEach(([label,,w],j)=>{txt(label,x+11,y+18,7.8,true,muted);lines[j].forEach((v,i)=>txt(v,x+11,y+38+i*12.8,10.4,true,navy));x+=w;});
-  y+=height+18;
+  y+=height+22;
   function labeled(label,value){const values=wrap(value,WIDTH-56,9.8);ensure(15);txt(label,M,y,10,true,accent);for(const v of values){ensure(14);txt(v,M+56,y,9.8,false,ink);y+=13;}y+=4;}
-  labeled('Doctor',doctorLine);labeled('Reference',reference);if(safe(doctorRegistration))labeled('Registration',doctorRegistration);
+  const referring='Reference: '+reference;
+  if(width(doctorLine,9.8)+width(referring,9.8)+68<=WIDTH){ensure(18);txt('Doctor',M,y,10,true,accent);txt(doctorLine,M+56,y,9.8,false,ink);txt(referring,R,y,9.8,false,muted,'right');y+=18;}
+  else{labeled('Doctor',doctorLine);labeled('Reference',reference);}
   y-=4;rule(y);
-  const facts=[['COURSE START',dateLabel(courseStart)],['SESSIONS COMPLETED',count],['NEXT SESSION',dateLabel(physio?.next)]],xs=[M,M+179,M+360],ws=[166,167,WIDTH-360];
-  const factLines=facts.map(([,v],j)=>wrap(v,ws[j]-10,10));const h=Math.max(47,34+Math.max(...factLines.map(x=>x.length))*12);
-  ensure(h+8);facts.forEach(([label],j)=>{txt(label,xs[j],y+17,7.8,true,muted);factLines[j].forEach((v,i)=>txt(v,xs[j],y+34+i*12,10,false,ink));});y+=h;rule(y);y+=11;
+  const facts=[['COURSE START',dateLabel(courseStart)],['SESSIONS RECORDED',count],['NEXT REVIEW',dateLabel(physio?.next)]],xs=[M,M+178,M+355],ws=[166,167,WIDTH-355];
+  const factLines=facts.map(([,v],j)=>wrap(v,ws[j]-10,10.4));const h=Math.max(58,40+Math.max(...factLines.map(x=>x.length))*13);
+  ensure(h+8);facts.forEach(([label],j)=>{txt(label,xs[j],y+20,7.8,true,muted);factLines[j].forEach((v,i)=>txt(v,xs[j],y+40+i*13,10.4,false,ink));});y+=h;rule(y);y+=19;
  }
- function heading(label){ensure(30);rect(M,y,2.5,13,accent,1);txt(label,M+9,y+11,11.5,true,accent);y+=21;}
- function block(label,value){if(!safe(value))return;heading(label);const lines=wrap(value,WIDTH,9.8);for(const v of lines){ensure(15);txt(v,M,y+9,9.8,false,ink);y+=13;}y+=9;}
+ function heading(label){ensure(38);rect(M,y,2.5,13,accent,1);txt(label,M+9,y+11,12,true,accent);y+=23;}
+ function block(label,value,space=9){if(!safe(value))return;heading(label);const lines=wrap(value,WIDTH,10.2);for(const v of lines){ensure(16);txt(v,M,y+10,10.2,false,ink);y+=16;}y+=space;}
  function log(){
-  if(!sessionRows?.length)return;heading('Session log');const col=[96,56,181,WIDTH-333],headers=['Date','Minutes','Treatment','Response / progress'];
-  function header(){ensure(40);rect(M,y,WIDTH,25,pale,6);let x=M;headers.forEach((v,i)=>{txt(v,x+7,y+16,8.6,true,accent);x+=col[i];});y+=25;}
+  if(!sessionRows?.length)return;ensure(94);heading('Session log');const col=[103,67,170,WIDTH-340],headers=['Date','Minutes','Activity','Response'];
+  // The reference row spacing is kept for routine visits. For extended
+  // histories use a compact but still readable 9-point typesetting so all
+  // genuinely recorded details stay available without excessive page waste.
+  const dense=sessionRows.length>12||sessionRows.reduce((n,row)=>n+(Array.isArray(row)?row.map(safe).join('').length:0),0)>5000;
+  const rowSize=dense?9:10,rowMin=dense?29:36,padding=dense?13:22,rowStep=dense?12.5:14,baseline=dense?16:20;
+  function header(){ensure(67);rect(M,y,WIDTH,31,pale,6);let x=M;headers.forEach((v,i)=>{txt(v,x+7,y+19,9.6,true,accent);x+=col[i];});y+=31;}
   header();
-  for(const raw of sessionRows){
+  for(const [index,raw] of sessionRows.entries()){
    if(!Array.isArray(raw)||raw.length!==4)throw Error('Saved session fields unavailable.');
-   const row=[dateLabel(raw[0]),safe(raw[1]),safe(raw[2]),safe(raw[3])||'—'],lines=row.map((v,i)=>wrap(v||'—',col[i]-14,8.8,i===0));let offset=0;const max=Math.max(...lines.map(x=>x.length));
-   while(offset<max){if(y+29>BODY_END){startPage();heading('Session log (continued)');header();}
-    const capacity=Math.floor((BODY_END-y-9)/12.5);if(capacity<1){startPage();heading('Session log (continued)');header();continue;}
-    const take=Math.min(capacity,max-offset),height=Math.max(29,9+take*12.5);if(y+height>BODY_END){startPage();heading('Session log (continued)');header();continue;}
-    let x=M;lines.forEach((values,i)=>{values.slice(offset,offset+take).forEach((v,k)=>txt(v,x+7,y+17+k*12.5,8.8,i===0,ink));x+=col[i];});y+=height;rule(y);offset+=take;
+   const recorded=safe(raw[3]),next=safe(physio?.next);
+   // The latest review date is already in the three-fact summary. Keep earlier
+   // recorded next-review dates and every other response/clinical note.
+   const response=index===sessionRows.length-1&&courseRef&&next?recorded.split('\n').filter(v=>v.trim()!=='Next review date: '+next).join('\n'):recorded;
+   const row=[dateLabel(raw[0]),safe(raw[1]),safe(raw[2]),response||'—'],lines=row.map((v,i)=>wrap(v||'—',col[i]-14,rowSize,i===0));let offset=0;const max=Math.max(...lines.map(x=>x.length));
+   while(offset<max){if(y+rowMin>BODY_END){startPage();heading('Session log (continued)');header();}
+    const capacity=Math.floor((BODY_END-y-padding)/rowStep);if(capacity<1){startPage();heading('Session log (continued)');header();continue;}
+    const take=Math.min(capacity,max-offset),height=Math.max(rowMin,padding+take*rowStep);if(y+height>BODY_END){startPage();heading('Session log (continued)');header();continue;}
+    let x=M;lines.forEach((values,i)=>{values.slice(offset,offset+take).forEach((v,k)=>txt(v,x+7,y+baseline+k*rowStep,rowSize,i===0,ink));x+=col[i];});y+=height;rule(y);offset+=take;
    }
-  }y+=15;
+  }y+=21;
  }
  startPage(true);meta();
- block('Functional goal',goal);
- block('Treatment process / plan',[assessment?'Initial assessment: '+assessment:'',plan].filter(Boolean).join('\n'));
+ block('Functional goal',goal,29);
  log();
  block('Progress so far',progress);
+ // The compact original has no separate plan or repeated next-review block.
+ // Preserve genuinely recorded extra clinical information in one concise
+ // subordinate section, only when the underlying clinician supplied it.
  const next=safe(physio?.next),closed=courseState&&/^closed/i.test(courseState)?courseState:'';
- block('Next session / follow-up',[next?'Next session: '+dateLabel(next):'Next session: Not recorded',follow,closed?'Course status: '+closed:''].filter(Boolean).join('\n'));
- // For saved course reports the latest row already contains the recorded pain/home-care text. Avoid repeating it below the session log.
  const latestResponse=courseRef&&Array.isArray(sessionRows)?safe(sessionRows.at(-1)?.[3]):'';
- if(safe(physio?.pain)&&!latestResponse.includes('Recorded pain score: '+safe(physio.pain)))block('Pain score',physio.pain);
- if(safe(physio?.home)&&!latestResponse.includes('Recorded home care: '+safe(physio.home)))block('Home care',physio.home);
- const extra=pairs.filter((_,i)=>!used.has(i));if(extra.length)block('Additional recorded information',extra.map(([k,v])=>k+': '+v).join('\n'));
+ const additional=[assessment&&assessment!==goal&&assessment!==progress?'Assessment: '+assessment:'',
+  plan&&plan!==goal&&plan!==progress&&plan!==assessment?'Care plan: '+plan:'',
+  follow&&follow!==next&&follow!==dateLabel(next)&&follow!==('Next session: '+dateLabel(next))?'Review instructions: '+follow:'',
+  closed?'Course status: '+closed:'',
+  safe(physio?.pain)&&!latestResponse.includes('Recorded pain score: '+safe(physio.pain))?'Pain score: '+safe(physio.pain):'',
+  safe(physio?.home)&&!latestResponse.includes('Recorded home care: '+safe(physio.home))?'Home care: '+safe(physio.home):'',
+  ...pairs.filter((_,i)=>!used.has(i)).map(([k,v])=>k+': '+v)].filter(Boolean);
+ if(additional.length)block('Additional clinical notes',additional.join('\n'));
  // Bottom sign-off: blank signature line is not a fabricated signature.
  const signLines=wrap(signName,WIDTH-175,10,true),evidenceLines=signatureEvidence?wrap(signatureEvidence,WIDTH,7.4):[];
  const signHeight=Math.max(62,32+signLines.length*12+evidenceLines.length*9);
@@ -120,7 +135,7 @@ function createPhysioTreatmentPdf({patientName,mrn,reportDate,hospitalName,hospi
   const url=canvas.toDataURL('image/jpeg',.9);if(!url.startsWith('data:image/jpeg;base64,'))throw Error('Local report PDF encoder unavailable');encoded.push({width:W,height:H,bytes:Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0))});canvas.width=canvas.height=1;
  }
  measureCanvas.width=measureCanvas.height=1;
- const blob=assembleInvoicePdf(encoded);if(blob.size>5242880)throw Error('Report PDF exceeds 5 MB. Use a shorter report.');return new File([blob],'physiotherapy-report.pdf',{type:'application/pdf'});
+ const blob=assembleInvoicePdf(encoded,{title:'Physiotherapy sessions',subject:[reportReference?'Report reference: '+reportReference:'',courseRef?'Course reference: '+courseRef:''].filter(Boolean).join(' | ')});if(blob.size>5242880)throw Error('Report PDF exceeds 5 MB. Use a shorter report.');return new File([blob],'physiotherapy-report.pdf',{type:'application/pdf'});
 }
 
 // Reference-aligned report layout. Render only values present in the authorized

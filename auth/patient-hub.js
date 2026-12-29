@@ -52,7 +52,7 @@ export function createPatientHub(root,api,{onSelect,onRecords,confirm}){
        const send=action('Request hospital connection',async()=>{if(name.value.trim().length<2||phone.value.trim().length<5){notice.textContent='Enter your full name and contact phone.';return;}if(!await confirm('Send your contact details to '+chosen.name+' for identity verification?')||!same())return;send.disabled=true;try{await api(h,'request_link',{name:name.value,phone:phone.value});if(same()){await loadHospital(h);}}catch(e){if(same()){notice.textContent='Connection request failed: '+e.message;send.disabled=false;}}},true);card.append(send);body.append(card);
       }
       if(data.booking_enabled!==false&&(linked||connection==='pending')){
-       const book=el('section',undefined,'panel patient-hub-section');book.append(el('h3','Request an appointment'),el('p','Choose your preferred doctor and an available time. The hospital will confirm your appointment.'));
+       const book=el('section',undefined,'panel patient-hub-section');book.dataset.patientBookingForm='true';book.append(el('h3','Request an appointment'),el('p','Choose your preferred doctor and an available time. The hospital will confirm your appointment.'));
        const doctors=await api(h,'doctors',{});if(!same())return;
        const doctor=field(book,'Preferred doctor','select');options(doctor,(doctors||[]).map(d=>[d.id,d.name]),'Select doctor');
        const day=field(book,'Visit date (IST)','date'),time=field(book,'Available time (IST)','select'),slotNotice=el('p',undefined,'muted');slotNotice.setAttribute('role','status');book.append(slotNotice);
@@ -112,4 +112,26 @@ export async function renderPatientQueue(root,h,api,{isCurrent,confirm,reload,co
    const schedule=action('Confirm appointment',()=>review('schedule'),true);schedule.disabled=!b.patient_id||!available.length;card.append(schedule,action('Decline request',()=>review('decline_booking')));panel.append(card);
   }
  }catch(e){if(isCurrent())notice.textContent='Unable to load patient requests: '+e.message;}
+}
+
+// Mounted only after the selected hospital, verified patient link, current plan,
+// clinical release gate and scoped records have been verified. The underlying
+// patient directory, account security, booking workflow and role scopes stay intact.
+export function mountAssignedPatientChrome(nav,{isCurrent,patientName,template,onChoose,icon}){
+ const shell=document.getElementById('production-shell'),topbar=document.getElementById('production-topbar'),sidebar=document.getElementById('production-sidebar'),brand=sidebar?.querySelector('.client-brand'),topAccount=topbar?.querySelector('.topbar-account');
+ if(!isCurrent()||!shell?.dataset.assignedDesign||shell.dataset.assignedDesign!==template||!nav||nav.id!=='clinical-nav'||!topbar||!brand||!topAccount||!shell.classList.contains('production-workspace'))return null;
+ const originalTopParent=topbar.parentNode,originalTopNext=topbar.nextSibling,originalBrandParent=brand.parentNode,originalBrandNext=brand.nextSibling;
+ const originalNavHidden=nav.hidden;
+ const label=el('small',template==='physiotherapy'?'Physiotherapy & Rehabilitation':'Patient portal','patient-portal-subtitle');
+ brand.lastElementChild?.append(label);topbar.insertBefore(brand,topbar.querySelector('.workspace-header-label'));shell.insertBefore(topbar,sidebar);
+ const account=action(patientName||'My account',()=>{if(isCurrent())onChoose('account');});account.className='patient-portal-account';account.prepend(icon('person'));account.setAttribute('aria-label','Open patient account settings');topAccount.prepend(account);
+ const buttons=new Map(),iconGraphic=icon;
+ const add=(key,title,icon)=>{const b=action(title,()=>{if(isCurrent())onChoose(key);});b.className='nav patient-portal-nav';b.dataset.patientView=key;b.prepend(iconGraphic(icon));buttons.set(key,b);nav.append(b);};
+ nav.replaceChildren();nav.hidden=false;
+ for(const [key,title,icon] of [['overview','Overview','grid'],['appointments','Appointments','calendar'],['reports','My reports','document'],['bills','Bills','money'],['account','Account','person']])add(key,title,icon);
+ nav.append(el('span','MORE CARE','patient-portal-nav-caption'));add('followups','Follow-ups','pulse');add('notifications','Notifications','bell');add('hospitals','Change hospital','grid');
+ shell.dataset.patientPortal='overview';
+ function select(view){if(!isCurrent())return;shell.dataset.patientPortal=view;for(const [key,b] of buttons){b.classList.toggle('active',key===view);if(key===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}document.getElementById('production-nav')?.classList.remove('mobile-open');document.getElementById('mobile-nav')?.setAttribute('aria-expanded','false');}
+ function destroy(){delete shell.dataset.patientPortal;label.remove();account.remove();if(originalBrandParent&&brand.parentNode!==originalBrandParent)originalBrandParent.insertBefore(brand,originalBrandNext?.parentNode===originalBrandParent?originalBrandNext:null);if(originalTopParent&&topbar.parentNode!==originalTopParent)originalTopParent.insertBefore(topbar,originalTopNext?.parentNode===originalTopParent?originalTopNext:null);nav.replaceChildren();nav.hidden=originalNavHidden;}
+ select('overview');return {select,destroy};
 }

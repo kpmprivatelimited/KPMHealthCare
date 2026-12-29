@@ -93,7 +93,7 @@ export function bindPaymentQR(root,h,c,controls,isCurrent){
 
 // A local raster PDF preserves Unicode hospital/patient text without external fonts,
 // services, libraries or persisted documents. Each A4 page embeds only its JPEG.
-export function assembleInvoicePdf(images){
+export function assembleInvoicePdf(images,{title,subject}={}){
  if(!images.length)throw Error('Invoice PDF has no pages');
  const enc=new TextEncoder(),chunks=[],offsets=[0];let size=0;
  function append(value){const bytes=typeof value==='string'?enc.encode(value):value;chunks.push(bytes);size+=bytes.length;}
@@ -107,9 +107,16 @@ export function assembleInvoicePdf(images){
   stream(page+1,'',draw);
   stream(page+2,'/Type /XObject /Subtype /Image /Width '+image.width+' /Height '+image.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',image.bytes);
  });
- const xref=size,n=images.length*3+3;append('xref\n0 '+n+'\n0000000000 65535 f \n');
+ // The optional PDF Info dictionary preserves full registry identifiers
+ // without cluttering the printed report. Hex-encoded UTF-16BE prevents
+ // any clinician-entered string from altering PDF object syntax.
+ const infoId=images.length*3+3;
+ const pdfHex=value=>{const v=String(value??'');let hex='FEFF';for(let i=0;i<v.length;i++)hex+=v.charCodeAt(i).toString(16).padStart(4,'0');return '<'+hex+'>';};
+ const metadata=[['Title',title],['Subject',subject]].filter(([,v])=>typeof v==='string'&&v.length>0);
+ if(metadata.length)object(infoId,'<< '+metadata.map(([k,v])=>'/'+k+' '+pdfHex(v)).join(' ')+' >>');
+ const xref=size,n=images.length*3+3+(metadata.length?1:0);append('xref\n0 '+n+'\n0000000000 65535 f \n');
  for(let i=1;i<n;i++)append(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
- append('trailer\n<< /Size '+n+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+ append('trailer\n<< /Size '+n+' /Root 1 0 R'+(metadata.length?' /Info '+infoId+' 0 R':'')+' >>\nstartxref\n'+xref+'\n%%EOF\n');
  return new Blob(chunks,{type:'application/pdf'});
 }
 export function localInvoicePdf(data,{withPages=false,allowUnpaid=false,receipt=false,theme}={}){
@@ -232,21 +239,63 @@ function downloadInvoiceBlob(blob,filename='hospital-invoice.pdf'){
 
 // Shared billing counter: server-side searchable selector, identity and audited collection.
 export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='all',accounts=false,selectedInvoiceId=''}){
+ const designed=root.classList.contains('assigned-module');
  const p=panel(root,scope==='pharmacy'?'Pharmacy Billing & Payments':'Billing & Payments counter','Search by patient name, phone, medical record/patient ID or invoice number, then select the matching invoice. Confirm the patient identity before collection or preparing a copy.');
  const search=form(p,'Find patient or invoice'),term=input(search,'Patient name, phone, MRN / ID or invoice number','text',{maxLength:120});
- const list=el('div'),status=live(p),picker=input(p,'Select matching patient / invoice','select',{required:true});options(picker,[],'Search and choose an invoice');p.append(list);let selected=null,rows=[],searchSeq=0,debounce=null;
+ const list=el('div'),status=live(p),picker=input(p,'Select matching patient / invoice','select',{required:!designed});options(picker,[],'Search and choose an invoice');p.append(list);let selected=null,rows=[],searchSeq=0,debounce=null;
  const pay=form(p,'Collect or update payment status');pay.hidden=true;const summary=el('div');pay.append(summary);
  const itemBox=el('section');itemBox.append(el('h3','Itemized charges'));pay.append(itemBox);
  const invoice=el('input');invoice.type='hidden';pay.append(invoice);
  const verified=input(pay,'I checked the patient’s phone or medical record number against the selected record','checkbox',{required:true});
- const method=input(pay,'Payment method','select',{required:true});options(method,[['cash','Cash'],['upi','UPI / QR']]);
+ const method=input(pay,'Payment method','select',{required:!designed});options(method,[['cash','Cash'],['upi','UPI / QR']]);
+ // The assigned design uses real keyboard-accessible radio cards. Preserve the
+ // existing method.value + change contract shared by manual/automatic UPI.
+ const radios=[];
+ if(designed){
+  const old=method.parentElement,group=el('fieldset',undefined,'design-payment-methods'),legend=el('legend','Payment method');
+  group.append(legend);old.before(group);group.append(method);old.remove();method.hidden=true;
+  const choices=el('div',undefined,'design-payment-options');
+  for(const [value,name] of [['cash','Cash'],['upi','UPI']]){
+   const label=el('label'),radio=el('input');radio.type='radio';radio.name='assigned-billing-payment-method';radio.value=value;radio.required=true;
+   label.append(radio,el('strong',name));choices.append(label);radios.push(radio);
+   radio.addEventListener('change',()=>{if(radio.checked){method.value=radio.value;method.dispatchEvent(new Event('change',{bubbles:true}));}});
+  }group.append(choices);
+ }
+ function syncMethod(){for(const radio of radios)radio.checked=radio.value===method.value;}
+
  const state=input(pay,'Payment status','select',{required:true});options(state,[['pending','Pending'],['hold','Hold'],['received','Received']]);state.value='pending';
  const amount=input(pay,'Actual amount received (₹)','number',{min:'0.01',step:'0.01',required:true}),ref=input(pay,'Verified bank UPI transaction reference','text',{maxLength:100});
  let gatewayLocked=false,manualSave=null;
  const refreshQR=bindPaymentQR(pay,h,c,{method,amount,ref,invoice,verified,state,blocked:()=>gatewayLocked},isCurrent);
- const gateway=mountGatewayPayment(pay,c,h,{invoice,method,verified,state,isCurrent,confirm,onLock:locked=>{gatewayLocked=locked;for(const field of [method,state,amount,ref])field.parentElement.hidden=locked;if(manualSave)manualSave.disabled=locked;void refreshQR();},onPaid:id=>openInvoice(id)});
+ const gateway=mountGatewayPayment(pay,c,h,{invoice,method,verified,state,isCurrent,confirm,onLock:locked=>{gatewayLocked=locked;for(const field of [method,state,amount,ref])field.parentElement.hidden=locked;for(const radio of radios)radio.disabled=locked;if(designed&&!locked)ref.parentElement.hidden=ref.disabled;if(manualSave)manualSave.disabled=locked;void refreshQR();},onPaid:id=>openInvoice(id)});
  const copyBox=el('section',undefined,'clinic-ops-form invoice-copy-box');copyBox.hidden=true;p.append(copyBox);
- if(root.classList.contains('assigned-module')){const work=el('div',undefined,'design-billing-workbench'),queue=el('section',undefined,'design-invoice-queue'),payment=el('aside',undefined,'design-payment-column');for(const node of [...p.children])if(node===search||node===list||node===status||node===picker.parentElement)queue.append(node);payment.append(pay,copyBox);work.append(queue,payment);p.append(work);}const copySummary=el('div');copyBox.append(el('h3','Invoice copy after payment'),copySummary,el('p','The PDF is created locally from verified hospital invoice and payment records. It includes no payment QR.'));
+ let filter='unpaid',tabs=null,paymentColumn=null,selectionNote=null,documentActions=null,readOnlyNote=null,copyHint=null;
+ const invoiceDate=row=>{const value=new Date(row.created_at||'');return Number.isNaN(value.getTime())?'Not recorded':new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}).format(value);};
+ const paidInFull=row=>Number(row.balance_minor)<=0;
+ const stateLabel=row=>paidInFull(row)?'Paid':row.collection_state==='hold'?'Hold':Number(row.paid_minor)>0?'Part paid':'Pending';
+ function stateBadge(row){const badge=el('span',stateLabel(row),'design-bill-status');badge.dataset.state=paidInFull(row)?'paid':row.collection_state==='hold'?'hold':'pending';return badge;}
+ function inFilter(row){return filter==='all'||(filter==='paid')===paidInFull(row);}
+ if(designed){
+  p.classList.add('design-billing-counter');p.firstElementChild.classList.add('design-billing-repeat-heading');
+  search.classList.add('design-billing-search');search.firstElementChild.remove();term.placeholder='Search patient or invoice';term.parentElement.classList.add('design-billing-search-field');
+  // Retain the select as non-required state for the unchanged collection code;
+  // its functional replacement is the visible keyboard-operable invoice table.
+  picker.parentElement.hidden=true;
+  const work=el('div',undefined,'design-billing-workbench'),queue=el('section',undefined,'design-invoice-queue');
+  paymentColumn=el('aside',undefined,'design-payment-column');paymentColumn.append(el('h2','Payment details'));
+  selectionNote=el('p','Select a patient invoice to view its billing and payment details.','muted');paymentColumn.append(selectionNote);
+  tabs=el('div',undefined,'design-billing-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Invoice status filter');
+  for(const value of ['unpaid','paid','all']){
+   const tab=button(value[0].toUpperCase()+value.slice(1),()=>{if(!isCurrent())return;filter=value;if(selected&&!inFilter(selected))clearChoice();renderQueue();});
+   tab.dataset.filter=value;tab.setAttribute('aria-pressed',String(filter===value));tabs.append(tab);
+  }
+  queue.append(search,tabs,list,status,picker.parentElement);
+  paymentColumn.append(summary,itemBox,pay,copyBox);summary.hidden=true;itemBox.hidden=true;
+  summary.classList.add('design-invoice-summary');itemBox.classList.add('design-invoice-items');pay.classList.add('design-payment-form');verified.parentElement.classList.add('design-billing-identity');verified.parentElement.prepend(verified);
+  readOnlyNote=el('p','Viewing invoice summary only. An authorized collection role is required to access charges or record payments.','notice');readOnlyNote.hidden=true;paymentColumn.append(readOnlyNote);
+  documentActions=el('div',undefined,'design-invoice-actions');paymentColumn.append(documentActions);
+  work.append(queue,paymentColumn);p.append(work);
+ }const copySummary=el('div');copyBox.append(el('h3','Invoice copy after payment'),copySummary,el('p','The PDF is created locally from verified hospital invoice and payment records. It includes no payment QR.'));
  const copyVerified=input(copyBox,'I verified the identity and authorization of the recipient for this invoice','checkbox');
  const copyStatus=live(copyBox),shareArea=el('div');shareArea.hidden=true;let prepared=null,copySeq=0,consentedNumber=null,printCleanup=null;
  const preview=el('section',undefined,'invoice-preview');preview.hidden=true;
@@ -257,7 +306,7 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
  function printablePages(){return prepared.pages.map((page,i)=>{const image=el('img');image.src=page;image.alt='Invoice PDF page '+(i+1);return image;});}
  function disposeCopy(){if(printCleanup)printCleanup();closePreview();for(const url of prepared?.pages||[])URL.revokeObjectURL(url);}
 
- function clearPrepared(){copySeq++;disposeCopy();prepared=null;consentedNumber=null;shareArea.hidden=true;phone.value='';consent.checked=false;copyStatus.textContent='';syncShare();}
+ function clearPrepared(){copySeq++;disposeCopy();prepared=null;if(designed){previewButton.disabled=true;printButton.disabled=true;if(copyHint)copyHint.textContent='Verify recipient identity and prepare the paid invoice to enable preview and print.';}consentedNumber=null;shareArea.hidden=true;phone.value='';consent.checked=false;copyStatus.textContent='';syncShare();}
  const prepareButton=button('Prepare invoice PDF',async()=>{
   const row=selected;if(!row||!isCurrent()||!copyVerified.checked||!row.can_collect||Number(row.paid_minor)<=0)return;
   clearPrepared();const token=copySeq;prepareButton.disabled=true;copyStatus.textContent='Verifying confirmed invoice items and payment history…';
@@ -269,7 +318,7 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
     if(current[0]?.id!==row.id)throw Error('Invoice unavailable. Refresh the counter.');
     detail.staff_breakdown=current[0].staff_breakdown;
    }
-   const {blob,images}=localInvoicePdf(detail,{withPages:true,theme});const pages=[];try{for(const image of images)pages.push(URL.createObjectURL(new Blob([image.bytes],{type:'image/jpeg'})));}catch(e){pages.forEach(url=>URL.revokeObjectURL(url));throw e;}prepared={row,blob,pages,detail,theme};shareArea.hidden=false;copyStatus.textContent='Invoice PDF ready. Preview, print or download it, or verify consent and recipient before sharing.';
+   const {blob,images}=localInvoicePdf(detail,{withPages:true,theme});const pages=[];try{for(const image of images)pages.push(URL.createObjectURL(new Blob([image.bytes],{type:'image/jpeg'})));}catch(e){pages.forEach(url=>URL.revokeObjectURL(url));throw e;}prepared={row,blob,pages,detail,theme};shareArea.hidden=false;if(designed){previewButton.disabled=false;printButton.disabled=false;copyHint.textContent='Verified invoice PDF ready.';}copyStatus.textContent='Invoice PDF ready. Preview, print or download it, or verify consent and recipient before sharing.';
   }catch(e){if(token===copySeq&&isCurrent())copyStatus.textContent='Unable to prepare invoice PDF: '+e.message;}
   finally{if(token===copySeq&&isCurrent())prepareButton.disabled=!copyVerified.checked;}
  },true);prepareButton.disabled=true;copyBox.append(prepareButton,shareArea);
@@ -279,7 +328,7 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
   const copy=prepared,printDoc=el('section',undefined,'invoice-print-document');printDoc.setAttribute('aria-hidden','true');
   const pages=printablePages();printDoc.append(...pages);
   let observer,timer;
-  const cleanup=()=>{clearTimeout(timer);observer?.disconnect();window.removeEventListener('afterprint',cleanup);window.removeEventListener('beforeprint',check);printDoc.remove();if(printCleanup===cleanup)printCleanup=null;printButton.disabled=false;};
+  const cleanup=()=>{clearTimeout(timer);observer?.disconnect();window.removeEventListener('afterprint',cleanup);window.removeEventListener('beforeprint',check);printDoc.remove();if(printCleanup===cleanup)printCleanup=null;printButton.disabled=designed&&!validCopy();};
   const check=()=>{if(!validCopy()||prepared!==copy||!root.isConnected)cleanup();};
   printCleanup=cleanup;printButton.disabled=true;
   try{
@@ -298,7 +347,14 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
   try{downloadInvoiceBlob(localInvoicePdf(prepared.detail,{receipt:true,theme:prepared.theme}),'payment-receipt.pdf');}
   catch(e){copyStatus.textContent='Receipt unavailable: '+e.message;}
  });
- shareArea.append(previewButton,printButton,download,receipt,preview);
+ if(designed){
+  // Receipt copies remain gated by recorded receipt, verified identity and
+  // the same PDF preparation action. The visible buttons explain this state.
+  previewButton.disabled=true;printButton.disabled=true;
+  copyHint=el('small','','design-billing-copy-hint');documentActions.append(previewButton,printButton,copyHint);documentActions.hidden=true;
+  documentActions.setAttribute('aria-label','Invoice PDF actions');
+  shareArea.append(download,receipt,preview);
+ }else shareArea.append(previewButton,printButton,download,receipt,preview);
  shareArea.append(el('p','WhatsApp sharing is optional. Never send a medical invoice to an unverified number. On desktop, download the PDF first and attach it manually.'));
  const phone=input(shareArea,'Independently verified recipient WhatsApp number','tel',{maxLength:25,placeholder:'+91 98765 43210'}),consent=input(shareArea,'I independently verified the WhatsApp number and the patient’s consent to share this invoice','checkbox');
  const shareStatus=live(shareArea),wa=el('a','Open WhatsApp chat — attach downloaded PDF manually','secondary');wa.target='_blank';wa.rel='noopener noreferrer';
@@ -323,19 +379,50 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
  phone.addEventListener('input',()=>{consentedNumber=null;consent.checked=false;syncShare();});consent.addEventListener('change',()=>{consentedNumber=consent.checked?whatsappInvoiceNumber(phone.value):null;syncShare();});
  copyVerified.addEventListener('change',()=>{if(!copyVerified.checked)clearPrepared();prepareButton.disabled=!copyVerified.checked;});
  if(typeof MutationObserver==='function'){const lifetime=new MutationObserver(()=>{if(!isCurrent()||!root.isConnected){lifetime.disconnect();clearPrepared();}});lifetime.observe(document.body,{childList:true,subtree:true});}
- function toggle(){amount.readOnly=state.value!=='received';ref.required=state.value==='received'&&method.value==='upi';ref.disabled=method.value!=='upi'||state.value!=='received';}
+ function toggle(){amount.readOnly=state.value!=='received';ref.required=state.value==='received'&&method.value==='upi';ref.disabled=method.value!=='upi'||state.value!=='received';syncMethod();if(designed){ref.parentElement.hidden=gatewayLocked||ref.disabled;if(manualSave)manualSave.textContent=state.value==='received'?'Confirm receipt (manual)':'Save payment status (no receipt)';}}
  method.addEventListener('change',toggle);state.addEventListener('change',toggle);
- function clearChoice(){gateway.reset();selected=null;invoice.value='';pay.hidden=true;verified.checked=false;copyVerified.checked=false;copyBox.hidden=true;prepareButton.disabled=true;clearPrepared();void refreshQR();}
+ function clearChoice(){gateway.reset();selected=null;invoice.value='';picker.value='';pay.hidden=true;verified.checked=false;copyVerified.checked=false;copyBox.hidden=true;prepareButton.disabled=true;clearPrepared();if(designed){summary.hidden=true;summary.replaceChildren();itemBox.hidden=true;itemBox.replaceChildren();selectionNote.hidden=false;readOnlyNote.hidden=true;documentActions.hidden=true;}void refreshQR();}
  function choose(row,scroll=true){
   clearChoice();if(!row)return;selected=row;picker.value=row.id;const collectible=row.can_collect&&Number(row.balance_minor)>0;invoice.value=collectible?row.id:'';pay.hidden=!collectible;copyBox.hidden=!(row.can_collect&&Number(row.paid_minor)>0);
   copySummary.replaceChildren(el('strong',row.full_name+' · MRN '+row.mrn),el('p','Recorded phone: '+(row.phone||'Not recorded')+' · Invoice '+row.invoice_no));
-  summary.replaceChildren(el('h3',row.full_name+' · '+row.mrn),el('p','Phone: '+(row.phone||'Not recorded')+' · Patient ID: '+row.patient_id),el('p',(serviceLabels[row.service_category]||'General')+' · '+row.invoice_no),el('strong','Total '+fmt(row.total_minor)+' · Received '+fmt(row.paid_minor)+' · Outstanding '+fmt(row.balance_minor)));
+  if(designed){
+   selectionNote.hidden=true;summary.hidden=false;itemBox.hidden=!row.can_collect;readOnlyNote.hidden=!!row.can_collect;documentActions.hidden=!row.can_collect;
+   const facts=el('dl',undefined,'design-billing-facts');
+   for(const [label,value] of [['Patient',row.full_name],['Invoice No.',row.invoice_no],['Invoice Date',invoiceDate(row)],['Status',stateBadge(row)],['MRN / ID',row.mrn||row.patient_id],['Phone',row.phone||'Not recorded']]){
+    const dt=el('dt',label),dd=el('dd');if(value instanceof Node)dd.append(value);else dd.textContent=value??'—';facts.append(dt,dd);
+   }
+   summary.replaceChildren(el('h3','Invoice summary'),facts);
+   // Keep explicit verified totals; an unpaid invoice cannot produce a paid copy.
+   copyHint.textContent=!copyBox.hidden?'Verify recipient identity and prepare the paid invoice to enable preview and print.':'Invoice preview and print become available after a verified receipt.';
+  }else summary.replaceChildren(el('h3',row.full_name+' · '+row.mrn),el('p','Phone: '+(row.phone||'Not recorded')+' · Patient ID: '+row.patient_id),el('p',(serviceLabels[row.service_category]||'General')+' · '+row.invoice_no),el('strong','Total '+fmt(row.total_minor)+' · Received '+fmt(row.paid_minor)+' · Outstanding '+fmt(row.balance_minor)));
+  const totals=()=>{const box=el('div',undefined,'design-billing-totals'),total=el('div',undefined,'design-billing-total');total.append(el('strong','Total'),el('strong',fmt(row.total_minor)));const received=el('div'),balance=el('div');received.append(el('span','Received'),el('strong',fmt(row.paid_minor)));balance.append(el('span','Outstanding'),el('strong',fmt(row.balance_minor)));box.append(total,received,balance);return box;};
   itemBox.replaceChildren(el('h3','Itemized charges'),el('p','Loading verified invoice lines…'));
   verified.disabled=collectible;
-  if(collectible)void (async()=>{try{const detail=await rpc(c,'kpm_billing_invoice_items',{h,i:row.id,scope});if(!isCurrent()||selected!==row||detail.invoice_id!==row.id)return;itemBox.replaceChildren(el('h3','Itemized charges'));table(itemBox,['Item','Supplied quantity','Unit price','Line amount'],detail.items.map(x=>[x.description,x.quantity,fmt(x.unit_minor),fmt(x.line_minor)]));if(detail.availability?.length){itemBox.append(el('h4','Unavailable / partially supplied (not additional charges)'));table(itemBox,['Medicine','Prescribed','Supplied','Reason'],detail.availability.map(x=>[x.medicine,x.prescribed??'—',x.dispensed,x.reason]));}verified.disabled=false;}catch(e){if(isCurrent()&&selected===row)itemBox.replaceChildren(el('p','Unable to load itemized charges: '+e.message,'notice'));}})();
-  if(collectible){verified.checked=false;method.value=row.method_name||'';state.value=row.collection_state==='hold'?'hold':'pending';amount.value=(Number(row.balance_minor)/100).toFixed(2);ref.value='';toggle();void refreshQR();void gateway.refresh();}
-  status.textContent='Selected '+row.invoice_no+' · '+row.full_name+' · '+(row.collection_state==='received'?'Received':row.collection_state==='hold'?'Hold':'Pending');
-  if(scroll){const target=collectible?pay:copyBox.hidden?p:copyBox;target.scrollIntoView?.({block:'nearest'});}
+  if(collectible||(designed&&row.can_collect))void (async()=>{try{const detail=await rpc(c,'kpm_billing_invoice_items',{h,i:row.id,scope});if(!isCurrent()||selected!==row||detail.invoice_id!==row.id)return;
+   if(designed){itemBox.replaceChildren();table(itemBox,['#','Service','Qty','Total'],detail.items.map((x,i)=>[i+1,x.description,x.quantity,fmt(x.line_minor)]));itemBox.append(totals());}
+   else{itemBox.replaceChildren(el('h3','Itemized charges'));table(itemBox,['Item','Supplied quantity','Unit price','Line amount'],detail.items.map(x=>[x.description,x.quantity,fmt(x.unit_minor),fmt(x.line_minor)]));}
+   if(detail.availability?.length){itemBox.append(el('h4','Unavailable / partially supplied (not additional charges)'));table(itemBox,['Medicine','Prescribed','Supplied','Reason'],detail.availability.map(x=>[x.medicine,x.prescribed??'—',x.dispensed,x.reason]));}verified.disabled=false;
+  }catch(e){if(isCurrent()&&selected===row)itemBox.replaceChildren(el('p','Unable to load itemized charges: '+e.message,'notice'));}})();
+  if(collectible){verified.checked=false;method.value=row.method_name||'';state.value=row.collection_state==='hold'?'hold':designed?'received':'pending';amount.value=(Number(row.balance_minor)/100).toFixed(2);ref.value='';toggle();void refreshQR();void gateway.refresh();}
+  if(designed){if(!inFilter(row))filter=paidInFull(row)?'paid':'unpaid';renderQueue();}
+  else status.textContent='Selected '+row.invoice_no+' · '+row.full_name+' · '+(row.collection_state==='received'?'Received':row.collection_state==='hold'?'Hold':'Pending');
+  if(scroll){const target=designed?paymentColumn:collectible?pay:copyBox.hidden?p:copyBox;target.scrollIntoView?.({block:'nearest'});}
+ }
+ // Render only authorized server-returned rows. Filtering is presentation
+ // only, never a new query that might bypass the server's 100-result scope.
+ function renderQueue(){
+  if(!designed)return;
+  for(const tab of tabs.children){const active=tab.dataset.filter===filter;tab.setAttribute('aria-pressed',String(active));tab.classList.toggle('active',active);}
+  const visible=rows.filter(inFilter);list.replaceChildren();
+  if(!visible.length){list.append(el('p','No '+(filter==='all'?'matching':filter)+' invoices in these search results.','design-billing-empty'));}
+  else{
+   table(list,['Patient','Invoice No.','Invoice Date','Amount','Status'],visible.map(row=>{
+    const select=button(row.full_name,()=>choose(row));select.classList.add('design-invoice-select');select.setAttribute('aria-label','Select bill '+row.invoice_no+' for '+row.full_name);select.setAttribute('aria-pressed',String(selected===row));
+    return [select,row.invoice_no,invoiceDate(row),fmt(row.total_minor),stateBadge(row)];
+   }));
+   const tableRows=[...list.querySelectorAll('tbody tr')];tableRows.forEach((node,i)=>{node.classList.toggle('selected',selected===visible[i]);node.addEventListener('click',e=>{if(!e.target.closest('button'))choose(visible[i]);});});
+  }
+  status.textContent=visible.length+' shown · '+rows.length+' authorized matching invoices (up to 100). Search by invoice or patient to find other matches.';
  }
  picker.addEventListener('change',()=>choose(rows.find(r=>r.id===picker.value)));
  async function load(preselect=''){
@@ -343,17 +430,19 @@ export async function billingCounter(root,h,c,{isCurrent,confirm,reload,scope='a
   try{
    const found=await rpc(c,'kpm_billing_counter',{h,op:'list',payload:{search:term.value.trim(),scope}});if(!isCurrent()||token!==searchSeq)return;
    rows=found;options(picker,rows.map(r=>[r.id,r.full_name+' · MRN '+r.mrn+' · '+r.invoice_no+' · '+fmt(r.balance_minor)+' due']),'Choose a matching patient / invoice');
-   const details=el('details');details.append(el('summary','View matching invoice list ('+rows.length+')'));list.append(details);
-   table(details,['Patient','Phone','MRN / ID','Service','Invoice','Total','Received','Outstanding','Status','Action'],rows.map(r=>[r.full_name,r.phone||'—',r.mrn||r.patient_id,serviceLabels[r.service_category]||'General',r.invoice_no,fmt(r.total_minor),fmt(r.paid_minor),fmt(r.balance_minor),r.collection_state==='received'?'Received':(Number(r.paid_minor)>0?'Partially received · ':'')+(r.collection_state==='hold'?'Hold':'Pending'),button('Select bill',()=>choose(r))]));
-   status.textContent=rows.length+' matching invoices (up to 100). Choose the patient and invoice from the selector.';
+   if(designed)renderQueue();else{
+    const details=el('details');details.append(el('summary','View matching invoice list ('+rows.length+')'));list.append(details);
+    table(details,['Patient','Phone','MRN / ID','Service','Invoice','Total','Received','Outstanding','Status','Action'],rows.map(r=>[r.full_name,r.phone||'—',r.mrn||r.patient_id,serviceLabels[r.service_category]||'General',r.invoice_no,fmt(r.total_minor),fmt(r.paid_minor),fmt(r.balance_minor),r.collection_state==='received'?'Received':(Number(r.paid_minor)>0?'Partially received · ':'')+(r.collection_state==='hold'?'Hold':'Pending'),button('Select bill',()=>choose(r))]));
+    status.textContent=rows.length+' matching invoices (up to 100). Choose the patient and invoice from the selector.';
+   }
    if(preselect){const row=rows.find(r=>r.id===preselect);if(row)choose(row);else status.textContent='The issued invoice was not found in your authorized billing results. Ask the billing counter to search its invoice number.';}
   }catch(e){if(isCurrent()&&token===searchSeq){options(picker,[],'Unable to load invoices');status.textContent='Unable to load hospital invoices: '+e.message;}}
  }
  function openInvoice(id){if(!isCurrent())return;term.value=rows.find(r=>r.id===id)?.invoice_no||'PHARM-'+id;return load(id);}
- submit(search,'Search / refresh invoices',()=>load(),status,isCurrent);
+ submit(search,designed?'Search / refresh':'Search / refresh invoices',()=>load(),status,isCurrent);
  term.addEventListener('input',()=>{clearTimeout(debounce);searchSeq++;clearChoice();rows=[];options(picker,[],'Searching…');list.replaceChildren();status.textContent='Searching hospital invoices…';debounce=setTimeout(()=>{if(isCurrent())void load();},320);});
  manualSave=submit(pay,'Save payment status',async()=>{if(gateway.isLocked())throw Error('Verify or close the automatic QR before another payment.');const row=selected;if(!row||verified.disabled||!verified.checked||row.id!==invoice.value)throw Error('Select the invoice and verify the patient identity first.');
-  const pickedState=state.value,pickedMethod=method.value,pickedRef=ref.value.trim();
+  const pickedState=state.value,pickedMethod=method.value,pickedRef=ref.value.trim();if(!['cash','upi'].includes(pickedMethod))throw Error('Choose a payment method.');
   if(pickedState==='received'){const received=paise(amount.value);if(received<1||received>Number(row.balance_minor))throw Error('Enter the amount actually received, within the outstanding balance.');if(pickedMethod==='upi'&&!/^[A-Za-z0-9-]{6,100}$/.test(pickedRef))throw Error('Enter the verified UPI transaction reference.');if(!await confirm('Confirm actual '+pickedMethod.toUpperCase()+' funds received: '+fmt(received)+' for this invoice? Verify the bank transaction or physical cash first.')||!isCurrent()||selected!==row||!verified.checked)return;
    await rpc(c,accounts&&scope==='all'?'kpm_confirm_payment':'kpm_pharmacy_payment',{h,i:row.id,amount:received,method_name:pickedMethod,bank_reference:pickedRef||null});
   }else{if(!await confirm('Mark this bill '+pickedState.toUpperCase()+'? No money will be recorded.')||!isCurrent()||selected!==row||!verified.checked)return;
