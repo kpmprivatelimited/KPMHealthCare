@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {hospitalDesignKeys} from '../auth/hospital-design-workspace.js';
+import {HOSPITAL_DESIGN_TEMPLATES} from '../auth/hospital-design-library.js';
+const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
+const js=read('auth/production-setup.js'),html=read('auth/production-setup.html'),clinical=read('auth/clinical-workspace.js'),sql=read('deploy/hospital-design-templates.sql');
+assert.equal(hospitalDesignKeys.length,20);
+assert.deepEqual(new Set(HOSPITAL_DESIGN_TEMPLATES.map(x=>x.key)),new Set(hospitalDesignKeys));
+assert(html.includes('id="nav-designs" data-tab="designs" hidden'));
+assert(html.includes('id="hospital-design-library-panel" hidden'));
+assert(html.includes('id="hospital-design-host" hidden'));
+assert(js.includes("$('nav-designs').hidden=workspaceMode!=='super'"));
+assert(js.includes("if(tab==='designs'&&workspaceMode==='super')"));
+assert(js.includes("onOpenPlans:id=>{if(current())setWorkspaceTab('plans',{hospitalId:id});}"));
+assert(js.match(/'readiness','security','backups','designs'\]:canManageStaff\?\['overview','staff','security'\]/));
+assert(js.match(/design_template:!expired&&d\?\.term_status==='active'/));
+const scopeSource=js.slice(js.indexOf('function assignedDesignScopes('),js.indexOf('async function showAssignedHospitalDesign('));
+const scoped=new Function('hospitalDesignKeys',scopeSource+'; return assignedDesignScopes;')(hospitalDesignKeys);
+const valid={id:'H1',name:'Example Clinic',approved:true,membership_active:true,hospital_active:true,plan_unavailable:false,plan_expired:false,plan_key:'basic',role:'doctor',design_template:'physiotherapy'};
+assert.deepEqual(scoped([valid]),[valid]);
+for(const x of [{approved:false},{membership_active:false},{hospital_active:false},{plan_unavailable:true},{plan_expired:true},{plan_key:null},{plan_key:'standard'},{role:'patient'},{design_template:null},{design_template:'unknown'}])assert.deepEqual(scoped([{...valid,...x}]),[],JSON.stringify(x));
+assert.equal(scoped([valid,{...valid,role:'hospital_admin'}]).length,1);
+assert(js.includes("client.rpc('kpm_clinical_ready',{h})"));
+assert(js.includes("mod.permittedModules(scoped).map(x=>x.id).filter(id=>clinical.allowed().includes(id))"));
+assert(js.includes(".eq('hospital_id',h).gte('scheduled_at',midnight)"));
+assert(js.includes("result.data.every(x=>x.hospital_id===h)"));
+assert(js.includes("delete $('production-shell').dataset.assignedDesign"));
+assert(clinical.includes('delete root.dataset.assignedDesign'));
+assert(sql.includes("expected_plan_revision<>plan.revision"));
+assert(sql.includes('approved boolean not null default false'));
+assert(!/insert into kpm_private\.hospital_design_assignments\s*\(/i.test(sql.slice(0,sql.indexOf('create function'))),'no assignments from migration');
+for(const role of ['administrator','staff','patient','employee']){
+ const page=read('dist/auth/'+role+'.html');
+ assert(page.includes('id="nav-designs" data-tab="designs" hidden'));
+ assert(page.includes('hospital-design-library.css?v=design-library1'));
+}
+console.log('PASS: 20 exact UI keys, super-admin-only hidden library route, explicit active-plan design, same-tenant clinical gate, no automatic assignment, legacy restoration.');

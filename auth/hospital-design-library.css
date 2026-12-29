@@ -1,0 +1,50 @@
+/* Isolated Super Admin design library; no selectors alter existing hospital workspaces. */
+#hospital-design-library{display:grid;gap:14px;min-width:0}
+#hospital-design-library[hidden],#hospital-design-library [hidden]{display:none!important}
+#hospital-design-library h2,#hospital-design-library h3,#hospital-design-library h4,#hospital-design-library h5,#hospital-design-library p{margin:0}
+#hospital-design-library .kpm-design-status{min-height:1.5em}
+#hospital-design-library .kpm-design-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#hospital-design-library .kpm-design-step{border:1px solid #dce5e9;border-radius:12px;padding:14px;display:grid;gap:8px;align-content:start;min-width:0;background:#f8fafb}
+#hospital-design-library .kpm-design-step>small{font-size:10px;font-weight:800;letter-spacing:.11em;color:#526c7b}
+#hospital-design-library .kpm-design-step h3{font-size:16px}
+#hospital-design-library .kpm-design-plan-modules{font-size:12px;overflow-wrap:anywhere}
+#hospital-design-library .kpm-design-filters{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+#hospital-design-library .kpm-design-filters input{flex:2 1 220px;min-width:0}
+#hospital-design-library .kpm-design-filters select{flex:1 1 170px;min-width:0}
+#hospital-design-library .kpm-design-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:9px;max-width:100%}
+#hospital-design-library .kpm-design-card{border:1px solid #dce5e9;background:#fff;border-radius:11px;text-align:left;display:flex;align-items:flex-start;gap:11px;padding:13px;min-height:85px;color:#193747;cursor:pointer;min-width:0}
+#hospital-design-library .kpm-design-card:hover,#hospital-design-library .kpm-design-card:focus-visible{border-color:#0c7293;box-shadow:0 0 0 2px #0c729322}
+#hospital-design-library .kpm-design-card-active{border:2px solid #0c7293;background:#eff8fb;padding:12px}
+#hospital-design-library .kpm-design-card>div{display:grid;gap:4px;min-width:0}
+#hospital-design-library .kpm-design-card strong{font-size:13px;overflow-wrap:anywhere}
+#hospital-design-library .kpm-design-card small{font-size:11px;color:#5c7481}
+#hospital-design-library .kpm-design-card-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;font-weight:800;flex-shrink:0}
+#hospital-design-library .kpm-design-badge{display:inline-block;border-radius:99px;background:#eef4f7;padding:3px 8px;font-size:10px;font-weight:700;color:#426575;border:1px solid #dce7ec;max-width:100%;white-space:normal}
+#hospital-design-library .kpm-design-good{background:#e7f6ee;color:#166c49;border-color:#d4eada}
+#hospital-design-library .kpm-design-wait{background:#fff5df;color:#8a641f;border-color:#f0e2ba}
+#hospital-design-library .kpm-design-selected{border:1px solid #dce5e9;border-radius:13px;padding:13px;display:grid;gap:10px;min-width:0}
+#hospital-design-library .kpm-design-selected-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#hospital-design-library .kpm-design-actions{display:flex;gap:9px;flex-wrap:wrap}
+#hospital-design-library .kpm-design-preview-host{min-width:0;overflow:auto}
+.kpm-design-preview{--kpm-dp-accent:#145b78;--kpm-dp-wash:#e9f3f7;--kpm-dp-line:#dce7ed;color:#183644;background:#f4f8fa;border:1px solid #ccdce5;border-radius:12px;display:grid;grid-template-columns:145px minmax(0,1fr);overflow:hidden;font:11px/1.4 system-ui,sans-serif;text-align:left;min-width:0}
+.kpm-design-preview *{box-sizing:border-box;line-height:1.4;min-width:0}
+.kpm-design-preview h4,.kpm-design-preview h5,.kpm-design-preview p{margin:0}
+.kpm-dp-sidebar{background:white;padding:12px 8px;border-right:1px solid var(--kpm-dp-line);display:flex;flex-direction:column;gap:10px}
+.kpm-dp-brand{display:flex;align-items:center;gap:6px;padding-bottom:10px;border-bottom:1px solid var(--kpm-dp-line)}
+.kpm-dp-brand strong{display:block;font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+.kpm-dp-brand small{display:block;font-size:8px;color:#59727f}
+.kpm-dp-brand-mark,.kpm-dp-metric-mark{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:var(--kpm-dp-accent);color:#fff;font-size:18px;font-weight:700;flex:none}
+.kpm-dp-nav-label,.kpm-dp-nav-note{color:#5b7582;font-size:8px}
+.kpm-dp-nav{display:grid;gap:4px}.kpm-dp-nav span{padding:6px 7px;color:#446170;border-radius:6px;font-size:10px;overflow-wrap:anywhere}.kpm-dp-nav .kpm-dp-active{background:var(--kpm-dp-wash);color:var(--kpm-dp-accent);font-weight:750;border-left:3px solid var(--kpm-dp-accent);padding-left:4px}.kpm-dp-nav-note{margin-top:auto}
+.kpm-dp-main{min-width:0}.kpm-dp-top{background:#fff;padding:10px 12px;display:flex;gap:9px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--kpm-dp-line);font-size:10px}
+.kpm-dp-sample{font-size:8px;font-weight:800;color:#685319;background:#fff6df;border:1px solid #f0e2ba;border-radius:9px;padding:3px 5px;white-space:normal}
+.kpm-dp-content{padding:12px;display:grid;gap:10px}.kpm-dp-hero{display:flex;justify-content:space-between;gap:9px;align-items:flex-start}.kpm-dp-hero h4{font-size:19px;color:#163746;line-height:1.15;margin:4px 0!important}.kpm-dp-hero p{font-size:10px;color:#5a7280;line-height:1.4}.kpm-dp-eyebrow{font-size:8px;color:var(--kpm-dp-accent);font-weight:800;letter-spacing:.06em}.kpm-dp-cta{border-radius:7px;background:var(--kpm-dp-accent);color:#fff;display:block;padding:8px;font-size:9px;font-weight:750;max-width:42%;text-align:center;overflow-wrap:anywhere}
+.kpm-dp-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.kpm-dp-metric{display:flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--kpm-dp-line);border-radius:8px;padding:8px}.kpm-dp-metric-mark{width:22px;height:22px;font-size:13px;background:var(--kpm-dp-wash);color:var(--kpm-dp-accent)}.kpm-dp-metric strong{display:block;font-size:21px;color:#193747;line-height:1.2}.kpm-dp-metric small{font-size:9px;color:#587481;display:block;overflow-wrap:anywhere}
+.kpm-dp-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(125px,30%);gap:7px}.kpm-dp-panel,.kpm-dp-focus{border:1px solid var(--kpm-dp-line);border-radius:8px;background:#fff;overflow:hidden;min-width:0}.kpm-dp-panel-head,.kpm-dp-focus{padding:10px}.kpm-dp-panel h5,.kpm-dp-focus h5{font-size:12px;color:#193747;margin:0 0 3px!important}.kpm-dp-panel small,.kpm-dp-focus small{font-size:9px;color:#587481}.kpm-dp-table-wrap{overflow:auto}.kpm-dp-table{width:100%;border-collapse:collapse;font-size:9px;color:#2b4957}.kpm-dp-table th{background:#eef4f6;text-align:left;font-size:8px;padding:6px;color:#56727d}.kpm-dp-table td{padding:7px 6px;border-bottom:1px solid #edf1f3;vertical-align:middle;overflow-wrap:anywhere}.kpm-dp-table td strong,.kpm-dp-table td small{display:block;font-size:9px}.kpm-dp-action-word{color:var(--kpm-dp-accent);font-weight:750}
+.kpm-dp-footer{display:block;padding:7px 9px;border-top:1px solid #edf1f3;font-size:8px!important}
+.kpm-dp-side{display:grid;align-content:start;gap:7px}.kpm-dp-line{display:flex;justify-content:space-between;gap:5px;padding:7px 0;border-top:1px solid var(--kpm-dp-line);font-size:9px;color:#496775;overflow-wrap:anywhere}.kpm-dp-line strong{text-align:right;color:var(--kpm-dp-accent)}.kpm-dp-intent{padding:9px;background:var(--kpm-dp-wash);border:1px solid var(--kpm-dp-line);border-radius:8px;font-size:9px}.kpm-dp-intent p{margin-top:4px!important;color:#567381;font-size:9px}.kpm-dp-footnote{font-size:8px;color:#587481}
+.kpm-dp-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:0 7px 7px}.kpm-dp-lane{background:#eff4f6;border-radius:7px;padding:6px;overflow-wrap:anywhere;min-width:0}.kpm-dp-lane h5{font-size:9px;color:#496775}.kpm-dp-ticket{border:1px solid var(--kpm-dp-line);background:#fff;border-radius:6px;padding:6px;margin-top:5px;display:grid;gap:5px;font-size:9px}
+.kpm-dp-slot-row{display:grid;grid-template-columns:35px repeat(3,minmax(0,1fr));gap:4px;align-items:stretch;margin-bottom:5px}.kpm-dp-slot-row>strong,.kpm-dp-timeslot{font-size:8px;color:#587481}.kpm-dp-schedule{padding:0 7px 7px}.kpm-dp-slot{background:var(--kpm-dp-wash);border-left:3px solid var(--kpm-dp-accent);border-radius:6px;padding:6px 4px;min-height:40px;font-size:9px;overflow-wrap:anywhere}.kpm-dp-slot strong,.kpm-dp-slot small{display:block}.kpm-dp-slot-empty{background:#f3f6f8;border:1px dashed var(--kpm-dp-line);color:#748c99;display:grid;place-items:center;font-size:8px}
+.kpm-dp-resources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:0 7px 7px}.kpm-dp-resource{background:var(--kpm-dp-wash);border-radius:7px;border:1px solid var(--kpm-dp-line);padding:9px;display:grid;gap:5px;overflow-wrap:anywhere}.kpm-dp-resource strong{font-size:11px}.kpm-dp-bar{height:5px;border-radius:99px;background:#dbe6ec;overflow:hidden}.kpm-dp-bar span{display:block;height:100%;background:var(--kpm-dp-accent)}
+@media(max-width:850px){#hospital-design-library .kpm-design-steps{grid-template-columns:1fr}.kpm-design-preview{grid-template-columns:112px minmax(0,1fr)}.kpm-dp-body{grid-template-columns:1fr}.kpm-dp-side{grid-template-columns:1fr 1fr}}
+@media(max-width:500px){#hospital-design-library .kpm-design-gallery{grid-template-columns:1fr}.kpm-design-preview{display:block}.kpm-dp-sidebar{display:none}.kpm-dp-metrics{grid-template-columns:1fr}.kpm-dp-side{grid-template-columns:1fr}.kpm-dp-board{grid-template-columns:1fr}.kpm-dp-hero{display:grid}.kpm-dp-cta{max-width:100%}.kpm-dp-top{flex-wrap:wrap}}
