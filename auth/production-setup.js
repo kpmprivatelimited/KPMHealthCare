@@ -1,5 +1,5 @@
 import {createClientOffboarding} from './client-offboarding.js?v=offboarding1';
-import {createBackupMonitor} from './backup-monitor.js?v=graphics1';
+import {createBackupMonitor} from './backup-monitor.js?v=graphics1-monitor4';
 import {hospitalDesignKeys,mountHospitalDesignWorkspace,resetHospitalDesignWorkspace} from './hospital-design-workspace.js?v=design-library1';
 import {renderDoctorSignatureSettings} from './doctor-signature.js?v=full-theme2';
 import {createLoginEmailSettings} from './login-email-settings.js?v=secure-email1';
@@ -986,7 +986,7 @@ function setWorkspaceTab(tab,context={}){
   }else backupMonitor?.hide();
   $('release-panel').hidden=tab!=='readiness'||workspaceMode!=='super';if(!$('release-panel').hidden)void refreshReadiness();else readinessSeq++;$('account-security-panel').hidden=tab!=='security';if(tab==='security')void accountLoginEmailSettings().show();else loginEmailSettings?.hide();if(tab==='security'&&allSubscriptionsExpired()&&workspaceMode==='staff')$('security-status').textContent='Subscription expired. Contact your Hospital Admin for renewal.';$('dashboard-security-shortcut').hidden=tab!=='overview';
  if(tab==='security'&&['hospital','staff'].includes(workspaceMode)&&!allSubscriptionsExpired()){const signatureAccessVersion=accessVersion;void renderDoctorSignatureSettings($('account-security-panel'),verifiedClinicalItems,client,()=>signatureAccessVersion===accessVersion&&['hospital','staff'].includes(workspaceMode)&&!$('account-security-panel').hidden,kpmConfirm);}else $('doctor-signature-panel')?.remove();
-  const titles={'patient-connect':'My hospitals & appointments',overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',plans:'Subscription plans',staff:'Staff management',invite:'Invite hospital administrator',backups:'Central backup monitor',designs:'Hospital design library',offboarding:'Client offboarding',readiness:'Production release status',security:'Account security'};
+  const titles={'patient-connect':'My hospitals & appointments',overview:workspaceMode==='super'?'Super Admin Dashboard':workspaceMode==='hospital'?'Hospital Admin Dashboard':$('workspace-role').textContent+' Dashboard',create:'Add hospital',hospitals:'Hospital management',plans:'Subscription plans',staff:'Staff management',invite:'Invite hospital administrator',backups:'Monitor',designs:'Hospital design library',offboarding:'Client offboarding',readiness:'Production release status',security:'Account security'};
   const title=titles[tab]||clinical.title(tab);$('page-heading').textContent=title;document.title=title+' | '+workspaceBrandName;$('workspace-breadcrumb').textContent=title;
   if(clinical.allowed().includes(tab))clinical.show(tab,context.hospitalId||'',false,context);
   if($('production-nav').classList.contains('mobile-open')){

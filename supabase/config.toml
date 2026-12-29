@@ -16,5 +16,10 @@ enable_signup = false
 [storage]
 enabled = true
 
+# Browser authorize performs native getUser + self-only AAL2 check;
+# server-only redeem requires directional HMAC and accepts no bearer.
+[functions.kpm-central-owner-transport]
+verify_jwt = false
+
 [functions.optional-payment-gateway]
 verify_jwt = false
