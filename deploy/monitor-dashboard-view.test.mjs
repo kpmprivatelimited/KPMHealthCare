@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../auth/backup-monitor.js',import.meta.url),'utf8');
-const {rankStorage,websiteView,ageLabel,monitorView,knownInitialAliasIncident}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {rankStorage,websiteView,ageLabel,monitorView,knownInitialAliasIncident,storageTrendSeries}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 test('ranking includes separate measured Postgres, physical shared D1 exactly once, ignores unknown',()=>{
  const ts='2026-12-29T14:45:00Z';const d={scope:'d1_metadata_only',sources:{marketplace:{checked_at:ts,fresh:true,metadata_reachable:true,database_bytes:1466368},support:{checked_at:ts,fresh:true,metadata_reachable:true,database_bytes:2154496},crm:{checked_at:ts,fresh:false,metadata_reachable:true,database_bytes:999999999}}};
  const s={scope:'healthcare_physical_postgres_storage',healthcare_postgres:{checked_at:ts,fresh:true,database_bytes:25165824,limit_bytes:null}};
@@ -37,4 +37,17 @@ test('routing errors are probe issues, known false initial samples annotated wit
  assert.equal(knownInitialAliasIncident({source:'healthcare',started_at:'2026-12-29T15:22:01.227Z'}),true);
  assert.equal(knownInitialAliasIncident({source:'vendor_partner',started_at:'2026-12-29T15:22:01.227Z'}),false);
  assert.equal(knownInitialAliasIncident({source:'healthcare',started_at:'2026-12-29T15:40:00Z'}),false);
+});
+
+test('trend points retain actual first and last recorded values; deduplicated and sorted, no implied samples or missing dates',()=>{
+ const row=(day,first,last,firstBytes,lastBytes)=>({utc_day:day,first_observed_at:first,last_observed_at:last,first_bytes:firstBytes,last_bytes:lastBytes,samples:100});
+ const result=storageTrendSeries({scope:'healthcare_physical_postgres_storage',trends:{
+  healthcare_postgres:[row('2026-12-29','2026-12-29T15:20:05Z','2026-12-29T15:40:05Z',22787763,22869683),row('2026-12-27','2026-12-27T15:20:05Z','2026-12-27T15:20:05Z',100,100),row('2026-12-28','invalid','invalid',100,100)],
+  marketplace:[row('2026-12-29','2026-12-29T15:20:05Z','2026-12-29T15:20:05Z',0,0)]
+ }});
+ assert.equal(result.length,5);
+ assert.deepEqual(result[0].points.map(p=>p.bytes),[100,22787763,22869683]);
+ assert.equal(result[1].points.length,1);assert.equal(result[1].points[0].bytes,0);
+ assert.equal(result[2].points.length,0);
+ assert(storageTrendSeries({scope:'wrong'}).every(s=>s.points.length===0));
 });
