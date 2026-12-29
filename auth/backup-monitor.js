@@ -72,10 +72,38 @@ export function createBackupMonitor({host,client,allowed}){
   const rows=websiteView(raw),grid=node('div',undefined,'backup-product-grid');
   grid.setAttribute('aria-label','Sampled public website health');
   const label={up:'Reachable',suspect:'First failure — checking',down:'Down at sampled endpoint',unknown:'Unknown / waiting'};
+  const colors={up:'#168068',suspect:'#cf8d29',down:'#c94f54',unknown:'#a0aba7'};
+  const counts=Object.fromEntries(Object.keys(label).map(k=>[k,rows.filter(r=>r.status===k).length]));
+  const summary=node('div',undefined,'monitor-kpis website-kpis');
+  const trendToday=rows.filter(r=>r.samples!==null&&r.samples>0&&r.successes!==null&&r.failedSamples!==null&&r.successes+r.failedSamples===r.samples);
+  const samples=trendToday.reduce((n,r)=>n+r.samples,0),successes=trendToday.reduce((n,r)=>n+r.successes,0),failed=trendToday.reduce((n,r)=>n+r.failedSamples,0);
+  for(const [name,value,detail] of [
+   ['Reachable websites',counts.up+' / '+rows.length,'Most recent valid HTTP samples'],
+   ['Confirmed sampled incidents',String(counts.down),counts.suspect+' first failure(s) awaiting confirmation'],
+   ['Today’s observed checks',samples?String(samples):'Awaiting samples',samples?successes+' reachable · '+failed+' failed · IST':'No observed checks yet']
+  ]){const c=node('article',undefined,'monitor-kpi');c.append(node('p',name,'monitor-kpi-label'),node('strong',value,'monitor-kpi-value'),node('p',detail,'backup-detail'));summary.append(c);}
+  const visual=node('section',undefined,'monitor-ranking website-visuals');visual.append(node('h3','Website reachability at a glance'));
+  const layout=node('div',undefined,'monitor-chart-layout'),ring=node('div',undefined,'monitor-donut');ring.setAttribute('role','img');ring.setAttribute('aria-label','Website status distribution: '+Object.keys(counts).map(k=>label[k]+' '+counts[k]).join(', '));
+  let position=0;const slices=[];for(const [k,count] of Object.entries(counts)){if(!count)continue;const end=position+count/rows.length*100;slices.push(colors[k]+' '+position+'% '+end+'%');position=end;}
+  ring.style.background='conic-gradient('+slices.join(',')+')';const center=node('div',undefined,'monitor-donut-center');center.append(node('strong',counts.up+' / '+rows.length),node('span','Reachable'));ring.append(center);
+  const stateLegend=node('div',undefined,'website-state-legend');for(const [k,count] of Object.entries(counts)){const row=node('div',undefined,'website-state-pill'),dot=node('span',undefined,'monitor-color-dot');dot.style.background=colors[k];row.append(dot,node('span',label[k]),node('strong',String(count)));stateLegend.append(row);}
+  layout.append(ring,stateLegend);visual.append(layout);
+  const latencyChart=node('div',undefined,'website-latency-chart');latencyChart.append(node('h3','Latest measured response time'));
+  const maxLatency=Math.max(1,...rows.filter(r=>r.latency!==null).map(r=>r.latency));
+  for(const row of rows){const item=node('div',undefined,'monitor-bar-row'),top=node('div',undefined,'monitor-bar-top'),dot=node('span',undefined,'monitor-color-dot');dot.style.background=colors[row.status];top.append(dot,node('span',row.label),node('strong',row.latency===null?'Unknown':row.latency+' ms'));item.append(top);const track=node('div',undefined,'monitor-bar-track');
+   if(row.latency!==null){const bar=node('span',undefined,'monitor-bar-fill');bar.style.width=(row.latency/maxLatency*100)+'%';bar.style.background=colors[row.status];track.append(bar);track.setAttribute('aria-label',row.label+' measured response time '+row.latency+' milliseconds');}else track.classList.add('monitor-bar-unknown');item.append(track);latencyChart.append(item);}
+  latencyChart.append(node('p','Bars compare latest observed response times, not an SLA or predicted downtime.','backup-detail'));visual.append(latencyChart);
+
+  const daily=node('section',undefined,'monitor-ranking website-daily');daily.append(node('h3','Today’s sampled checks (IST)'));
+  if(samples){const track=node('div',undefined,'website-sample-track');track.setAttribute('role','img');track.setAttribute('aria-label',successes+' reachable of '+samples+' recorded checks');for(const [kind,n,color] of [['Reachable',successes,colors.up],['Failed',failed,colors.down]]){if(!n)continue;const segment=node('span');segment.style.width=(n/samples*100)+'%';segment.style.background=color;segment.title=kind+': '+n;track.append(segment);}daily.append(track,node('p',successes+' reachable checks · '+failed+' failed checks · '+(successes/samples*100).toFixed(1)+'% of observed checks reachable.','backup-detail'));}
+  else daily.append(node('p','No actual daily samples yet. No uptime percentage is displayed.','backup-detail'));
+  for(const row of rows){const line=node('div',undefined,'monitor-bar-row'),top=node('div',undefined,'website-daily-label');top.append(node('span',row.label),node('strong',row.samples!==null&&row.samples>0&&row.successes!==null&&row.failedSamples!==null?row.successes+' / '+row.samples:'Awaiting samples'));line.append(top);const track=node('div',undefined,'website-sample-track');if(row.samples!==null&&row.samples>0&&row.successes!==null&&row.failedSamples!==null&&row.successes+row.failedSamples===row.samples){for(const [n,color] of [[row.successes,colors.up],[row.failedSamples,colors.down]]){if(!n)continue;const segment=node('span');segment.style.width=(n/row.samples*100)+'%';segment.style.background=color;track.append(segment);}}else track.classList.add('monitor-bar-unknown');line.append(track);daily.append(line);}
+  daily.append(node('p','Only observed samples are counted; missing checks and very short outages are not inferred.','backup-detail'));
   for(const row of rows){
-   const card=node('article',undefined,'backup-product-card'),head=node('div',undefined,'backup-product-heading');
+   const card=node('article',undefined,'backup-product-card website-source-card'),head=node('div',undefined,'backup-product-heading');card.style.setProperty('--website-accent',colors[row.status]);
    head.append(node('h3',row.label+' website'),node('span',label[row.status],'backup-badge '+(row.status==='up'?'backup-badge-verified':row.status==='down'?'backup-badge-down':'backup-badge-unknown')));
-   card.append(head,node('p',row.key==='vendor_partner'?'Shared public portal; individual account sign-in is not tested.':'Public portal response only; authenticated workflows not tested.','backup-detail'),
+   const metric=node('div',undefined,'website-response-metric');metric.append(node('span','Latest response time'),node('strong',row.latency===null?'Unknown':row.latency+' ms'));
+   card.append(head,metric,node('p',row.key==='vendor_partner'?'Shared public portal; individual account sign-in is not tested.':'Public portal response only; authenticated workflows not tested.','backup-detail'),
      node('p','HTTP status: '+(row.httpStatus??'Unknown')+' · Response: '+(row.latency===null?'Unknown':row.latency+' ms'),'backup-size'),checkedTime(row.checkedAt));
    if(row.fresh&&row.failures!==null)card.append(node('p','Consecutive failed samples: '+row.failures,'backup-detail'));
    if(row.firstFailed)card.append(node('p','First observed failure: '+fmtDate(row.firstFailed),'backup-detail'));
@@ -88,7 +116,7 @@ export function createBackupMonitor({host,client,allowed}){
   const incidents=raw?.scope==='public_http_sampled'&&Array.isArray(raw.recent_incidents)?raw.recent_incidents.filter(i=>Object.hasOwn(WEBSITE_LABELS,i.source)).slice(0,30):[];
   if(!incidents.length)history.append(node('p',rows.some(r=>r.fresh)?'No confirmed incidents reported yet. Brief outages between samples may be missed.':'Awaiting genuine website telemetry.','backup-detail'));
   for(const i of incidents){const box=node('article',undefined,'monitor-incident');box.append(node('strong',WEBSITE_LABELS[i.source]),node('p','First observed failure: '+fmtDate(i.started_at)),node('p','Confirmed: '+fmtDate(i.confirmed_at)+' · Last failed sample: '+fmtDate(i.last_failed_at)),node('p',i.recovered_at?'Recovery first observed: '+fmtDate(i.recovered_at):'Recovery not yet observed'));const start=Date.parse(i.started_at),end=Date.parse(i.recovered_at||i.last_failed_at);if(Number.isFinite(start)&&Number.isFinite(end)&&end>=start)box.append(node('p','Observed span: '+Math.floor((end-start)/60000)+'m '+Math.floor((end-start)%60000/1000)+'s'+(i.sampling_gap?' · sampling gap, exact downtime unknown':' · sampled estimate, not exact outage duration')));history.append(box);}
-  panel.replaceChildren(node('h3','Website & downtime monitor'),node('p','Actual HTTP checks every minute once activated. Two consecutive failed samples confirm a possible public portal outage; short or unobserved outages may be missed. Display age updates every second without sending requests. No login, orders, or database records are accessed.','backup-detail'),grid,history);
+  panel.replaceChildren(node('h3','Website & downtime monitor'),node('p','Actual HTTP checks every minute once activated. Two consecutive failed samples confirm a possible public portal outage; short or unobserved outages may be missed. Display age updates every second without sending requests. No login, orders, or database records are accessed.','backup-detail'),summary,visual,daily,grid,history);
  }
  function renderMetadata(panel,raw,storage){
   const rows=metadataView(raw),ranked=rankStorage(raw,storage),known=ranked.filter(r=>r.size!==null);
