@@ -1,6 +1,6 @@
 import {opaque,rand,sha,pkce,verifyMac,mac,seal,unseal,exact,validRequest,validRedeem,now,readJson,json,callback,inWindow} from './protocol.mjs';
 const project='https://whkiqnytlecomiucyyeg.supabase.co';
-const nativeOrigin='https://healthcare.kpmprivatelimited.workers.dev';
+const nativeOrigin='https://kpm-health-care-portal.pages.dev';
 const deny=()=>json({error:'VERIFICATION_UNAVAILABLE'},403);
 const enabled=(e,t)=>inWindow(e,'CENTRAL_HEALTH_HANDOFF',t)&&e?.CENTRAL_HEALTH_HANDOFF_ENABLED==='true'&&e.SUPABASE_URL===project&&typeof e.SUPABASE_ANON_KEY==='string'&&e.SUPABASE_ANON_KEY&&typeof e.SUPABASE_SERVICE_ROLE_KEY==='string'&&e.SUPABASE_SERVICE_ROLE_KEY&&opaque(e.CENTRAL_OWNER_REQUEST_KEY)&&opaque(e.CENTRAL_OWNER_REDEEM_KEY)&&opaque(e.CENTRAL_OWNER_ESCROW_AES_KEY);
 function decodeClaims(token){try{return JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(token.split('.')[1].length/4)*4,'=')))}catch{return null}}
