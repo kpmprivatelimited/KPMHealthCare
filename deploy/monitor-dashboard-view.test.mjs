@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../auth/backup-monitor.js',import.meta.url),'utf8');
-const {rankStorage,websiteView,ageLabel,monitorView,knownInitialAliasIncident,storageTrendSeries}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {rankStorage,websiteView,ageLabel,monitorView,knownInitialAliasIncident,storageTrendSeries,backupCoverageView}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 test('ranking includes separate measured Postgres, physical shared D1 exactly once, ignores unknown',()=>{
  const ts='2026-12-29T14:45:00Z';const d={scope:'d1_metadata_only',sources:{marketplace:{checked_at:ts,fresh:true,metadata_reachable:true,database_bytes:1466368},support:{checked_at:ts,fresh:true,metadata_reachable:true,database_bytes:2154496},crm:{checked_at:ts,fresh:false,metadata_reachable:true,database_bytes:999999999}}};
  const s={scope:'healthcare_physical_postgres_storage',healthcare_postgres:{checked_at:ts,fresh:true,database_bytes:25165824,limit_bytes:null}};
@@ -50,4 +50,13 @@ test('trend points retain actual first and last recorded values; deduplicated an
  assert.equal(result[1].points.length,1);assert.equal(result[1].points[0].bytes,0);
  assert.equal(result[2].points.length,0);
  assert(storageTrendSeries({scope:'wrong'}).every(s=>s.points.length===0));
+});
+
+test('Central Backup coverage distinguishes verified, no backup and unknown only; shared vendor/partner counts once',()=>{
+ const data=backupCoverageView(monitorView({sections:{healthcare:{configured:true,provenance:'verified_private_drive'},ecommerce:{configured:false},crm:{configured:true,provenance:'private_github_artifact'},vendor_partner:{configured:false}}}));
+ assert.deepEqual(data.counts,{verified:1,none:2,unknown:1});
+ assert.equal(data.total,4);assert.equal(data.sections.filter(x=>x.key==='vendor_partner').length,1);
+ assert.equal(data.sections.find(x=>x.key==='crm').category,'unknown');
+ assert.deepEqual(backupCoverageView(monitorView(null)).counts,{verified:0,none:0,unknown:4});
+ assert.deepEqual(backupCoverageView(monitorView({sections:Object.fromEntries(['healthcare','ecommerce','crm','vendor_partner'].map(k=>[k,{configured:false}]))})).counts,{verified:0,none:4,unknown:0});
 });
