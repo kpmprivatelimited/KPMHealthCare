@@ -68,6 +68,7 @@ try{
   assert.equal(await page.locator('#clinical-workspace h3').filter({hasText:'Bills'}).first().isVisible(),false);
   await page.locator('#clinical-nav [data-patient-view="overview"]').click();await page.setViewportSize({width:390,height:844});
   assert(await home.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'mobile content must not overflow');await page.screenshot({path:resolve(artifacts,'patient-reference-mobile.png'),fullPage:true});
+  await page.setViewportSize({width:1487,height:1058});
   // Test-only server settlement/release follows the same verified link and RLS-equivalent selectors.
   // The actual portal re-reads authorized data without creating/linking any account,
   // or treating a pending bank transaction as confirmed money.
