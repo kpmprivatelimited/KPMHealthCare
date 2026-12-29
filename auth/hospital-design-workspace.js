@@ -248,6 +248,7 @@ function icon(doc,key){
  s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.setAttribute('focusable','false');
  const p=doc.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',svgPaths[key]||svgPaths.grid);s.append(p);return s;
 }
+export {icon as hospitalDesignIcon};
 function safeCurrent(fn){try{return typeof fn==='function'&&fn()===true;}catch{return false;}}
 function istFormat(d,opts){return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',...opts}).format(d);}
 function dateKey(d){
@@ -329,26 +330,25 @@ export function mountHospitalDesignWorkspace(root,options={}){
   b.addEventListener('click',()=>route(id));return b;
  }
  const head=node(doc,'header',undefined,'dw-head'),
- brand=node(doc,'div',undefined,'dw-brand'),
- mark=node(doc,'span',undefined,'dw-mark'),
  intro=node(doc,'div',undefined,'dw-intro');
- mark.append(icon(doc,templateKey==='physiotherapy'?'pulse':templateKey==='diagnostics'?'lab':'grid'));
- intro.append(node(doc,'span',hospitalName,'dw-hospital-name'),node(doc,'h1',spec[0]),node(doc,'p',t.name+' · '+t.group,'dw-muted'));
- brand.append(mark,intro);head.append(brand);
+ const now=options.today instanceof Date&&Number.isFinite(+options.today)?options.today:new Date();
+ intro.append(node(doc,'h1',spec[0]),node(doc,'p',hospitalName+' · '+t.group+' · '+dayLabel(now),'dw-muted'));
+ head.append(intro);
  const first=preferred[0]||order[0];if(first)head.append(action(first,'dw-primary'));
  panel.append(head);
  const summary=node(doc,'div',undefined,'dw-summary');
  const rows=appointmentRows({...options,hospitalId,allowed}),hasAppt=allowed.has('appointments');
- const now=options.today instanceof Date&&Number.isFinite(+options.today)?options.today:new Date();
  const key=dateKey(now),loadedToday=rows?.filter(r=>dateKey(r.date)===key);
  function metric(label,value,hint,glyph){
-  const a=node(doc,'article',undefined,'dw-metric'),top=node(doc,'div',undefined,'dw-metric-label');
-  top.append(icon(doc,glyph),node(doc,'span',label));a.append(top,node(doc,'strong',value),node(doc,'small',hint));return a;
+  const a=node(doc,'article',undefined,'dw-metric'),mark=node(doc,'span',undefined,'dw-metric-icon'),
+   info=node(doc,'div',undefined,'dw-metric-info');
+  mark.append(icon(doc,glyph));info.append(node(doc,'span',label,'dw-metric-label'),node(doc,'strong',value),node(doc,'small',hint));
+  a.append(mark,info);return a;
  }
  if(hasAppt){
-  summary.append(metric('Today’s loaded visits',rows?String(loadedToday.length):'—',rows?'Authorized rows provided':'Open appointment worklist','calendar'),
-   metric('Today · scheduled',rows?String(loadedToday.filter(r=>r.status==='scheduled').length):'—','Loaded records, not facility totals','clock'),
-   metric('Today · completed',rows?String(loadedToday.filter(r=>r.status==='completed').length):'—','Loaded records, not facility totals','check'));
+  summary.append(metric('Today’s loaded visits',rows?String(loadedToday.length):'—',rows?'Loaded records only':'Not loaded','calendar'),
+   metric('Today · scheduled',rows?String(loadedToday.filter(r=>r.status==='scheduled').length):'—','Loaded records only','clock'),
+   metric('Today · completed',rows?String(loadedToday.filter(r=>r.status==='completed').length):'—','Loaded records only','check'));
  }else summary.append(metric('Available modules',String(order.length),'Your plan and staff permissions','grid'));
  panel.append(summary);
  const content=node(doc,'div',undefined,'dw-content'),work=node(doc,'section',undefined,'dw-card dw-work'),
@@ -398,7 +398,7 @@ export function mountHospitalDesignWorkspace(root,options={}){
   if(hasAppt&&templateKey!=='diagnostics'){const h=node(doc,'div',undefined,'dw-resource-heading');h.append(node(doc,'h3','Appointment overview'),action('appointments','dw-small','Open appointments'));work.append(h);renderWorklist(work,rows,'table');}
  }else renderWorklist(work,rows,t.mode);
  side.append(node(doc,'h2',spec[2]),node(doc,'p','Access follows your assigned subscription and staff permissions.','dw-muted'));
- if(hasAppt&&rows){const next=rows.find(r=>r.status==='scheduled'&&r.date>=now);if(next){const card=node(doc,'div',undefined,'dw-next');card.append(node(doc,'span','Next loaded appointment','dw-muted'),rowInfo(next,true));side.append(card);}}
+ if(hasAppt){const next=rows?.find(r=>r.status==='scheduled'&&r.date>=now);const card=node(doc,'div',undefined,'dw-next');card.append(node(doc,'h3','Next appointment'));if(next)card.append(rowInfo(next,true));else card.append(node(doc,'p',rows?'No upcoming appointment in loaded records.':'Appointment data not loaded.','dw-muted'));side.append(card);}
  const links=node(doc,'div',undefined,'dw-actions'),secondary=preferred.filter(id=>id!==first);for(const id of secondary.slice(0,6))links.append(action(id));if(!links.children.length&&first)links.append(action(first));if(!order.length)links.append(node(doc,'p','No enabled clinical workspaces.','dw-empty'));side.append(links);
  const more=[...secondary.slice(6),...extra];if(more.length){const detail=node(doc,'details',undefined,'dw-extra');const heading=node(doc,'summary','Other enabled modules');detail.append(heading);const list=node(doc,'div',undefined,'dw-actions');for(const id of more)list.append(action(id));detail.append(list);side.append(detail);}
  content.append(work,side);panel.append(content);

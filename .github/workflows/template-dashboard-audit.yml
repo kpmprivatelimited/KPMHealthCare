@@ -1,0 +1,32 @@
+name: Assigned template dashboard visual verification
+on:
+  pull_request:
+    paths:
+      - 'auth/hospital-design-workspace.*'
+      - 'deploy/template-dashboard-visual.browser.test.mjs'
+      - '.github/workflows/template-dashboard-audit.yml'
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sh deploy/build-static.sh
+      - run: npm install --no-save --package-lock=false playwright@1.62.1
+      - name: Run real Chromium desktop/mobile fixtures
+        run: |
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
+          test -n "$CHROMIUM_PATH"
+          node deploy/template-dashboard-visual.browser.test.mjs
+      - name: Retain synthetic screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: template-dashboard-audit-screenshots
+          path: artifacts/template-dashboard-audit/
+          if-no-files-found: ignore
+          retention-days: 7

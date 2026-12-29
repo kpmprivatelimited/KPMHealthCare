@@ -271,3 +271,92 @@
  #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records :is(th,td){display:table-cell;padding:10px;white-space:normal}
  #clinical-workspace[data-assigned-design] .assigned-module .design-record-list .care-records td::before{display:none}
 }
+
+/* Template preview fidelity: authored dashboard only, no changes to ordinary
+   account or unassigned views. The actual tenant accent and accessible controls
+   remain authoritative; unsupported draft concepts are not fabricated. */
+.kpm-design-workspace{
+ gap:20px;--dw-text:var(--ink,#18313c);--dw-muted:var(--muted,#506674);--dw-line:var(--line,#dce5e9)
+}
+.kpm-design-workspace:is([data-design-mode],.kpm-design-workspace) .dw-head{
+ padding:0 0 2px;background:transparent;border:0;border-radius:0;box-shadow:none;align-items:flex-end
+}
+.kpm-design-workspace .dw-head h1{font-size:clamp(25px,3vw,36px);font-weight:750;letter-spacing:-.035em}
+.kpm-design-workspace .dw-head .dw-intro{gap:5px;flex:1 1 230px}
+.kpm-design-workspace .dw-head .dw-primary{min-height:44px;padding:11px 16px;border-radius:8px}
+.kpm-design-workspace .dw-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.kpm-design-workspace[data-design-mode] .dw-summary .dw-metric{
+ display:flex;align-items:center;gap:13px;padding:15px 16px;border:1px solid var(--dw-line);border-radius:12px
+}
+.kpm-design-workspace .dw-metric-icon{
+ width:46px;height:46px;flex:0 0 46px;border-radius:11px;display:grid;place-items:center;background:var(--dw-wash);color:var(--dw-dark)
+}
+.kpm-design-workspace .dw-metric-icon svg{width:24px;height:24px}
+.kpm-design-workspace .dw-metric-info{display:grid;gap:3px;min-width:0}
+.kpm-design-workspace .dw-metric-info strong{font-size:clamp(24px,2.8vw,31px);line-height:1.05;letter-spacing:-.025em;color:var(--dw-dark);font-variant-numeric:tabular-nums}
+.kpm-design-workspace .dw-metric-info small{color:var(--dw-muted);font-size:11px}
+.kpm-design-workspace .dw-content{grid-template-columns:minmax(0,2.25fr) minmax(245px,1fr);align-items:start;gap:16px}
+.kpm-design-workspace .dw-card{padding:19px;border-radius:12px}
+.kpm-design-workspace .dw-card-head{margin-bottom:14px}
+.kpm-design-workspace .dw-card-head h2,.kpm-design-workspace .dw-side h2{font-size:20px;font-weight:720}
+.kpm-design-workspace .dw-card-head p,.kpm-design-workspace .dw-side p{font-size:13px}
+.kpm-design-workspace .dw-card .dw-table-wrap{border-radius:9px}
+.kpm-design-workspace .dw-table :is(th,td){padding:13px 12px;font-size:13px}
+.kpm-design-workspace .dw-table th{background:var(--dw-wash);font-weight:680}
+.kpm-design-workspace .dw-table tbody tr:hover{background:var(--dw-wash)}
+.kpm-design-workspace .dw-day{background:var(--theme-surface,#f4f8f7);border-radius:10px;padding:10px}
+.kpm-design-workspace .dw-slot{border-left-width:2px;padding:10px;background:#fff}
+.kpm-design-workspace .dw-next{padding:13px;background:var(--dw-wash);display:grid;gap:8px}
+.kpm-design-workspace .dw-next h3{font-size:15px}
+.kpm-design-workspace .dw-side>.dw-actions{gap:0}
+.kpm-design-workspace .dw-side>.dw-actions>.dw-outline{border:0;border-bottom:1px solid var(--dw-line);border-radius:0;min-height:45px;padding:9px 6px}
+.kpm-design-workspace .dw-side>.dw-actions>.dw-outline:last-child{border-bottom:0}
+.kpm-design-workspace .dw-side>.dw-actions>.dw-outline:hover{border-color:var(--dw-line)}
+.kpm-design-workspace .dw-resource-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.kpm-design-workspace .dw-resource{border-left-width:2px}
+.kpm-design-workspace .dw-resource>.dw-outline{border:0;padding:5px;background:transparent}
+.kpm-design-workspace .dw-resource>.dw-outline:hover{background:var(--dw-wash)}
+.kpm-design-workspace .dw-limits{padding:8px 12px}
+@container (max-width:850px){
+ .kpm-design-workspace .dw-content{grid-template-columns:minmax(0,1fr)}
+ .kpm-design-workspace .dw-summary{grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+}
+@container (max-width:430px){
+ .kpm-design-workspace .dw-summary{grid-template-columns:minmax(0,1fr);gap:10px}
+ .kpm-design-workspace .dw-card{padding:13px}
+ .kpm-design-workspace .dw-head>.dw-primary{width:100%}
+}
+@media(max-width:760px){
+ .kpm-design-workspace .dw-content{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Distinguish the assigned workspace's actual heading from the legacy account
+   heading; keep the current session/security notices and controls available. */
+#production-card:has(#hospital-design-host .kpm-design-workspace)>#page-heading,
+#production-card:has(#hospital-design-host .kpm-design-workspace)>#setup-description{
+ position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;white-space:nowrap
+}
+#production-card:has(#hospital-design-host .kpm-design-workspace)>#status{margin:0 0 14px;font-size:12px}
+#production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut:not([hidden]){
+ padding:10px 14px;margin-bottom:16px;border-radius:9px;background:#fff
+}
+#production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut h2{font-size:14px;margin:0 0 3px}
+#production-card:has(#hospital-design-host .kpm-design-workspace)>.dashboard-security-shortcut p{font-size:12px}
+#production-shell[data-assigned-design].production-workspace,
+#production-shell.production-workspace:has(#clinical-workspace[data-assigned-design]){
+ background:var(--theme-surface,#f4f8f7)
+}
+#production-shell[data-assigned-design] .production-sidebar .nav.active,
+#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav.active{
+ background:var(--theme-navy,#16495f)!important;color:#fff!important;box-shadow:none;
+}
+#production-shell[data-assigned-design] .production-sidebar .nav.active span,
+#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav.active span{color:#fff!important}
+#production-shell[data-assigned-design] .production-sidebar .nav,
+#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .nav{
+ min-height:44px;font-size:14px;padding:10px 12px;margin-bottom:0
+}
+#production-shell[data-assigned-design] .production-sidebar .production-tenant,
+#production-shell:has(#clinical-workspace[data-assigned-design]) .production-sidebar .production-tenant{
+ background:var(--theme-surface,#f4f8f7)!important;padding:11px
+}
